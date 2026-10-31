@@ -110,15 +110,15 @@ describe("multi-select answers", () => {
   });
 
   test("each label keeps its own display form", () => {
-    const item = picked(["Beta", "Gamma"]);
-    const canonical = {
+    const sel = picked(["Beta", "Gamma"]);
+    const canon = {
       id: "q1",
       question: "Pick several?",
       multi: true,
       options: ["Alpha", "Beta", "Gamma"].map((label) => ({ label, value: label })),
       recommended: 1,
     };
-    expect(formatResultItem(item, canonical)).toBe("q1: Beta (Recommended), Gamma");
+    expect(formatResultItem(sel, canon)).toBe("q1: Beta (Recommended), Gamma");
   });
 
   test("one selection is unchanged", () => {

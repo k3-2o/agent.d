@@ -266,9 +266,9 @@ describe("dialog row and hint parity", () => {
     const multi = renderOf([question(true)]);
     expect(multi.rows.at(-2)).toContain("Space toggle");
     multi.dispose();
-    const single = renderOf([question(false)]);
-    expect(single.rows.at(-2) ?? "").not.toContain("Space");
-    single.dispose();
+    const lone = renderOf([question(false)]);
+    expect(lone.rows.at(-2) ?? "").not.toContain("Space");
+    lone.dispose();
   });
 
   test("a narrow rail drops segments instead of truncating mid-word", () => {
