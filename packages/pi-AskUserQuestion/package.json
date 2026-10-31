@@ -1,0 +1,60 @@
+{
+  "name": "@k3-2o/pi-ask-user-question",
+  "version": "1.0.0",
+  "description": "Pause execution and ask the user a question: radio options, notes, custom input, timeout auto-select.",
+  "keywords": [
+    "ask",
+    "interactive",
+    "pi",
+    "pi-package",
+    "question"
+  ],
+  "license": "MIT",
+  "author": "k3-2o",
+  "files": [
+    "index.ts",
+    "src/",
+    "LICENSE",
+    "README.md"
+  ],
+  "type": "module",
+  "exports": "./index.ts",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint",
+    "fmt": "oxfmt --write",
+    "fmt:check": "oxfmt --check",
+    "knip": "knip",
+    "prepublishOnly": "bun test && bun run typecheck && bun run lint && bun run fmt:check && bun run knip"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.0",
+    "knip": "^6.40.0",
+    "oxfmt": "^0.72.0",
+    "oxlint": "^1.87.0",
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "^1.0.0",
+    "@earendil-works/pi-tui": "^1.0.0",
+    "typebox": "^1.3.36"
+  },
+  "engines": {
+    "bun": ">=1.2"
+  },
+  "knip": {
+    "project": [
+      "src/**/*.ts",
+      "test/**/*.ts"
+    ]
+  },
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  }
+}
