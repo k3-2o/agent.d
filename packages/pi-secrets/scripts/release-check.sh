@@ -27,10 +27,20 @@ pkg_version="$(node -p "require('./package.json').version")"
 [ "$pkg_version" = "$VERSION" ] || fail "package.json is $pkg_version, expected $VERSION"
 
 if git ls-files --error-unmatch package-lock.json >/dev/null 2>&1; then
-	fail "package-lock.json is tracked; this repo uses Bun and does not publish a lockfile. Remove it before release."
+	fail "package-lock.json is tracked; this repo uses Bun and does not publish that lockfile. Remove it before release."
 fi
 
-if npm view "$PKG@$VERSION" version --json >"$TMP/npm-view.out" 2>"$TMP/npm-view.err"; then
+if ! git ls-files --error-unmatch bun.lock >/dev/null 2>&1; then
+	fail "bun.lock is not tracked; run bun install and commit the lockfile."
+fi
+
+note "lockfile"
+if ! bun install --frozen-lockfile --dry-run >"$TMP/install.log" 2>&1; then
+	tail -20 "$TMP/install.log" >&2
+	fail "bun.lock is out of date; run bun install and commit the result."
+fi
+
+if npm view "$PKG@$VERSION" version --json --prefer-online >"$TMP/npm-view.out" 2>"$TMP/npm-view.err"; then
 	fail "$PKG@$VERSION is already published"
 fi
 if ! grep -qE 'E404|404 Not Found|No match found' "$TMP/npm-view.err"; then
@@ -112,7 +122,7 @@ NODE
 
 note "secret scan"
 secret_re='sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
-hits="$(git grep -nEI "$secret_re" -- . ':(exclude)test/**' ':(exclude).agents/**' ':(exclude)package-lock.json' ':(exclude)node_modules/**' || true)"
+hits="$(git grep -nEI "$secret_re" -- . ':(exclude)test/**' ':(exclude).agents/**' ':(exclude)bun.lock' ':(exclude)package-lock.json' ':(exclude)node_modules/**' || true)"
 if [ -n "$hits" ]; then
 	filtered="$(printf '%s\n' "$hits" | grep -vE 'sk-smoke' || true)"
 	if [ -n "$filtered" ]; then
