@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.0 (2026-11-02)
+
+### Added
+
+- Added `coverage_low` to `WebSearch` results: flags a hit that matched only a
+  few query terms while the result set matched most (stuffing signature).
+
+### Changed
+
+- Near-identical results across multiple hosts are downranked.
+- `/websearch` shows a one-line status; the verbose listing, chains, and knobs
+  were removed.
+
 ## 0.5.1 (2026-10-27)
 
 ### Fixes

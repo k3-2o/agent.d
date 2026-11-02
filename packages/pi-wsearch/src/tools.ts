@@ -3,9 +3,8 @@
  * evicted on 2026-10-05; do not add a research surface or nested-LLM path.
  */
 import { Type } from 'typebox';
-import type { ExtensionAPI, ExtensionCommandContext, Theme } from '@earendil-works/pi-coding-agent';
-import { keyHint, keyText, rawKeyHint } from '@earendil-works/pi-coding-agent';
-import { Text, type Component } from '@earendil-works/pi-tui';
+import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import { Text } from '@earendil-works/pi-tui';
 import { appendFileSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
@@ -21,10 +20,20 @@ import {
 import { ABORT_ERROR, DEFAULT_MAX_RESULTS } from './constants';
 import { cacheKey, openCache, CACHE_TTL_HOURS } from './cache';
 import { clearDeadEngines, runEngines, type EngineOutcome } from './engines';
-import { fuse, diversifyByHost, queryTermCoverage } from './fuse';
+import { fuse, diversifyByHost, queryTermCoverage, coverageLow } from './fuse';
 import { normalizeUrl } from './urls';
-import { buildSearchText, READ_FIRST_TAG, wrappedLineKind, wrapAll } from './view';
+import { buildSearchText } from './view';
 import { scrape } from './scrape';
+import {
+	colorizedResult,
+	italicizeIndices,
+	previewWithHint,
+	resultText,
+	terminalWrapWidth,
+	WrappedSearchText,
+} from './render';
+import { makeFetchResult } from './fetch';
+import { handleLogin, handleLogout, websearchStatusLine } from './login';
 
 const SEARCH_PARAMS = Type.Object({
 	query: Type.String({
@@ -54,6 +63,12 @@ const SEARCH_OUTPUT = Type.Object({
 			title: Type.String(),
 			engines: Type.Array(Type.String()),
 			score: Type.Number(),
+			coverage_low: Type.Optional(
+				Type.Boolean({
+					description:
+						'The hit matched only a few query terms while the result set matched most. Stuffing signature; distrust.',
+				}),
+			),
 		}),
 	),
 });
@@ -184,6 +199,7 @@ export function registerWebTools(pi: ExtensionAPI) {
 			const visible = candidates.slice(0, params.max_results ?? DEFAULT_MAX_RESULTS);
 			const enginesUsed = [...new Set(fused.flatMap((r) => r.engines))];
 			const offtopic = visible.length > 0 && queryTermCoverage(visible, params.query) < 0.5;
+			const lowCoverage = coverageLow(visible, params.query);
 			visible.forEach((r, i) => {
 				lastSearch.urlRank.set(normalizeUrl(r.url), {
 					rank: i + 1,
@@ -213,12 +229,13 @@ export function registerWebTools(pi: ExtensionAPI) {
 					engines_used: enginesUsed,
 					engines_errored: errored,
 					...(offtopic ? { results_look_offtopic: true } : {}),
-					results: visible.map((r) => ({
+					results: visible.map((r, i) => ({
 						url: r.url,
 						title: r.title,
 						engines: r.engines,
 						ranks: r.engineRanks,
 						score: r.finalScore,
+						...(lowCoverage[i] ? { coverage_low: true } : {}),
 					})),
 				},
 			};
@@ -307,360 +324,6 @@ export function registerWebTools(pi: ExtensionAPI) {
 	});
 }
 
-/** Response caps. The composed fetch view is bounded to what a turn needs;
- * structuredContent mirrors the same content trimmed for schema. */
-const MAX_FETCH_TEXT = 16000;
-type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
-
-type FetchDetails = {
-	url: string;
-	title: string;
-	renderer: string;
-	outline: string[];
-	sections: { index: number; heading: string; text: string }[];
-	section_count: number;
-	chars?: number;
-	sections_requested?: number[];
-	sections_missing?: number[];
-	sections_truncated?: number;
-	sections_clipped?: number[];
-	error?: string;
-};
-
-interface FetchResult {
-	content: { type: 'text'; text: string }[];
-	details: FetchDetails;
-	structuredContent: JsonValue;
-	isError?: boolean;
-}
-
-const PREVIEW_LINES = 10;
-const SEARCH_PREVIEW_LINES = 8;
-
-/** Display-only: the model-facing markers (`indices …`, `- *N*`) render as
- * genuine ANSI italics in the TUI; the content text itself is untouched. */
-function italicizeIndices(text: string, theme: Theme): string {
-	return text
-		.replace(/^(indices - 0 - \d+ sections?)$/gm, (m) => theme.italic(m))
-		.replace(/^- \*(\d+)\* /gm, (_, n: string) => `- ${theme.italic(n)} `);
-}
-
-function italicizeRanks(text: string, theme: Theme): string {
-	return text.replace(/^(\s*)(\d+)\.(?=\s)/gm, (m, pad: string, n: string) => `${pad}${theme.italic(n)}.`);
-}
-
-const ANSI_SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
-
-const DEFAULT_WRAP_COLS = 90;
-const MAX_WRAP_COLS = 240;
-
-function terminalWrapWidth(): number {
-	const cols = process.stdout.columns ?? DEFAULT_WRAP_COLS;
-	return Math.min(MAX_WRAP_COLS, Math.max(60, cols - 4));
-}
-
-class WrappedSearchText implements Component {
-	private raw: string;
-	private theme: Theme;
-	private expanded: boolean;
-	constructor(raw: string, theme: Theme, expanded: boolean) {
-		this.raw = raw;
-		this.theme = theme;
-		this.expanded = expanded;
-	}
-	invalidate(): void {}
-	render(width: number): string[] {
-		const wrapped = wrapAll(this.raw, Math.max(40, width));
-		const lines = wrapped.split('\n');
-		const expanded = this.expanded || lines.length <= SEARCH_PREVIEW_LINES;
-		const shown = expanded ? lines : lines.slice(0, SEARCH_PREVIEW_LINES);
-		const colored = italicizeRanks(shown.join('\n'), this.theme)
-			.split('\n')
-			.map((l) => (this.expanded ? colorLine(l, this.theme) : this.theme.fg('dim', l)))
-			.join('\n');
-		const out = replaceTabs(colored).split('\n');
-		if (!expanded) {
-			const hint = moreLinesHint(shown.length, lines.length, this.theme);
-			if (hint) out.push(hint);
-		}
-		return out;
-	}
-}
-
-function colorLine(l: string, theme: Theme): string {
-	const plain = l.replace(ANSI_SGR, '');
-	if (
-		plain.includes('…[section truncated') ||
-		plain.includes('…(continues at outline index') ||
-		plain.startsWith('…[clipped by tool]') ||
-		plain.startsWith('…[truncated]')
-	)
-		return theme.fg('warning', l);
-	if (plain.startsWith('## ') && plain.endsWith(READ_FIRST_TAG))
-		return theme.fg('accent', l.slice(0, l.length - READ_FIRST_TAG.length)) + theme.bold(READ_FIRST_TAG);
-	if (/^\s*· recommended first read$/.test(plain)) return theme.bold(l.trimEnd());
-	const wrapped = wrappedLineKind(plain);
-	if (wrapped === 'index') return theme.fg('dim', l);
-	if (wrapped === 'chapter') return theme.fg('accent', l);
-	if (plain.startsWith('## ')) return theme.fg('accent', l);
-	if (plain.startsWith('- ')) return theme.fg('dim', l);
-	if (plain.startsWith('[rendered via')) return theme.fg('muted', l);
-	if (/^\s*\d+\. /.test(plain)) return theme.fg('dim', l);
-	return l;
-}
-
-function colorizedResult(text: string, theme: Theme): string {
-	return text
-		.split('\n')
-		.map((l) => colorLine(l, theme))
-		.join('\n');
-}
-
-function resultText(result: { content: { type: string; text?: string }[] }): string {
-	return (result.content[0] as { type: string; text: string } | undefined)?.text ?? '';
-}
-
-function moreLinesHint(shown: number, total: number, theme: Theme): string {
-	const remaining = total - shown;
-	if (remaining <= 0) return '';
-	let hint: string;
-	try {
-		hint = keyText('app.tools.expand') ? keyHint('app.tools.expand', 'to expand') : rawKeyHint('ctrl+o', 'to expand');
-	} catch {
-		hint = rawKeyHint('ctrl+o', 'to expand');
-	}
-	return theme.fg('muted', `… (${remaining} more lines,`) + ' ' + hint + theme.fg('muted', ')');
-}
-
-function previewWithHint(lines: string[], theme: Theme, maxLines = PREVIEW_LINES): string {
-	const shown = lines.slice(0, maxLines);
-	const text = shown.map((l) => theme.fg('dim', replaceTabs(l))).join('\n');
-	const hint = moreLinesHint(shown.length, lines.length, theme);
-	return hint ? `${text}\n${hint}` : text;
-}
-
-function replaceTabs(text: string): string {
-	return text.replace(/\t/g, '   ');
-}
-
-function fetchErrorResult(details: FetchDetails): FetchResult {
-	const error = String(details.error ?? 'unknown error');
-	return {
-		content: [{ type: 'text', text: `WebFetch failed: ${error}` }],
-		details,
-		structuredContent: { ...details },
-		isError: true,
-	};
-}
-
-function buildFetchResult(res: Awaited<ReturnType<typeof scrape>>, sections: number[]): FetchResult {
-	const want = [...new Set(sections.map((i) => Math.max(0, Math.min(res.sections.length - 1, i))))];
-	const body = res.outline.length
-		? `indices - 0 - ${res.outline.length - 1} section${res.outline.length === 1 ? '' : 's'}\n${res.outline.map((h, i) => `- *${i}* ${h}`).join('\n')}\n\n`
-		: '';
-	const parts: string[] = [];
-	want.forEach((idx) => {
-		const s = res.sections[idx];
-		if (s === undefined) return;
-		const head = res.outline[idx] ? `## [${idx}] ${res.outline[idx]}` : `## [${idx}]`;
-		parts.push(`${head}\n\n${s}`);
-	});
-	let text =
-		(res.title ? `# ${res.title}\n\n` : '') + body + parts.join('\n\n') + (res.truncated ? '\n…[truncated]' : '');
-	text = text.replace(/\n{3,}/g, '\n\n');
-	if (res.title) {
-		const t = res.title.trim();
-		const lines = text.split('\n');
-		const headIdx = lines.findIndex((l) => l.startsWith('# '));
-		if (headIdx >= 0) {
-			for (let i = headIdx + 1; i < Math.min(lines.length, headIdx + 6); i++) {
-				const l = lines[i].replace(/^#+\s*/, '').trim();
-				if (l === t) {
-					lines.splice(i, 1);
-					break;
-				}
-			}
-		}
-		text = lines.join('\n').replace(/\n{3,}/g, '\n\n');
-	}
-	if (res.renderer && res.renderer !== 'local') text += `\n\n[rendered via ${res.renderer}]`;
-	const clipped = text.length > MAX_FETCH_TEXT ? text.slice(0, MAX_FETCH_TEXT) + '\n…[clipped by tool]' : text;
-	const missing = sections.filter((i) => i >= res.sections.length);
-	// continuation cuts (res.continued) vs local budget clips (clippedSections)
-	const truncatedCount = want.filter((idx) => res.continued?.includes(idx)).length;
-
-	// same budget as the text view; headings and the '…' marker count against it
-	let budget = MAX_FETCH_TEXT;
-	const structuredSections: { index: number; heading: string; text: string }[] = [];
-	const clippedSections: number[] = [];
-	for (const idx of want) {
-		if (budget <= 0) {
-			clippedSections.push(idx);
-			continue;
-		}
-		const s = res.sections[idx];
-		if (s === undefined) continue;
-		const heading = res.outline[idx] ?? '';
-		const fullCost = heading.length + s.length;
-		if (fullCost <= budget) {
-			structuredSections.push({ index: idx, heading, text: s });
-			budget -= fullCost;
-			continue;
-		}
-		if (heading.length >= budget) {
-			structuredSections.push({ index: idx, heading: heading.slice(0, Math.max(0, budget - 1)) + '…', text: '' });
-		} else {
-			const textLen = Math.max(0, budget - heading.length - 1);
-			structuredSections.push({ index: idx, heading, text: s.slice(0, textLen) + (textLen < s.length ? '…' : '') });
-		}
-		clippedSections.push(idx);
-		budget = 0;
-	}
-	const details = {
-		url: res.url,
-		title: res.title,
-		renderer: res.renderer,
-		outline: res.outline,
-		sections: structuredSections,
-		section_count: structuredSections.length,
-		chars: clipped.length,
-		sections_requested: [...new Set(sections)],
-		sections_missing: [...new Set(missing)],
-		sections_truncated: truncatedCount,
-		sections_clipped: clippedSections,
-		...(res.publishedAt ? { publishedAt: res.publishedAt } : {}),
-		...(res.paywalled ? { paywalled: true } : {}),
-		...(res.error ? { error: res.error } : {}),
-	};
-	if (res.error) return fetchErrorResult(details);
-	return { content: [{ type: 'text', text: clipped }], details, structuredContent: { ...details } };
-}
-
-function makeFetchResult(res: Awaited<ReturnType<typeof scrape>>, params: { sections: number[] }): FetchResult {
-	return buildFetchResult(res, params.sections);
-}
-
-import { statusText, writeKey, removeKey } from './keys';
-
-function providerById(id: string | undefined): ProviderInfo | undefined {
-	if (!id) return undefined;
-	const n = id.trim().toLowerCase();
-	return PROVIDERS.find((p) => p.id === n || p.label.toLowerCase().includes(n));
-}
-
-async function promptProvider(
-	ctx: ExtensionCommandContext,
-	title: string,
-	options: string[],
-): Promise<ProviderInfo | undefined> {
-	const picked = await ctx.ui.select(title, options);
-	if (!picked) return undefined;
-	const idToken = picked.trim().split(/\s+/)[0];
-	return providerById(idToken);
-}
-
-async function handleLogin(ctx: ExtensionCommandContext, name?: string): Promise<void> {
-	// gate before ANY prompt: print mode must fail without side effects
-	if (!ctx.hasUI || ctx.mode === 'print') {
-		ctx.ui.notify('/websearch login is interactive-only', 'warning');
-		return;
-	}
-	let provider = providerById(name);
-	if (name && !provider) {
-		const fuzzy = PROVIDERS.filter((p) => p.id.includes(name.toLowerCase()) || name.toLowerCase().includes(p.id));
-		ctx.ui.notify(
-			fuzzy.length
-				? `unknown provider "${name}": did you mean ${fuzzy.map((p) => p.id).join(', ')}?`
-				: `unknown provider "${name}". Run /websearch to see the ${PROVIDERS.length} supported pockets.`,
-			'warning',
-		);
-		return;
-	}
-	if (!provider) {
-		provider = await promptProvider(
-			ctx,
-			'login: choose a provider',
-			PROVIDERS.map((p) => `${p.id}${p.label !== p.id ? `: ${p.label}` : ''}`),
-		);
-		if (!provider) {
-			ctx.ui.notify('login cancelled', 'info');
-			return;
-		}
-	}
-	const value = await ctx.ui.input(`Paste your ${provider.id} key`, 'key, or !command (Keychain/1Password)');
-	if (!value) {
-		ctx.ui.notify('login cancelled', 'info');
-		return;
-	}
-	const trimmed = value.trim();
-	if (trimmed.length < 8) {
-		ctx.ui.notify('value too short to be a key', 'warning');
-		return;
-	}
-	const isCmd = trimmed.startsWith('!');
-	const ok = await ctx.ui.confirm(
-		`Write ${provider.id} to ${keyFilePath()}?`,
-		isCmd
-			? 'Stored as a !command: the secret itself never touches disk.'
-			: 'Stored in the dedicated wsearch env file (0600).',
-	);
-	if (!ok) {
-		ctx.ui.notify('login cancelled', 'info');
-		return;
-	}
-	writeKey(provider, trimmed);
-	resetConfigCache();
-	clearDeadEngines();
-	ctx.ui.notify(`${provider.id} ✓ saved to wsearch/env (${isCmd ? 'command' : 'key'})`, 'info');
-}
-
-async function handleLogout(ctx: ExtensionCommandContext, name?: string): Promise<void> {
-	const interactive = (): boolean => !!(ctx.hasUI && ctx.mode !== 'print');
-	const origins = keyOrigins();
-	const armed = PROVIDERS.filter((p) => origins[p.id]);
-	let provider = providerById(name);
-	if (name && !provider) {
-		ctx.ui.notify(`unknown provider "${name}". Run /websearch to see the supported pockets.`, 'warning');
-		return;
-	}
-	if (!provider) {
-		if (armed.length === 0) {
-			ctx.ui.notify('no providers are configured: nothing to remove.', 'info');
-			return;
-		}
-		if (!interactive()) {
-			ctx.ui.notify('/websearch logout is interactive-only', 'warning');
-			return;
-		}
-		provider = await promptProvider(
-			ctx,
-			'logout: choose a provider (wsearch = removable)',
-			armed.map((p) => `${p.id}: ${origins[p.id]}${origins[p.id] === 'wsearch' ? ' (removable)' : ' (set in config)'}`),
-		);
-	}
-	if (!provider) {
-		ctx.ui.notify('logout cancelled', 'info');
-		return;
-	}
-	if (origins[provider.id] !== 'wsearch') {
-		ctx.ui.notify(
-			`${provider.id} is configured via ${origins[provider.id]}, not the wsearch env file: nothing to remove here.`,
-			'info',
-		);
-		return;
-	}
-	if (!interactive()) {
-		ctx.ui.notify('/websearch logout is interactive-only', 'warning');
-		return;
-	}
-	const ok = await ctx.ui.confirm(`Remove ${provider.id} from ${keyFilePath()}?`, '');
-	if (!ok) return;
-	removeKey(provider);
-	resetConfigCache();
-	clearDeadEngines();
-	ctx.ui.notify(`${provider.id} removed from wsearch/env`, 'info');
-}
-
 const SEARCH_TOOL_NAMES = ['WebSearch', 'WebFetch'] as const;
 
 function toggleSearchTools(pi: ExtensionAPI, disabled: boolean): void {
@@ -705,7 +368,7 @@ export function registerWebCommand(pi: ExtensionAPI) {
 			}
 			switch (action ?? 'status') {
 				case 'status': {
-					ctx.ui.notify(statusText(), 'info');
+					ctx.ui.notify(websearchStatusLine(), 'info');
 					return;
 				}
 				case 'login':
@@ -720,7 +383,7 @@ export function registerWebCommand(pi: ExtensionAPI) {
 						return;
 					}
 					toggleSearchTools(pi, true);
-					ctx.ui.notify('WebSearch + WebFetch OFF — /websearch on re-enables', 'info');
+					ctx.ui.notify('websearch is off · /websearch on to re-enable', 'info');
 					return;
 				}
 				case 'on': {
@@ -729,7 +392,7 @@ export function registerWebCommand(pi: ExtensionAPI) {
 						return;
 					}
 					toggleSearchTools(pi, false);
-					ctx.ui.notify('WebSearch + WebFetch ON', 'info');
+					ctx.ui.notify('websearch is on', 'info');
 					return;
 				}
 				default:

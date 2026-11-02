@@ -16,8 +16,6 @@ import {
 	type ProviderInfo,
 } from './config';
 
-const PROVIDER_IDS = PROVIDER_LIST.map((p) => p.id);
-
 function providerNames(p: ProviderInfo): string[] {
 	return [p.envName, ...p.aliases];
 }
@@ -70,38 +68,13 @@ export function removeKey(p: ProviderInfo): void {
 	mutateFile(allNamesRemoved(p));
 }
 
-export function statusText(): string {
-	const st = keyStatus();
-	const origins = keyOrigins();
-	const armed = PROVIDER_IDS.filter((id) => st[id]);
-	const dormant = PROVIDER_IDS.filter((id) => !st[id]);
-	const cfg = getConfig();
-	const lines: string[] = [];
-	lines.push(`web tools: ${existsSync(disabledFlagPath()) ? 'OFF' : 'ON'}`);
-	lines.push(`web search: ${PROVIDER_IDS.length} pockets`);
-	lines.push(
-		armed.length ? `  armed:   ${armed.map((id) => `${id} ✓(${origins[id] ?? '?'})`).join(', ')}` : '  armed:   (none)',
-	);
-	lines.push(`  dormant: ${dormant.length ? dormant.join(', ') : '(none)'}`);
-	const chain = cfg.fetchChain
-		? cfg.fetchChain.replace(/,/g, ', ')
-		: 'jina, tinyfish, firecrawl, tavily, exa, serper, you, kagi';
-	lines.push(`  fetch:   local → ${chain}`);
-	const knobs = [];
-	if (cfg.searchEngines) knobs.push(`WSEARCH_ENGINES=${cfg.searchEngines}`);
-	if (cfg.fetchChain) knobs.push(`WSEARCH_FETCH_CHAIN=${cfg.fetchChain}`);
-	if (knobs.length) lines.push(`  knobs:   ${knobs.join(' · ')}`);
-	if (armed.length === 0) {
-		lines.push('');
-		lines.push('Getting started (30 seconds):');
-		lines.push('  1. get one free key; cheapest paths:');
-		lines.push('     · tavily    → tavily.com    (1,000 free searches/mo)');
-		lines.push('     · exa       → exa.ai        (1,000 free/mo)');
-		lines.push('     · firecrawl → firecrawl.dev (1,000 free credits/mo)');
-		lines.push('     · tinyfish  → tinyfish.ai   (free at any balance)');
-		lines.push('     · jina      → jina.ai       (free tier, search + reader)');
-		lines.push('  2. /websearch login, saved to wsearch/env');
-		lines.push('  3. run /websearch again; it should appear under "armed"');
-	}
-	return lines.join('\n');
+function originLabel(id: string, origin?: string): string {
+	if (origin === 'wsearch') return 'wsearch env';
+	if (origin === 'env') return `env: ${envNameFor(id)}`;
+	return 'shell';
+}
+
+function envNameFor(id: string): string {
+	const spec = PROVIDER_LIST.find((p) => p.id === id);
+	return spec?.envName ?? id;
 }

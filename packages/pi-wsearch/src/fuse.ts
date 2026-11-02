@@ -5,6 +5,7 @@ export interface FusedHit extends SearchHit {
 	engines: string[];
 	/** Per-engine rank of this hit: {serper: 1} = serper ranked it #1. */
 	engineRanks: { engine: string; rank: number }[];
+	twinHosts?: number;
 	rrfScore: number;
 	finalScore: number;
 	junk: boolean;
@@ -18,6 +19,8 @@ const RRF_K = 60;
 // Tiny on purpose: RRF already rewards multi-engine agreement, and the bonus
 // must never scale with how many engines happen to be configured.
 const CONSENSUS_TIEBREAK = 0.003;
+const TWIN_HOST_PENALTY = 0.15;
+const TWIN_HOST_CAP = 2;
 
 // Dense/semantic ranking dilutes rare technical tokens (CVE-2026-…, pgvector,
 // error codes): a verbatim title/snippet hit gets a bounded nudge, never total.
@@ -189,7 +192,7 @@ function normTitle(s: string): string {
 		.trim();
 }
 
-function isNearDuplicate(a: FusedHit, b: FusedHit): boolean {
+function isNearDuplicate(a: { title: string }, b: { title: string }): boolean {
 	const A = normTitle(a.title);
 	const B = normTitle(b.title);
 	// dedupe both sides so a repeated word can't inflate the ratio past 1.0
@@ -203,11 +206,16 @@ function isNearDuplicate(a: FusedHit, b: FusedHit): boolean {
 	return (A.startsWith(B) || B.startsWith(A)) && Math.abs(ta.length - tb.length) <= 1;
 }
 
-function collapseNearDuplicates(fused: FusedHit[]): FusedHit[] {
+function collapseNearDuplicates(fused: FusedHit[]): { kept: FusedHit[]; twins: number[] } {
 	const kept: FusedHit[] = [];
+	const twins: number[] = [];
 	for (const h of fused) {
 		const twin = kept.find((k) => isNearDuplicate(k, h));
 		if (twin) {
+			if (hostOf(h.url) !== hostOf(twin.url)) {
+				const idx = kept.indexOf(twin);
+				twins[idx] = (twins[idx] ?? 0) + 1;
+			}
 			twin.engines = [...new Set([...twin.engines, ...h.engines])];
 			const best = new Map(twin.engineRanks.map((r) => [r.engine, r]));
 			for (const r of h.engineRanks) {
@@ -221,7 +229,7 @@ function collapseNearDuplicates(fused: FusedHit[]): FusedHit[] {
 		}
 		kept.push(h);
 	}
-	return kept;
+	return { kept, twins };
 }
 
 export function queryTermCoverage(hits: { title: string; snippet: string }[], query: string): number {
@@ -233,6 +241,15 @@ export function queryTermCoverage(hits: { title: string; snippet: string }[], qu
 		if (found) matched += 1;
 	}
 	return matched / terms.length;
+}
+
+const COVERAGE_LOW_THRESHOLD = 0.5;
+
+export function coverageLow(hits: { title: string; snippet: string }[], query: string): boolean[] {
+	if (!query.trim()) return [];
+	const setCoverage = queryTermCoverage(hits, query);
+	if (setCoverage < COVERAGE_LOW_THRESHOLD) return hits.map(() => false);
+	return hits.map((h) => queryTermCoverage([h], query) < COVERAGE_LOW_THRESHOLD);
 }
 
 export function fuse(outcomes: EngineOutcome[], opts: FuseOptions = {}): FusedHit[] {
@@ -276,7 +293,13 @@ export function fuse(outcomes: EngineOutcome[], opts: FuseOptions = {}): FusedHi
 		});
 	}
 	const sorted = fused.toSorted((a, b) => b.finalScore - a.finalScore);
-	return collapseNearDuplicates(sorted);
+	const { kept, twins } = collapseNearDuplicates(sorted);
+	const penalized = kept.map((h, i) => ({
+		...h,
+		twinHosts: twins[i] ?? 0,
+		finalScore: Math.round(h.finalScore * (1 - TWIN_HOST_PENALTY * Math.min(twins[i] ?? 0, TWIN_HOST_CAP)) * 1e5) / 1e5,
+	}));
+	return penalized.toSorted((a, b) => b.finalScore - a.finalScore);
 }
 
 export function diversifyByHost(hits: FusedHit[], maxPerHost = 2): FusedHit[] {

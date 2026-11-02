@@ -23,12 +23,13 @@ import {
 	SPECS,
 	disabledFlagPath,
 } from '../src/config';
-import { writeKey, removeKey, statusText } from '../src/keys';
+import { writeKey, removeKey } from '../src/keys';
+import { websearchStatusLine } from '../src/login';
 import { registerWebTools, FETCH_PARAMS } from '../src/tools';
 import { validateToolArguments } from '@earendil-works/pi-ai';
 import { cacheKey, openCache } from '../src/cache';
 import { postJson, runEngines } from '../src/engines';
-import { fuse, diversifyByHost, queryTermCoverage, type FusedHit } from '../src/fuse';
+import { fuse, diversifyByHost, queryTermCoverage, coverageLow, type FusedHit } from '../src/fuse';
 import { headScan, treeToMarkdownish } from '../src/dom';
 import { isJunk, normalizeUrl } from '../src/urls';
 import {
@@ -221,13 +222,9 @@ describe('config / secrets', () => {
 			resetConfigCache();
 		}
 	});
-	test('statusText lists pockets and fetch chain', () => {
-		const text = statusText();
-		expect(text).toContain('web search:');
-		expect(text).toContain('pockets');
-		expect(text).toContain('armed:');
-		expect(text).toContain('dormant:');
-		expect(text).toMatch(/fetch:\s+local →/);
+	test('websearchStatusLine is the one-liner: state, providers, hint', () => {
+		expect(websearchStatusLine()).toMatch(/^websearch is on · /);
+		expect(websearchStatusLine()).toMatch(/no providers · \/websearch login|· \w+ ✓\w+/);
 	});
 	test('off flag toggles status and registerWebTools exposure', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'pi-wsearch-off-'));
@@ -236,7 +233,7 @@ describe('config / secrets', () => {
 		try {
 			expect(disabledFlagPath()).toBe(join(dir, 'off'));
 			expect(existsSync(disabledFlagPath())).toBe(false);
-			expect(statusText()).toContain('web tools: ON');
+			expect(websearchStatusLine()).toMatch(/^websearch is on/);
 
 			const regs: Array<{ name: string; exposure?: string }> = [];
 			const stub = {
@@ -246,7 +243,7 @@ describe('config / secrets', () => {
 			expect(regs.map((r) => r.exposure)).toEqual(['direct', 'direct']);
 
 			writeFileSync(disabledFlagPath(), '');
-			expect(statusText()).toContain('web tools: OFF');
+			expect(websearchStatusLine()).toMatch(/^websearch is off/);
 			regs.length = 0;
 			registerWebTools(stub);
 			expect(regs.map((r) => r.exposure)).toEqual(['hidden', 'hidden']);
@@ -650,6 +647,73 @@ describe('fuse', () => {
 		expect(twin.engines).toContain('b');
 		expect(fused.some((r) => r.url.includes('distinct.example.com'))).toBe(true);
 	});
+	test('cross-host twins carry twinHosts and take a bounded score penalty', () => {
+		const long = 'detailed snippet well over the thin threshold here';
+		const outcomes = [
+			{
+				engine: 'a',
+				hits: [
+					mkHit('https://news.example.com/sqlite-release', 'a', 'SQLite 3.49 Released with New Enhancements', long),
+					mkHit('https://distinct.example.com/unrelated', 'a', 'A Completely Different Post About Rust', long),
+				],
+				latencyMs: 1,
+			},
+			{
+				engine: 'b',
+				hits: [
+					mkHit('https://mirror.example.org/sqlite-3.49', 'b', 'SQLite 3.49 Released with New Enhancements', long),
+				],
+				latencyMs: 1,
+			},
+		];
+		const fused = fuse(outcomes as any, {});
+		const twin = fused.find((r) => r.url.includes('news.example.com'))!;
+		const clean = fused.find((r) => r.url.includes('distinct.example.com'))!;
+		expect(twin.twinHosts).toBe(1);
+		expect(clean.twinHosts).toBe(0);
+		expect(twin.finalScore).toBeCloseTo((twin.rrfScore + 0.003 * 0.5) * 0.85, 4);
+		expect(clean.finalScore).toBeCloseTo(clean.rrfScore + 0.003 * 0.5, 4);
+		expect(clean.finalScore).toBeGreaterThan(twin.finalScore);
+	});
+	test('same-host URL dedupe is not a twin ring: no twinHosts penalty', () => {
+		const long = 'detailed snippet well over the thin threshold here';
+		const outcomes = [
+			{
+				engine: 'serper',
+				hits: [mkHit('https://Example.com/a?utm_source=x', 'serper', 'Same Title Here', long)],
+				latencyMs: 1,
+			},
+			{ engine: 'tavily', hits: [mkHit('https://example.com/a', 'tavily', 'Same Title Here', long)], latencyMs: 1 },
+		];
+		const fused = fuse(outcomes as any, {});
+		expect(fused).toHaveLength(1);
+		expect(fused[0].twinHosts).toBe(0);
+		expect(fused[0].finalScore).toBe(Math.round((2 / 61 + 0.003) * 1e5) / 1e5);
+	});
+	test('twin penalty caps at two extra hosts', () => {
+		const title = 'Framework 16 Review Deep Dive';
+		const long = 'detailed snippet well over the thin threshold here';
+		const outcomes = [
+			{
+				engine: 'a',
+				hits: [
+					mkHit('https://one.example.com/review', 'a', title, long),
+					mkHit('https://two.example.com/review', 'a', title, long),
+					mkHit('https://three.example.com/review', 'a', title, long),
+					mkHit('https://four.example.com/review', 'a', title, long),
+					mkHit('https://clean.example.com/other', 'a', 'Unrelated Note On Circuit Design', long),
+				],
+				latencyMs: 1,
+			},
+		];
+		const fused = fuse(outcomes as any, {});
+		const ring = fused.find((r) => r.url.includes('one.example.com'))!;
+		const clean = fused.find((r) => r.url.includes('clean.example.com'))!;
+		expect(ring.twinHosts).toBe(3);
+		expect(clean.twinHosts).toBe(0);
+		expect(ring.finalScore).toBeCloseTo((ring.rrfScore + 0.003) * (1 - 0.15 * 2), 4);
+		expect(ring.finalScore).toBeLessThan(clean.finalScore);
+	});
 	test('one shared word repeated many times does NOT merge distinct pages', () => {
 		// only 'guide' overlaps; the old occurrence-count Jaccard merged these
 		// at >= 1.0. Bag semantics (dedupe both titles) keep jacc < 0.85.
@@ -659,6 +723,19 @@ describe('fuse', () => {
 		];
 		const fused = fuse(outcomes as any, {});
 		expect(fused.length).toBe(2);
+	});
+	test('coverageLow flags stuffed winners: set covered, hit not', () => {
+		const query = 'pgvector halfvec indexing';
+		const long = 'detailed snippet well over the thin threshold here';
+		const stuffed = { url: 'https://seo.example.com/stuffed', title: 'Everything You Ever Wanted', snippet: long };
+		const real = { url: 'https://wiki.example.com/pgvector', title: 'pgvector halfvec indexing guide', snippet: long };
+		const hits = [stuffed, real].map((h) => ({ ...h })) as any;
+		expect(coverageLow(hits, query)).toEqual([true, false]);
+		// stuffed page alone: the SET also fails coverage, so no differential => no flag
+		expect(coverageLow([stuffed] as any, query)).toEqual([false]);
+	});
+	test('coverageLow is empty without a query', () => {
+		expect(coverageLow([{ url: 'https://a.com/x', title: 't', snippet: 's' }] as any, '')).toEqual([]);
 	});
 });
 
