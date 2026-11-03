@@ -154,15 +154,22 @@ describe("validateCanonical", () => {
 
   test("rejects too few or too many options", () => {
     expect(validateCanonical(two({ options: [{ label: "Only", value: "o" }] }))).toContain(
-      "2 and 5",
+      "2 and 7",
     );
     expect(
       validateCanonical(
         two({
-          options: [1, 2, 3, 4, 5, 6].map((n) => ({ label: `O${n}`, value: `o${n}` })),
+          options: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ label: `O${n}`, value: `o${n}` })),
         }),
       ),
-    ).toContain("2 and 5");
+    ).toBeUndefined();
+    expect(
+      validateCanonical(
+        two({
+          options: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ label: `O${n}`, value: `o${n}` })),
+        }),
+      ),
+    ).toContain("2 and 7");
   });
 
   test("requires recommended on every question when a timeout is set", () => {

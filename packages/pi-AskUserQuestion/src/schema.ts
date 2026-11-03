@@ -1,42 +1,37 @@
 import { Type } from "typebox";
 
+export const MIN_TIMEOUT_SECONDS = 0;
+export const MAX_TIMEOUT_SECONDS = 3600;
+export const MIN_OPTIONS = 2;
+export const MAX_OPTIONS = 7;
+
 const optionSchema = Type.Object({
   label: Type.String({ description: "2-5 words." }),
-  description: Type.Optional(Type.String({ description: "Trade-offs." })),
+  description: Type.Optional(Type.String()),
 });
 
 const questionSchema = Type.Object({
-  id: Type.Optional(Type.String({ description: "Defaults to q1, q2..." })),
+  id: Type.Optional(Type.String()),
   question: Type.String({
-    description: "Be specific: the user must know exactly what they're deciding.",
+    description: "Be specific.",
   }),
-  header: Type.Optional(Type.String({ description: "Chip above the question." })),
+  header: Type.Optional(Type.String()),
   options: Type.Array(optionSchema, {
-    minItems: 2,
-    maxItems: 5,
-    description: "2-5. 'Type custom instruction...' is always appended - never supply one.",
+    minItems: MIN_OPTIONS,
+    maxItems: MAX_OPTIONS,
   }),
   recommended: Type.Optional(
-    Type.Integer({ description: "Which option you'd pick, by position (0 = first)." }),
+    Type.Integer({ description: "Your pick, by index (0 = first)." }),
   ),
-  multi: Type.Optional(
-    Type.Boolean({ description: "Allow selecting several options (Space toggles)." }),
-  ),
-  multiSelect: Type.Optional(
-    Type.Boolean({ description: "Alias for multi, for AskUserQuestion compatibility." }),
-  ),
+  multi: Type.Optional(Type.Boolean({ description: "Space toggles options." })),
 });
 
 export const askUserQuestionParamsSchema = Type.Object({
-  questions: Type.Array(questionSchema, {
-    description: "Asked one at a time; answers correlate by id.",
-  }),
+  questions: Type.Array(questionSchema),
   timeoutSeconds: Type.Optional(
     Type.Integer({
-      minimum: 1,
-      maximum: 3600,
-      description:
-        "Idle seconds before the recommended option is auto-selected; requires recommended on every question.",
+      maximum: MAX_TIMEOUT_SECONDS,
+      description: "Auto-picks recommended after idle.",
     }),
   ),
 });

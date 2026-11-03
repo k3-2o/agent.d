@@ -54,7 +54,7 @@ describe("tool lifecycle", () => {
       { hasUI: true } as never,
     );
     expect(res.isError).toBe(true);
-    expect(res.details?.error).toContain("2 and 5");
+    expect(res.details?.error).toContain("2 and 7");
   });
 
   test("no-UI runs return isError (BUG-12)", async () => {

@@ -1,9 +1,12 @@
 import type { CanonicalAsk } from "./types";
 import { isReservedLabel, RECOMMENDED_SUFFIX } from "./normalize";
+import {
+  MAX_OPTIONS,
+  MAX_TIMEOUT_SECONDS,
+  MIN_OPTIONS,
+  MIN_TIMEOUT_SECONDS,
+} from "./schema";
 
-const MIN_OPTIONS = 2;
-const MAX_OPTIONS = 5;
-const MAX_TIMEOUT_SECONDS = 3600;
 const MAX_TEXT_LENGTH = 500;
 
 function preview(value: string): string {
@@ -35,8 +38,8 @@ export function validateRawParams(params: unknown): string | undefined {
     if (typeof timeoutValue !== "number" || !Number.isInteger(timeoutValue)) {
       return `Error: timeoutSeconds must be a whole number of seconds, got ${String(timeoutValue)}`;
     }
-    if (timeoutValue < 0 || timeoutValue > MAX_TIMEOUT_SECONDS) {
-      return `Error: timeoutSeconds must be between 1 and ${MAX_TIMEOUT_SECONDS} (got ${timeoutValue})`;
+    if (timeoutValue < MIN_TIMEOUT_SECONDS || timeoutValue > MAX_TIMEOUT_SECONDS) {
+      return `Error: timeoutSeconds must be between ${MIN_TIMEOUT_SECONDS} and ${MAX_TIMEOUT_SECONDS} (got ${timeoutValue})`;
     }
     timeout = timeoutValue;
   }
