@@ -45,7 +45,7 @@ function sortProviders(list: ProviderInfo[]): ProviderInfo[] {
 class ProviderPicker implements Component {
 	private filtered: ProviderPick[];
 	private selectedIndex = 0;
-	private searchInput = new Input({ placeholder: 'Type to filter' });
+	private searchInput = new Input({ placeholder: 'Filter', placeholderStyle: (t) => this.theme.fg('dim', t) });
 	private cached: string[] | undefined;
 
 	constructor(

@@ -26,7 +26,8 @@ type EngineName =
 	| 'you'
 	| 'firecrawl'
 	| 'tinyfish'
-	| 'parallel';
+	| 'parallel'
+	| 'keenable';
 
 export interface SearchOptions {
 	query: string;
@@ -363,8 +364,6 @@ async function tinyfish(key: string, opts: SearchOptions, signal?: AbortSignal):
 	}
 }
 
-// Docs: mode defaults to 'advanced' ($5/1K) when omitted, so 'fast' ($1/1K) is
-// always sent; no fetch_policy keeps indexed content, never a live fetch.
 async function parallel(key: string, opts: SearchOptions, signal?: AbortSignal): Promise<EngineOutcome> {
 	const t0 = Date.now();
 	try {
@@ -402,6 +401,41 @@ async function parallel(key: string, opts: SearchOptions, signal?: AbortSignal):
 	}
 }
 
+async function keenable(key: string, opts: SearchOptions, signal?: AbortSignal): Promise<EngineOutcome> {
+	const t0 = Date.now();
+	try {
+		const { query, domain } = extractSiteOperator(opts.query);
+		const body: Record<string, unknown> = {
+			query,
+			mode: 'pro',
+			max_results: opts.maxResults ?? DEFAULT_MAX_RESULTS,
+			snippet_max_length: 2_000,
+			disable_cards: true,
+		};
+		if (domain) body.site = domain;
+		const d = await postJson<{
+			results?: { title?: string | null; url?: string; snippet?: string; published_at?: string | null }[];
+		}>('https://api.keenable.ai/v1/search', body, jsonHeaders({ 'X-API-Key': key }), signal);
+		const cap = opts.maxResults ?? DEFAULT_MAX_RESULTS;
+		const hits: SearchHit[] = (d.results ?? [])
+			.filter((r) => r?.url)
+			.slice(0, cap)
+			.map((r) => {
+				const hit: SearchHit = {
+					title: r.title ?? r.url!,
+					url: r.url!,
+					snippet: r.snippet ?? '',
+					engine: 'keenable',
+				};
+				if (r.published_at) hit.date = r.published_at;
+				return hit;
+			});
+		return { engine: 'keenable', hits, latencyMs: Date.now() - t0 };
+	} catch (e) {
+		return { engine: 'keenable', hits: [], error: sanitizeError(e), latencyMs: Date.now() - t0 };
+	}
+}
+
 const ENGINE_REGISTRY: EngineDef[] = [
 	{ id: 'serper', key: 'serperKey', available: (c) => !!c.serperKey, search: serper },
 	{ id: 'tavily', key: 'tavilyKey', available: (c) => !!c.tavilyKey, search: tavily },
@@ -413,6 +447,7 @@ const ENGINE_REGISTRY: EngineDef[] = [
 	{ id: 'firecrawl', key: 'firecrawlKey', available: (c) => !!c.firecrawlKey, search: firecrawl },
 	{ id: 'tinyfish', key: 'tinyfishKey', available: (c) => !!c.tinyfishKey, search: tinyfish },
 	{ id: 'parallel', key: 'parallelKey', available: (c) => !!c.parallelKey, search: parallel },
+	{ id: 'keenable', key: 'keenableKey', available: (c) => !!c.keenableKey, search: keenable },
 ];
 
 function parseEngineList(raw: string | undefined): EngineName[] | undefined {

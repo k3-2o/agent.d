@@ -26,7 +26,7 @@ whatever keys you have, even one:
   answers.
 
 **Supported providers:** Serper, Tavily, Exa, Brave, Jina, Kagi, You.com,
-Firecrawl, TinyFish, Parallel
+Firecrawl, TinyFish, Parallel, Keenable
 
 ### WebFetch
 
@@ -63,7 +63,7 @@ mapped IPv6 forms included) are rejected before any request is made.
 as untrusted input: a claim only becomes a verdict after a second source
 corroborates it.
 
-**Optional readers:** Firecrawl, Tavily, Exa, Jina, Parallel, fallback only
+**Optional readers:** Firecrawl, Tavily, Exa, Jina, Parallel, Keenable, fallback only
 
 ## Install
 
@@ -100,8 +100,8 @@ Search needs at least one provider key; fetch needs none. Two ways to set one:
 Either place accepts a `!command` value, so the key can come from Keychain or
 1Password at use time and never sit on disk. Session env wins over the file,
 the file over shell config. `/websearch` shows which providers are armed and
-which are dormant. No keys yet? Tavily, Exa, Firecrawl, TinyFish, and Parallel all have
-free tiers.
+which are dormant. No keys yet? Tavily, Exa, Firecrawl, TinyFish, Parallel, and
+Keenable have free tiers; Keenable's starts at 100K requests/mo.
 
 ## Commands
 

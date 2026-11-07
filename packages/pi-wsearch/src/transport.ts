@@ -18,7 +18,8 @@ export type Renderer =
 	| 'tinyfish'
 	| 'serper'
 	| 'you'
-	| 'parallel';
+	| 'parallel'
+	| 'keenable';
 
 export type RemoteRenderer = Exclude<Renderer, 'local'>;
 
@@ -48,6 +49,7 @@ const READER_TIMEOUTS: Record<RemoteRenderer, number> = {
 	serper: 25_000,
 	you: 25_000,
 	parallel: 25_000,
+	keenable: 25_000,
 };
 
 function isBotBlocked(status: number, content: string): boolean {
@@ -570,8 +572,6 @@ async function youRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
 	}
 }
 
-// Docs: full_content defaults to false, so FullContentSettings must enable it;
-// per-URL failures arrive in-band in errors[] on HTTP 200.
 async function parallelRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
 	const key = getConfig().parallelKey!;
 	const { ctrl, done } = withTimeout('parallel', READER_TIMEOUTS.parallel, signal);
@@ -607,6 +607,25 @@ async function parallelRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> 
 	}
 }
 
+async function keenableRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
+	const key = getConfig().keenableKey!;
+	const { ctrl, done } = withTimeout('keenable', READER_TIMEOUTS.keenable, signal);
+	try {
+		const q = new URL('https://api.keenable.ai/v1/fetch');
+		q.searchParams.set('url', url.toString());
+		q.searchParams.set('max_chars', '50000');
+		const d = await readJson<{ title?: string | null; content?: string }>(
+			q.toString(),
+			{ method: 'GET', headers: { 'X-API-Key': key } },
+			ctrl.signal,
+		);
+		if (!d?.content?.trim()) throw new Error('keenable fetch returned no content');
+		return { title: d.title ?? '', markdown: d.content };
+	} finally {
+		done();
+	}
+}
+
 interface Reader {
 	available(): boolean;
 	read(url: URL, signal?: AbortSignal): Promise<RemoteDoc>;
@@ -625,12 +644,14 @@ const READERS: Record<RemoteRenderer, Reader> = {
 	serper: { available: () => !!getConfig().serperKey, read: serperRead },
 	you: { available: () => !!getConfig().youKey, read: youRead },
 	parallel: { available: () => !!getConfig().parallelKey, read: parallelRead },
+	keenable: { available: () => !!getConfig().keenableKey, read: keenableRead },
 };
 
 const REMOTE_ORDER: RemoteRenderer[] = [
 	'jina',
 	'tinyfish',
 	'parallel',
+	'keenable',
 	'firecrawl',
 	'tavily',
 	'exa',

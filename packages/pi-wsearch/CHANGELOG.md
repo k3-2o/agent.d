@@ -6,6 +6,8 @@
 
 - Added Parallel (`PARALLEL_API_KEY`, alias `PARALLEL_KEY`) as a `WebSearch`
   engine and a `WebFetch` reader backend.
+- Added Keenable (`KEENABLE_API_KEY`, alias `KEENABLE_KEY`) as a `WebSearch`
+  engine and a `WebFetch` reader backend, with a 100K requests/mo free tier.
 
 ## 0.6.0 (2026-11-02)
 
