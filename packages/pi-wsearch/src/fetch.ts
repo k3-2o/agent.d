@@ -36,7 +36,7 @@ function fetchErrorResult(details: FetchDetails): FetchResult {
 	};
 }
 
-function buildFetchResult(res: Awaited<ReturnType<typeof scrape>>, sections: number[]): FetchResult {
+export function makeFetchResult(res: Awaited<ReturnType<typeof scrape>>, sections: number[]): FetchResult {
 	const want = [...new Set(sections.map((i) => Math.max(0, Math.min(res.sections.length - 1, i))))];
 	const body = res.outline.length
 		? `indices - 0 - ${res.outline.length - 1} section${res.outline.length === 1 ? '' : 's'}\n${res.outline.map((h, i) => `- *${i}* ${h}`).join('\n')}\n\n`
@@ -115,8 +115,4 @@ function buildFetchResult(res: Awaited<ReturnType<typeof scrape>>, sections: num
 	};
 	if (res.error) return fetchErrorResult(details);
 	return { content: [{ type: 'text', text: clipped }], details, structuredContent: { ...details } };
-}
-
-export function makeFetchResult(res: Awaited<ReturnType<typeof scrape>>, params: { sections: number[] }): FetchResult {
-	return buildFetchResult(res, params.sections);
 }

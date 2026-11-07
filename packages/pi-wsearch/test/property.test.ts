@@ -44,7 +44,7 @@ const fcHits = fc
 	);
 
 function outcomesFor(engine: string, hits: ReturnType<typeof hit>[]): EngineOutcome {
-	return { engine, hits, latencyMs: 1 };
+	return { engine, hits };
 }
 
 describe('fuse properties', () => {

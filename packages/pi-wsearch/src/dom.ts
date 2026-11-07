@@ -215,15 +215,15 @@ function renderBlock(n: DomNode, out: string[]): void {
 	}
 }
 
-const DATE_KEYWORDS = ['datePublished', 'dateCreated', 'uploadDate', 'publishedAt'];
-const DATE_META_NAMES = [
+const DATE_KEYWORDS = new Set(['datePublished', 'dateCreated', 'uploadDate', 'publishedAt']);
+const DATE_META_NAMES = new Set([
 	'article:published_time',
 	'datePublished',
 	'publish-date',
 	'pubdate',
 	'parsely-pub-date',
 	'date',
-];
+]);
 
 function toIso(v: string | undefined): string | undefined {
 	if (!v) return undefined;
@@ -232,14 +232,15 @@ function toIso(v: string | undefined): string | undefined {
 	return new Date(ms).toISOString().slice(0, 10);
 }
 
+const pickIsoDate = (value: unknown): string | undefined => {
+	if (typeof value === 'string') {
+		const iso = toIso(value);
+		if (iso) return iso;
+	}
+	return undefined;
+};
+
 function jsonLdDate(nodes: DomNode[]): string | undefined {
-	const pick = (value: unknown): string | undefined => {
-		if (typeof value === 'string') {
-			const iso = toIso(value);
-			if (iso) return iso;
-		}
-		return undefined;
-	};
 	const walk = (value: unknown): string | undefined => {
 		if (Array.isArray(value)) {
 			for (const v of value) {
@@ -250,7 +251,7 @@ function jsonLdDate(nodes: DomNode[]): string | undefined {
 		}
 		if (typeof value === 'object' && value !== null) {
 			for (const key of DATE_KEYWORDS) {
-				const hit = pick((value as Record<string, unknown>)[key]);
+				const hit = pickIsoDate((value as Record<string, unknown>)[key]);
 				if (hit) return hit;
 			}
 			for (const v of Object.values(value as Record<string, unknown>)) {
@@ -317,7 +318,7 @@ export function headScan(html: string): HeadScan {
 		if (name === 'meta') {
 			const key = (attribs['property'] ?? attribs['name'] ?? '').toLowerCase().trim();
 			if (!ogTitle && key === 'og:title') ogTitle = (attribs['content'] ?? '').trim().slice(0, 200);
-			if (!metaDate && DATE_META_NAMES.includes(key)) metaDate = toIso(attribs['content']);
+			if (!metaDate && DATE_META_NAMES.has(key)) metaDate = toIso(attribs['content']);
 		}
 		if (name === 'time' && !timeDate && attribs['datetime']) timeDate = toIso(attribs['datetime']);
 		for (const c of n.children ?? []) visit(c);

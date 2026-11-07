@@ -110,7 +110,6 @@ describe('parallel search engine', () => {
 		expect(outcomes).toHaveLength(1);
 		expect(calls[0]?.url).toBe('https://api.parallel.ai/v1/search');
 		expect(outcomes[0]?.engine).toBe('parallel');
-		expect(outcomes[0]?.hits[0]?.engine).toBe('parallel');
 	});
 
 	test('parallel is skipped when its key is missing', async () => {
@@ -135,8 +134,7 @@ describe('parallel search engine', () => {
 			}),
 		);
 		const outcomes = await runEngines({ query: 'q', engines: ['parallel'] });
-		expect(outcomes[0]?.hits.map((h) => h.engine)).toEqual(['parallel', 'parallel']);
-		expect(outcomes[0]?.latencyMs).toBeGreaterThanOrEqual(0);
+		expect(outcomes[0]?.hits).toHaveLength(2);
 	});
 
 	test('every request uses fast mode', async () => {
@@ -210,10 +208,9 @@ describe('parallel search engine', () => {
 		const [outcome] = await runEngines({ query: 'q', engines: ['parallel'] });
 		const other: EngineOutcome = {
 			engine: 'tavily',
-			hits: [{ title: 'Shared', url: 'https://shared.example/a', snippet: 's', engine: 'tavily' }],
-			latencyMs: 1,
+			hits: [{ title: 'Shared', url: 'https://shared.example/a', snippet: 's' }],
 		};
-		const fused = fuse([outcome!, other], { query: 'q' });
+		const fused = fuse([outcome!, other], 'q');
 		expect(fused).toHaveLength(1);
 		expect([...fused[0]!.engines].sort()).toEqual(['parallel', 'tavily']);
 	});

@@ -73,12 +73,10 @@ describe('collapse-dimming: WebSearch', () => {
 	test('collapsed truncated output renders every shown line dim, no accent/warning/default', () => {
 		const raw = buildSearchText(
 			{
-				query: 'nodejs lts',
 				hits: Array.from({ length: 6 }, (_, i) => ({
 					title: `Result ${i + 1} — a fairly long title that wraps at this width`,
 					url: `https://example.com/${i + 1}/long/path`,
 					snippet: 'a snippet long enough to wrap across many lines of tool output text body',
-					engine: 'serper',
 					engines: ['serper', 'exa'],
 					engineRanks: [
 						{ engine: 'serper', rank: i + 1 },
@@ -92,7 +90,7 @@ describe('collapse-dimming: WebSearch', () => {
 				errored: [],
 				fatal: undefined,
 			},
-			{ wrap: 60 },
+			60,
 		);
 		const lines = render(WebSearch, raw, false);
 		const content = contentLines(lines);
@@ -107,13 +105,11 @@ describe('collapse-dimming: WebSearch', () => {
 	test('collapsed output that already fits the preview window is still all dim', () => {
 		const raw = buildSearchText(
 			{
-				query: 'q',
 				hits: [
 					{
 						title: 'T1',
 						url: 'https://ex.com/1',
 						snippet: 'short',
-						engine: 'serper',
 						engines: ['serper'],
 						engineRanks: [{ engine: 'serper', rank: 1 }],
 						rrfScore: 0,
@@ -125,7 +121,7 @@ describe('collapse-dimming: WebSearch', () => {
 				errored: [],
 				fatal: undefined,
 			},
-			{ wrap: 200 },
+			200,
 		);
 		const lines = render(WebSearch, raw, false, 200);
 		const content = contentLines(lines); // auto-fills to full content, still folded
@@ -145,13 +141,11 @@ describe('collapse-dimming: WebSearch', () => {
 	test('expanded output keeps full per-line coloring (chapter accent, tag bold, index dim, meta default)', () => {
 		const raw = buildSearchText(
 			{
-				query: 'nodejs lts',
 				hits: [
 					{
 						title: 'ChapterOne long title',
 						url: 'https://example.com/1',
 						snippet: 'snippet body',
-						engine: 'serper',
 						engines: ['serper', 'exa'],
 						engineRanks: [
 							{ engine: 'serper', rank: 1 },
@@ -165,7 +159,6 @@ describe('collapse-dimming: WebSearch', () => {
 						title: 'ChapterTwo',
 						url: 'https://example.com/2',
 						snippet: 'more body',
-						engine: 'serper',
 						engines: ['serper'],
 						engineRanks: [{ engine: 'serper', rank: 2 }],
 						rrfScore: 0,
@@ -177,7 +170,7 @@ describe('collapse-dimming: WebSearch', () => {
 				errored: [],
 				fatal: undefined,
 			},
-			{ wrap: 60 },
+			60,
 		);
 		const lines = render(WebSearch, raw, true);
 		const content = contentLines(lines);

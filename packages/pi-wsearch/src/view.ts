@@ -15,12 +15,7 @@ interface ErroredEngine {
 	error: string;
 }
 
-export interface SearchViewOpts {
-	wrap?: number;
-}
-
 export interface SearchView {
-	query: string;
 	hits: FusedHit[];
 	enginesUsed: string[];
 	errored: ErroredEngine[];
@@ -126,9 +121,9 @@ export function wrappedLineKind(plain: string): WrappedKind | undefined {
 	return undefined;
 }
 
-export function buildSearchText(v: SearchView, opts: SearchViewOpts = {}): string {
+export function buildSearchText(v: SearchView, wrapWidth?: number): string {
 	const count = v.hits.length;
-	const width = Math.max(40, Math.min(MAX_WRAP, opts.wrap ?? DEFAULT_WRAP));
+	const width = Math.max(40, Math.min(MAX_WRAP, wrapWidth ?? DEFAULT_WRAP));
 	const engineWord = v.enginesUsed.length === 1 ? 'engine' : 'engines';
 	if (!count) {
 		return v.fatal ? `No results: ${v.fatal.error}\n` : `No results. Broaden the query.\n`;

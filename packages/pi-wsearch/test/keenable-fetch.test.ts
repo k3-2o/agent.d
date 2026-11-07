@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resetConfigCache } from '../src/config';
-import { ABORT_ERROR } from '../src/constants';
-import { remoteChain, stubReader, type RemoteDoc, type RemoteRenderer } from '../src/transport';
+import { ABORT_ERROR } from '../src/config';
+import { remoteChain, stubReader, type Reader, type RemoteDoc, type RemoteRenderer } from '../src/transport';
 
 const savedFetch = globalThis.fetch;
 const savedSetTimeout = globalThis.setTimeout;
@@ -44,9 +44,9 @@ function abortAwareHang(): (call: Call) => Promise<Response> {
 		});
 }
 
-function recorderFail(id: RemoteRenderer): { available(): boolean; read(): Promise<RemoteDoc> } {
+function recorderFail(id: RemoteRenderer): Reader {
 	return {
-		available: () => true,
+		timeoutMs: 5_000,
 		read: async () => {
 			order.push(id);
 			throw new Error(`${id} failed`);
@@ -54,9 +54,9 @@ function recorderFail(id: RemoteRenderer): { available(): boolean; read(): Promi
 	};
 }
 
-function recorderOk(id: RemoteRenderer): { available(): boolean; read(): Promise<RemoteDoc> } {
+function recorderOk(id: RemoteRenderer): Reader {
 	return {
-		available: () => true,
+		timeoutMs: 5_000,
 		read: async () => {
 			order.push(id);
 			return { title: id, markdown: overGate };
@@ -139,6 +139,12 @@ describe('keenable fetch reader', () => {
 
 	test('keenable sits between parallel and firecrawl in the default chain', async () => {
 		process.env.WSEARCH_CACHE_DIR = tmpDir;
+		// availability is config-derived: every stubbed pocket needs a key
+		process.env.JINA_API_KEY = 'jina_fake_key';
+		process.env.TINYFISH_API_KEY = 'tinyfish_fake_key';
+		process.env.PARALLEL_API_KEY = 'parallel_fake_key';
+		process.env.KEENABLE_API_KEY = KEY;
+		process.env.FIRECRAWL_API_KEY = 'firecrawl_fake_key';
 		resetConfigCache();
 		const restores = [
 			stubReader('jina', recorderFail('jina')),
@@ -154,6 +160,10 @@ describe('keenable fetch reader', () => {
 		} finally {
 			for (const r of restores) r();
 			delete process.env.WSEARCH_CACHE_DIR;
+			delete process.env.JINA_API_KEY;
+			delete process.env.TINYFISH_API_KEY;
+			delete process.env.PARALLEL_API_KEY;
+			delete process.env.FIRECRAWL_API_KEY;
 			resetConfigCache();
 		}
 	});
@@ -284,6 +294,7 @@ describe('keenable fetch reader', () => {
 	});
 
 	test('WSEARCH_FETCH_CHAIN can reorder keenable first', async () => {
+		process.env.KEENABLE_API_KEY = KEY;
 		process.env.TAVILY_API_KEY = 'tavily-test-key-000000';
 		withChain('keenable,tavily');
 		const restores = [stubReader('keenable', recorderFail('keenable')), stubReader('tavily', recorderOk('tavily'))];

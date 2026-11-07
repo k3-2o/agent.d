@@ -5,7 +5,7 @@
  * local path (see urls.isPrivateHost for the deliberate scope).
  */
 import { getConfig, sanitizeError } from './config';
-import { ABORT_ERROR } from './constants';
+import { ABORT_ERROR } from './config';
 import { isPrivateHost } from './urls';
 
 export type Renderer =
@@ -28,8 +28,6 @@ export interface RemoteDoc {
 	markdown: string;
 }
 
-export const DEFAULT_SECTION_CAP = 3000;
-
 const USER_AGENTS = [
 	'curl/8.0',
 	'Mozilla/5.0 (compatible; TextBot/1.0)',
@@ -39,7 +37,7 @@ const MAX_HTML_BYTES = 5 * 1024 * 1024;
 const LOCAL_TIMEOUT_MS = 15_000;
 const RETRY_AFTER_MAX_MS = 10_000;
 const MAX_REDIRECTS = 8;
-const READER_TIMEOUTS: Record<RemoteRenderer, number> = {
+const READER_TIMEOUT = {
 	firecrawl: 45_000,
 	tavily: 30_000,
 	exa: 20_000,
@@ -382,35 +380,60 @@ async function readJson<T>(
 	return (await res.json()) as T;
 }
 
-async function firecrawlRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
-	const key = getConfig().firecrawlKey!;
-	const { ctrl, done } = withTimeout('firecrawl', READER_TIMEOUTS.firecrawl, signal);
-	try {
+export interface Reader {
+	timeoutMs: number;
+	read(url: URL, key: string, ctrl: AbortSignal): Promise<RemoteDoc>;
+}
+
+function reader(timeoutMs: number, read: Reader['read']): Reader {
+	return { timeoutMs, read };
+}
+
+const READER_KEYS: Partial<Record<RemoteRenderer, string>> = {
+	firecrawl: 'firecrawlKey',
+	tavily: 'tavilyKey',
+	tinyfish: 'tinyfishKey',
+	serper: 'serperKey',
+	parallel: 'parallelKey',
+	keenable: 'keenableKey',
+};
+
+function readerKey(id: RemoteRenderer): string | undefined {
+	const field = READER_KEYS[id] ?? `${id}Key`;
+	return getConfig()[field as keyof ReturnType<typeof getConfig>] as string | undefined;
+}
+
+function readerAvailable(id: RemoteRenderer): boolean {
+	const cfg = getConfig();
+	if (id === 'jina') {
+		return !!cfg.jinaKey || (cfg.fetchChain ?? '').split(',').includes('jina');
+	}
+	return !!readerKey(id);
+}
+
+const READERS: Record<RemoteRenderer, Reader> = {
+	firecrawl: reader(READER_TIMEOUT.firecrawl, async (url, key, ctrl) => {
 		const res = await fetch('https://api.firecrawl.dev/v2/scrape', {
 			method: 'POST',
-			headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+			headers: { Authorization: `Bearer ${key!}`, 'Content-Type': 'application/json' },
 			body: JSON.stringify({ url: url.toString(), formats: ['markdown'], onlyMainContent: true, timeout: 45000 }),
-			signal: ctrl.signal,
+			signal: ctrl,
 		});
 		if (!res.ok) throw new Error(`firecrawl HTTP ${res.status}`);
-		const d = (await res.json()) as { success?: boolean; data?: { markdown?: string; metadata?: { title?: string } } };
+		const d = (await res.json()) as {
+			success?: boolean;
+			data?: { markdown?: string; metadata?: { title?: string } };
+		};
 		const md = d.data?.markdown ?? '';
 		if (!md) throw new Error('firecrawl returned no markdown');
 		return {
 			title: d.data?.metadata?.title ?? '',
 			markdown: md.length > MAX_HTML_BYTES ? md.slice(0, MAX_HTML_BYTES) : md,
 		};
-	} finally {
-		done();
-	}
-}
-
-// Docs: auth is Authorization: Bearer (not body api_key); per-URL failures
-// land in failed_results, not an error status.
-async function tavilyRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
-	const key = getConfig().tavilyKey!;
-	const { ctrl, done } = withTimeout('tavily', READER_TIMEOUTS.tavily, signal);
-	try {
+	}),
+	// Docs: auth is Authorization: Bearer (not body api_key); per-URL failures
+	// land in failed_results, not an error status.
+	tavily: reader(READER_TIMEOUT.tavily, async (url, key, ctrl) => {
 		const d = await readJson<{
 			results?: { url?: string; title?: string; raw_content?: string }[];
 			failed_results?: { url?: string; error?: string }[];
@@ -418,10 +441,10 @@ async function tavilyRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
 			'https://api.tavily.com/extract',
 			{
 				method: 'POST',
-				headers: { Authorization: `Bearer ${key}`, Accept: 'application/json', 'Content-Type': 'application/json' },
+				headers: { Authorization: `Bearer ${key!}`, Accept: 'application/json', 'Content-Type': 'application/json' },
 				body: JSON.stringify({ urls: [url.toString()], extract_depth: 'basic', format: 'markdown' }),
 			},
-			ctrl.signal,
+			ctrl,
 		);
 		const doc = (d.results ?? []).find((r) => r && !!r.raw_content);
 		if (!doc?.raw_content?.trim()) {
@@ -433,40 +456,26 @@ async function tavilyRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
 			);
 		}
 		return { title: doc.title ?? '', markdown: doc.raw_content };
-	} finally {
-		done();
-	}
-}
-
-// Docs: /contents has no contents wrapper; text is an object, not a boolean.
-async function exaRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
-	const key = getConfig().exaKey!;
-	const { ctrl, done } = withTimeout('exa', READER_TIMEOUTS.exa, signal);
-	try {
+	}),
+	// Docs: /contents has no contents wrapper; text is an object, not a boolean.
+	exa: reader(READER_TIMEOUT.exa, async (url, key, ctrl) => {
 		const d = await readJson<{ results?: { url?: string; title?: string; text?: string }[] }>(
 			'https://api.exa.ai/contents',
 			{
 				method: 'POST',
-				headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-api-key': key },
+				headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-api-key': key! },
 				body: JSON.stringify({ urls: [url.toString()], text: { maxCharacters: 12000 } }),
 			},
-			ctrl.signal,
+			ctrl,
 		);
 		const doc = (d.results ?? []).find((r) => r && !!r.text);
 		if (!doc?.text?.trim()) throw new Error('exa contents returned no content');
 		return { title: doc.title ?? '', markdown: doc.text };
-	} finally {
-		done();
-	}
-}
-
-async function jinaRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
-	const key = getConfig().jinaKey;
-	const { ctrl, done } = withTimeout('jina', READER_TIMEOUTS.jina, signal);
-	try {
+	}),
+	jina: reader(READER_TIMEOUT.jina, async (url, key, ctrl) => {
 		const headers: Record<string, string> = { Accept: 'text/markdown', 'X-No-Cache': 'true' };
 		if (key) headers.Authorization = `Bearer ${key}`;
-		const res = await fetch(`https://r.jina.ai/${url.toString()}`, { method: 'GET', headers, signal: ctrl.signal });
+		const res = await fetch(`https://r.jina.ai/${url.toString()}`, { method: 'GET', headers, signal: ctrl });
 		if (!res.ok) throw new Error(`jina reader HTTP ${res.status}`);
 		const body = await res.text();
 		const marker = 'Markdown Content:';
@@ -476,24 +485,18 @@ async function jinaRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
 			throw new Error('jina reader returned no usable content');
 		}
 		return { title: '', markdown: content };
-	} finally {
-		done();
-	}
-}
-async function kagiRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
-	const key = getConfig().kagiKey!;
-	const { ctrl, done } = withTimeout('kagi', READER_TIMEOUTS.kagi, signal);
-	try {
+	}),
+	kagi: reader(READER_TIMEOUT.kagi, async (url, key, ctrl) => {
 		const d = await readJson<{
 			data?: { output?: string; references?: { title?: string; url?: string }[] };
 		}>(
 			'https://kagi.com/api/v0/summarize',
 			{
 				method: 'POST',
-				headers: { Authorization: `Bot ${key}`, 'Content-Type': 'application/json' },
+				headers: { Authorization: `Bot ${key!}`, 'Content-Type': 'application/json' },
 				body: JSON.stringify({ url: url.toString(), summary_type: 'takeaway' }),
 			},
-			ctrl.signal,
+			ctrl,
 		);
 		const output = d.data?.output?.trim() ?? '';
 		if (output.length < 100) throw new Error('kagi summarizer returned no usable summary');
@@ -502,42 +505,30 @@ async function kagiRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
 			? `${output}\n\nSources:\n${refs.map((r) => `- [${r.title ?? r.url}](${r.url})`).join('\n')}`
 			: output;
 		return { title: '', markdown };
-	} finally {
-		done();
-	}
-}
-async function tinyfishRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
-	const key = getConfig().tinyfishKey!;
-	const { ctrl, done } = withTimeout('tinyfish', READER_TIMEOUTS.tinyfish, signal);
-	try {
+	}),
+	tinyfish: reader(READER_TIMEOUT.tinyfish, async (url, key, ctrl) => {
 		const d = await readJson<{ results?: { url?: string; title?: string; text?: string; markdown?: string }[] }>(
 			'https://api.fetch.tinyfish.ai',
 			{
 				method: 'POST',
-				headers: { 'X-API-Key': key, 'Content-Type': 'application/json' },
+				headers: { 'X-API-Key': key!, 'Content-Type': 'application/json' },
 				body: JSON.stringify({ urls: [url.toString()] }),
 			},
-			ctrl.signal,
+			ctrl,
 		);
 		const doc = (d.results ?? []).find((r) => r && !!r.text);
 		if (!doc?.text?.trim()) throw new Error('tinyfish fetch returned no content');
 		return { title: doc.title ?? '', markdown: doc.markdown ?? doc.text };
-	} finally {
-		done();
-	}
-}
-async function serperRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
-	const key = getConfig().serperKey!;
-	const { ctrl, done } = withTimeout('serper', READER_TIMEOUTS.serper, signal);
-	try {
+	}),
+	serper: reader(READER_TIMEOUT.serper, async (url, key, ctrl) => {
 		const d = await readJson<Record<string, unknown>>(
 			'https://scrape.serper.dev/',
 			{
 				method: 'POST',
-				headers: { 'X-API-KEY': key, 'Content-Type': 'application/json' },
+				headers: { 'X-API-KEY': key!, 'Content-Type': 'application/json' },
 				body: JSON.stringify({ url: url.toString(), includeMarkdown: true }),
 			},
-			ctrl.signal,
+			ctrl,
 		);
 		const data = (typeof d.data === 'object' && d.data ? (d.data as Record<string, unknown>) : {}) as Record<
 			string,
@@ -547,35 +538,22 @@ async function serperRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
 		const markdown = (md ?? '').trim();
 		if (markdown.length < 100) throw new Error('serper scrape returned no usable content');
 		return { title: typeof d.title === 'string' ? d.title : '', markdown };
-	} finally {
-		done();
-	}
-}
-async function youRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
-	const key = getConfig().youKey!;
-	const { ctrl, done } = withTimeout('you', READER_TIMEOUTS.you, signal);
-	try {
+	}),
+	you: reader(READER_TIMEOUT.you, async (url, key, ctrl) => {
 		const rows = await readJson<{ url?: string; title?: string; markdown?: string }[]>(
 			'https://ydc-index.io/v1/contents',
 			{
 				method: 'POST',
-				headers: { 'X-API-Key': key, 'Content-Type': 'application/json' },
+				headers: { 'X-API-Key': key!, 'Content-Type': 'application/json' },
 				body: JSON.stringify({ urls: [url.toString()], formats: ['markdown'] }),
 			},
-			ctrl.signal,
+			ctrl,
 		);
 		const doc = (rows ?? []).find((r) => r && !!r.markdown);
 		if (!doc?.markdown?.trim()) throw new Error('you contents returned no markdown');
 		return { title: doc.title ?? '', markdown: doc.markdown };
-	} finally {
-		done();
-	}
-}
-
-async function parallelRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
-	const key = getConfig().parallelKey!;
-	const { ctrl, done } = withTimeout('parallel', READER_TIMEOUTS.parallel, signal);
-	try {
+	}),
+	parallel: reader(READER_TIMEOUT.parallel, async (url, key, ctrl) => {
 		const d = await readJson<{
 			results?: { url?: string; title?: string | null; full_content?: string | null; excerpts?: string[] }[];
 			errors?: { url?: string }[];
@@ -583,13 +561,13 @@ async function parallelRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> 
 			'https://api.parallel.ai/v1/extract',
 			{
 				method: 'POST',
-				headers: { 'x-api-key': key, 'Content-Type': 'application/json' },
+				headers: { 'x-api-key': key!, 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					urls: [url.toString()],
 					advanced_settings: { full_content: { max_chars_per_result: 50_000 } },
 				}),
 			},
-			ctrl.signal,
+			ctrl,
 		);
 		const target = url.toString();
 		if ((d.errors ?? []).some((e) => e?.url === target)) {
@@ -602,49 +580,19 @@ async function parallelRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> 
 			if (excerpts.length) return { title: r.title ?? '', markdown: excerpts.join('\n') };
 		}
 		throw new Error('parallel extract returned no content');
-	} finally {
-		done();
-	}
-}
-
-async function keenableRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
-	const key = getConfig().keenableKey!;
-	const { ctrl, done } = withTimeout('keenable', READER_TIMEOUTS.keenable, signal);
-	try {
+	}),
+	keenable: reader(READER_TIMEOUT.keenable, async (url, key, ctrl) => {
 		const q = new URL('https://api.keenable.ai/v1/fetch');
 		q.searchParams.set('url', url.toString());
 		q.searchParams.set('max_chars', '50000');
 		const d = await readJson<{ title?: string | null; content?: string }>(
 			q.toString(),
-			{ method: 'GET', headers: { 'X-API-Key': key } },
-			ctrl.signal,
+			{ method: 'GET', headers: { 'X-API-Key': key! } },
+			ctrl,
 		);
 		if (!d?.content?.trim()) throw new Error('keenable fetch returned no content');
 		return { title: d.title ?? '', markdown: d.content };
-	} finally {
-		done();
-	}
-}
-
-interface Reader {
-	available(): boolean;
-	read(url: URL, signal?: AbortSignal): Promise<RemoteDoc>;
-}
-
-const READERS: Record<RemoteRenderer, Reader> = {
-	firecrawl: { available: () => !!getConfig().firecrawlKey, read: firecrawlRead },
-	tavily: { available: () => !!getConfig().tavilyKey, read: tavilyRead },
-	exa: { available: () => !!getConfig().exaKey, read: exaRead },
-	jina: {
-		available: () => !!getConfig().jinaKey || (getConfig().fetchChain ?? '').split(',').includes('jina'),
-		read: jinaRead,
-	},
-	kagi: { available: () => !!getConfig().kagiKey, read: kagiRead },
-	tinyfish: { available: () => !!getConfig().tinyfishKey, read: tinyfishRead },
-	serper: { available: () => !!getConfig().serperKey, read: serperRead },
-	you: { available: () => !!getConfig().youKey, read: youRead },
-	parallel: { available: () => !!getConfig().parallelKey, read: parallelRead },
-	keenable: { available: () => !!getConfig().keenableKey, read: keenableRead },
+	}),
 };
 
 const REMOTE_ORDER: RemoteRenderer[] = [
@@ -695,15 +643,18 @@ export async function remoteChain(
 	const errors: string[] = [];
 	for (const id of order) {
 		if (signal?.aborted) return { ok: false, aborted: true, error: ABORT_ERROR };
+		if (!readerAvailable(id)) continue;
 		const reader = READERS[id];
-		if (!reader.available()) continue;
+		const { ctrl, done } = withTimeout(id, reader.timeoutMs, signal);
 		try {
-			const doc = await reader.read(url, signal);
+			const doc = await reader.read(url, readerKey(id) ?? '', ctrl.signal);
 			if (!usable(doc.markdown)) continue;
 			return { ok: true, doc: { ...doc, renderer: id } };
 		} catch (e) {
 			if (signal?.aborted) return { ok: false, aborted: true, error: ABORT_ERROR };
 			errors.push(`${id}: ${sanitizeError(e)}`);
+		} finally {
+			done();
 		}
 	}
 	return {

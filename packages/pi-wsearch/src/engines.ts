@@ -1,11 +1,10 @@
-import { getConfig, sanitizeError, type ProviderKey, type WebConfig } from './config';
-import { ABORT_ERROR, DEFAULT_MAX_RESULTS } from './constants';
+import { getConfig, sanitizeError, type ProviderKey } from './config';
+import { ABORT_ERROR, DEFAULT_MAX_RESULTS } from './config';
 
 export interface SearchHit {
 	title: string;
 	url: string;
 	snippet: string;
-	engine: string;
 	date?: string;
 }
 
@@ -13,21 +12,7 @@ export interface EngineOutcome {
 	engine: string;
 	hits: SearchHit[];
 	error?: string;
-	latencyMs: number;
 }
-
-type EngineName =
-	| 'serper'
-	| 'tavily'
-	| 'exa'
-	| 'brave'
-	| 'jina'
-	| 'kagi'
-	| 'you'
-	| 'firecrawl'
-	| 'tinyfish'
-	| 'parallel'
-	| 'keenable';
 
 export interface SearchOptions {
 	query: string;
@@ -36,12 +21,284 @@ export interface SearchOptions {
 	signal?: AbortSignal;
 }
 
-interface EngineDef {
-	id: EngineName;
-	key: ProviderKey;
-	available(cfg: WebConfig): boolean;
-	search(key: string, opts: SearchOptions, signal?: AbortSignal): Promise<EngineOutcome>;
-}
+type EngineSearch = (key: string, opts: SearchOptions, signal?: AbortSignal) => Promise<SearchHit[]>;
+
+const ENGINES: Record<string, { key: ProviderKey; search: EngineSearch }> = {
+	serper: {
+		key: 'serperKey',
+		search: async (key, opts, signal) => {
+			const d = await postJson<{ organic?: { title?: string; link?: string; snippet?: string; date?: string }[] }>(
+				'https://google.serper.dev/search',
+				{ q: opts.query, num: maxResults(opts), gl: 'us' },
+				jsonHeaders({ 'X-API-KEY': key }),
+				signal,
+			);
+			return (d.organic ?? [])
+				.filter((r) => r?.link)
+				.map((r) => ({
+					title: r.title ?? r.link!,
+					url: r.link!,
+					snippet: r.snippet ?? '',
+					date: r.date,
+				}));
+		},
+	},
+	tavily: {
+		key: 'tavilyKey',
+		search: async (key, opts, signal) => {
+			const { query, domain } = extractSiteOperator(opts.query);
+			const body: Record<string, unknown> = {
+				query,
+				max_results: maxResults(opts),
+				search_depth: 'basic',
+				topic: 'general',
+			};
+			if (domain) body.include_domains = [domain];
+			const d = await postJson<{
+				results?: { title?: string; url?: string; content?: string; published_date?: string }[];
+			}>('https://api.tavily.com/search', body, jsonHeaders({ Authorization: `Bearer ${key}` }), signal);
+			return (d.results ?? [])
+				.filter((r) => r?.url)
+				.map((r) => ({
+					title: r.title ?? r.url!,
+					url: r.url!,
+					snippet: r.content ?? '',
+					date: r.published_date,
+				}));
+		},
+	},
+	exa: {
+		key: 'exaKey',
+		search: async (key, opts, signal) => {
+			const { query, domain } = extractSiteOperator(opts.query);
+			const body: Record<string, unknown> = {
+				query,
+				numResults: maxResults(opts),
+				contents: { highlights: true },
+			};
+			if (domain) body.includeDomains = [domain];
+			const d = await postJson<{
+				results?: { title?: string; url?: string; highlights?: string[]; publishedDate?: string }[];
+			}>('https://api.exa.ai/search', body, jsonHeaders({ 'x-api-key': key }), signal);
+			return (d.results ?? [])
+				.filter((r) => r?.url)
+				.map((r) => ({
+					title: r.title ?? r.url!,
+					url: r.url!,
+					snippet: (r.highlights ?? []).join(' '),
+					date: r.publishedDate,
+				}));
+		},
+	},
+	brave: {
+		key: 'braveKey',
+		search: async (key, opts, signal) => {
+			const url = new URL('https://api.search.brave.com/res/v1/web/search');
+			url.searchParams.set('q', opts.query);
+			url.searchParams.set('count', String(maxResults(opts)));
+			url.searchParams.set('extra_snippets', 'true');
+			url.searchParams.set('text_decorations', 'false');
+			url.searchParams.set('safesearch', 'moderate');
+			const d = await getJson<{
+				web?: {
+					results?: { title?: string; url?: string; description?: string; extra_snippets?: string[]; age?: string }[];
+				};
+			}>(url.toString(), { Accept: 'application/json', 'X-Subscription-Token': key }, signal);
+			return (d.web?.results ?? [])
+				.filter((r) => r?.url)
+				.map((r) => ({
+					title: r.title ?? r.url!,
+					url: r.url!,
+					snippet: [r.description, ...(r.extra_snippets ?? [])].filter(Boolean).join('\n'),
+					date: r.age,
+				}));
+		},
+	},
+	jina: {
+		key: 'jinaKey',
+		search: async (key, opts, signal) => {
+			const url = new URL('https://s.jina.ai/');
+			url.searchParams.set('q', opts.query);
+			url.searchParams.set('count', String(maxResults(opts)));
+			const d = await getJson<{
+				data?: { title?: string | null; url?: string | null; description?: string | null; content?: string | null }[];
+			}>(
+				url.toString(),
+				{
+					Accept: 'application/json',
+					'X-Respond-With': 'no-content',
+					'X-Retain-Images': 'none',
+					Authorization: `Bearer ${key}`,
+				},
+				signal,
+			);
+			return (d.data ?? [])
+				.filter((r) => r?.url)
+				.map((r) => ({
+					title: r.title ?? r.url!,
+					url: r.url!,
+					snippet: r.description?.trim() || r.content?.trim() || '',
+				}));
+		},
+	},
+	kagi: {
+		key: 'kagiKey',
+		search: async (key, opts, signal) => {
+			const url = new URL('https://kagi.com/api/v1/search');
+			url.searchParams.set('q', opts.query);
+			url.searchParams.set('limit', String(maxResults(opts)));
+			const d = await getJson<{
+				data?: {
+					search?: {
+						url?: string;
+						link?: string;
+						title?: string;
+						t?: string;
+						snippet?: string;
+						s?: string;
+						published?: string;
+					}[];
+				};
+			}>(url.toString(), { Accept: 'application/json', Authorization: `Bot ${key}` }, signal);
+			return (d.data?.search ?? [])
+				.filter((r) => r?.url || r?.link)
+				.map((r) => ({
+					title: r.title ?? r.t ?? r.url ?? r.link!,
+					url: r.url ?? r.link!,
+					snippet: r.snippet ?? r.s ?? '',
+					date: r.published,
+				}));
+		},
+	},
+	you: {
+		key: 'youKey',
+		search: async (key, opts, signal) => {
+			const d = await postJson<{
+				results?: {
+					web?: { url?: string; title?: string; description?: string; snippets?: string[]; page_age?: string }[];
+					news?: { url?: string; title?: string; description?: string; page_age?: string }[];
+				};
+			}>(
+				'https://ydc-index.io/v1/search',
+				{ query: opts.query, count: maxResults(opts), safesearch: 'moderate' },
+				jsonHeaders({ 'X-API-Key': key }),
+				signal,
+			);
+			return [
+				...(d.results?.web ?? []).map((w) => ({
+					title: w.title ?? w.url ?? '',
+					url: w.url ?? '',
+					snippet: w.snippets?.join('\n') || w.description || '',
+					date: w.page_age,
+				})),
+				...(d.results?.news ?? []).map((n) => ({
+					title: n.title ?? n.url ?? '',
+					url: n.url ?? '',
+					snippet: n.description || '',
+					date: n.page_age,
+				})),
+			].filter((r) => r.url);
+		},
+	},
+	firecrawl: {
+		key: 'firecrawlKey',
+		search: async (key, opts, signal) => {
+			type FcHit = { url?: string; title?: string; description?: string; snippet?: string; markdown?: string };
+			const d = await postJson<{ success?: boolean; data?: { web?: FcHit[] } | FcHit[]; results?: FcHit[] }>(
+				'https://api.firecrawl.dev/v2/search',
+				{ query: opts.query, limit: maxResults(opts), sources: ['web'] },
+				jsonHeaders({ Accept: 'application/json', Authorization: `Bearer ${key}` }),
+				signal,
+			);
+			const web: FcHit[] = Array.isArray(d.data) ? d.data : (d.data?.web ?? d.results ?? []);
+			return web
+				.filter((r) => r?.url)
+				.map((r) => ({
+					title: r.title ?? r.url!,
+					url: r.url!,
+					snippet: r.description ?? r.snippet ?? r.markdown ?? '',
+				}));
+		},
+	},
+	tinyfish: {
+		key: 'tinyfishKey',
+		search: async (key, opts, signal) => {
+			const url = new URL('https://api.search.tinyfish.ai');
+			url.searchParams.set('query', opts.query);
+			if (opts.maxResults) url.searchParams.set('num_results', String(opts.maxResults));
+			const d = await getJson<{ results?: { url?: string; title?: string; snippet?: string; position?: number }[] }>(
+				url.toString(),
+				{ Accept: 'application/json', 'X-API-Key': key },
+				signal,
+			);
+			return (d.results ?? [])
+				.filter((r) => r?.url)
+				.map((r) => ({ title: r.title ?? r.url!, url: r.url!, snippet: r.snippet ?? '' }));
+		},
+	},
+	parallel: {
+		key: 'parallelKey',
+		search: async (key, opts, signal) => {
+			const { query, domain } = extractSiteOperator(opts.query);
+			const advanced_settings: Record<string, unknown> = {
+				max_results: maxResults(opts),
+				excerpt_settings: { max_chars_per_result: 2_000 },
+			};
+			if (domain) advanced_settings.source_policy = { include_domains: [domain] };
+			const d = await postJson<{
+				results?: { url?: string; title?: string | null; publish_date?: string | null; excerpts?: string[] }[];
+			}>(
+				'https://api.parallel.ai/v1/search',
+				{ search_queries: [query], mode: 'fast', advanced_settings },
+				jsonHeaders({ 'x-api-key': key }),
+				signal,
+			);
+			return (d.results ?? [])
+				.filter((r) => r?.url)
+				.slice(0, maxResults(opts))
+				.map((r) => {
+					const hit: SearchHit = {
+						title: r.title ?? r.url!,
+						url: r.url!,
+						snippet: (r.excerpts ?? []).join(' '),
+					};
+					if (r.publish_date) hit.date = r.publish_date;
+					return hit;
+				});
+		},
+	},
+	keenable: {
+		key: 'keenableKey',
+		search: async (key, opts, signal) => {
+			const { query, domain } = extractSiteOperator(opts.query);
+			const body: Record<string, unknown> = {
+				query,
+				mode: 'pro',
+				max_results: maxResults(opts),
+				snippet_max_length: 2_000,
+				disable_cards: true,
+			};
+			if (domain) body.site = domain;
+			const d = await postJson<{
+				results?: { title?: string | null; url?: string; snippet?: string; published_at?: string | null }[];
+			}>('https://api.keenable.ai/v1/search', body, jsonHeaders({ 'X-API-Key': key }), signal);
+			return (d.results ?? [])
+				.filter((r) => r?.url)
+				.slice(0, maxResults(opts))
+				.map((r) => {
+					const hit: SearchHit = {
+						title: r.title ?? r.url!,
+						url: r.url!,
+						snippet: r.snippet ?? '',
+					};
+					if (r.published_at) hit.date = r.published_at;
+					return hit;
+				});
+		},
+	},
+};
+
+type EngineName = keyof typeof ENGINES;
 
 const jsonHeaders = (extra: Record<string, string> = {}) => ({
 	'Content-Type': 'application/json',
@@ -98,357 +355,7 @@ function extractSiteOperator(query: string): { query: string; domain?: string } 
 	};
 }
 
-async function serper(key: string, opts: SearchOptions, signal?: AbortSignal): Promise<EngineOutcome> {
-	const t0 = Date.now();
-	try {
-		const body: Record<string, unknown> = {
-			q: opts.query,
-			num: opts.maxResults ?? DEFAULT_MAX_RESULTS,
-			gl: 'us',
-		};
-		const d = await postJson<{
-			organic?: { title?: string; link?: string; snippet?: string; date?: string }[];
-		}>('https://google.serper.dev/search', body, jsonHeaders({ 'X-API-KEY': key }), signal);
-		const hits: SearchHit[] = (d.organic ?? [])
-			.filter((r) => r?.link)
-			.map((r) => ({
-				title: r.title ?? r.link!,
-				url: r.link!,
-				snippet: r.snippet ?? '',
-				engine: 'serper',
-				date: r.date,
-			}));
-		return { engine: 'serper', hits, latencyMs: Date.now() - t0 };
-	} catch (e) {
-		return { engine: 'serper', hits: [], error: sanitizeError(e), latencyMs: Date.now() - t0 };
-	}
-}
-
-async function tavily(key: string, opts: SearchOptions, signal?: AbortSignal): Promise<EngineOutcome> {
-	const t0 = Date.now();
-	try {
-		const { query, domain } = extractSiteOperator(opts.query);
-		const body: Record<string, unknown> = {
-			query,
-			max_results: opts.maxResults ?? DEFAULT_MAX_RESULTS,
-			search_depth: 'basic',
-			topic: 'general',
-		};
-		if (domain) body.include_domains = [domain];
-		// Docs: auth = Authorization: Bearer header
-		const d = await postJson<{
-			results?: { title?: string; url?: string; content?: string; published_date?: string }[];
-		}>('https://api.tavily.com/search', body, jsonHeaders({ Authorization: `Bearer ${key}` }), signal);
-		const hits: SearchHit[] = (d.results ?? [])
-			.filter((r) => r?.url)
-			.map((r) => ({
-				title: r.title ?? r.url!,
-				url: r.url!,
-				snippet: r.content ?? '',
-				engine: 'tavily',
-				date: r.published_date,
-			}));
-		return { engine: 'tavily', hits, latencyMs: Date.now() - t0 };
-	} catch (e) {
-		return { engine: 'tavily', hits: [], error: sanitizeError(e), latencyMs: Date.now() - t0 };
-	}
-}
-
-async function exa(key: string, opts: SearchOptions, signal?: AbortSignal): Promise<EngineOutcome> {
-	const t0 = Date.now();
-	try {
-		const { query, domain } = extractSiteOperator(opts.query);
-		const body: Record<string, unknown> = {
-			query,
-			numResults: opts.maxResults ?? DEFAULT_MAX_RESULTS,
-			contents: { highlights: true },
-		};
-		if (domain) body.includeDomains = [domain];
-		const d = await postJson<{
-			results?: { title?: string; url?: string; highlights?: string[]; publishedDate?: string }[];
-		}>('https://api.exa.ai/search', body, jsonHeaders({ 'x-api-key': key }), signal);
-		const hits: SearchHit[] = (d.results ?? [])
-			.filter((r) => r?.url)
-			.map((r) => ({
-				title: r.title ?? r.url!,
-				url: r.url!,
-				snippet: (r.highlights ?? []).join(' '),
-				engine: 'exa',
-				date: r.publishedDate,
-			}));
-		return { engine: 'exa', hits, latencyMs: Date.now() - t0 };
-	} catch (e) {
-		return { engine: 'exa', hits: [], error: sanitizeError(e), latencyMs: Date.now() - t0 };
-	}
-}
-
-async function brave(key: string, opts: SearchOptions, signal?: AbortSignal): Promise<EngineOutcome> {
-	const t0 = Date.now();
-	try {
-		const url = new URL('https://api.search.brave.com/res/v1/web/search');
-		url.searchParams.set('q', opts.query);
-		url.searchParams.set('count', String(opts.maxResults ?? DEFAULT_MAX_RESULTS));
-		url.searchParams.set('extra_snippets', 'true');
-		url.searchParams.set('text_decorations', 'false');
-		url.searchParams.set('safesearch', 'moderate');
-		const d = await getJson<{
-			web?: {
-				results?: { title?: string; url?: string; description?: string; extra_snippets?: string[]; age?: string }[];
-			};
-		}>(url.toString(), { Accept: 'application/json', 'X-Subscription-Token': key }, signal);
-		const hits: SearchHit[] = (d.web?.results ?? [])
-			.filter((r) => r?.url)
-			.map((r) => ({
-				title: r.title ?? r.url!,
-				url: r.url!,
-				snippet: [r.description, ...(r.extra_snippets ?? [])].filter(Boolean).join('\n'),
-				engine: 'brave',
-				date: r.age,
-			}));
-		return { engine: 'brave', hits, latencyMs: Date.now() - t0 };
-	} catch (e) {
-		return { engine: 'brave', hits: [], error: sanitizeError(e), latencyMs: Date.now() - t0 };
-	}
-}
-
-async function jina(key: string, opts: SearchOptions, signal?: AbortSignal): Promise<EngineOutcome> {
-	const t0 = Date.now();
-	try {
-		// documented form is s.jina.ai/?q=; search requires a key (no key = blocked)
-		const url = new URL('https://s.jina.ai/');
-		url.searchParams.set('q', opts.query);
-		url.searchParams.set('count', String(opts.maxResults ?? DEFAULT_MAX_RESULTS));
-		const headers: Record<string, string> = {
-			Accept: 'application/json',
-			'X-Respond-With': 'no-content',
-			'X-Retain-Images': 'none',
-		};
-		headers.Authorization = `Bearer ${key}`;
-		const d = await getJson<{
-			data?: { title?: string | null; url?: string | null; description?: string | null; content?: string | null }[];
-		}>(url.toString(), headers, signal);
-		const hits: SearchHit[] = (d.data ?? [])
-			.filter((r) => r?.url)
-			.map((r) => ({
-				title: r.title ?? r.url!,
-				url: r.url!,
-				snippet: r.description?.trim() || r.content?.trim() || '',
-				engine: 'jina',
-			}));
-		return { engine: 'jina', hits, latencyMs: Date.now() - t0 };
-	} catch (e) {
-		return { engine: 'jina', hits: [], error: sanitizeError(e), latencyMs: Date.now() - t0 };
-	}
-}
-
-async function kagi(key: string, opts: SearchOptions, signal?: AbortSignal): Promise<EngineOutcome> {
-	const t0 = Date.now();
-	try {
-		const url = new URL('https://kagi.com/api/v1/search');
-		url.searchParams.set('q', opts.query);
-		url.searchParams.set('limit', String(opts.maxResults ?? DEFAULT_MAX_RESULTS));
-		const d = await getJson<{
-			data?: {
-				search?: {
-					url?: string;
-					link?: string;
-					title?: string;
-					t?: string;
-					snippet?: string;
-					s?: string;
-					published?: string;
-				}[];
-			};
-		}>(url.toString(), { Accept: 'application/json', Authorization: `Bot ${key}` }, signal);
-		const hits: SearchHit[] = (d.data?.search ?? [])
-			.filter((r) => r?.url || r?.link)
-			.map((r) => ({
-				title: r.title ?? r.t ?? r.url ?? r.link!,
-				url: r.url ?? r.link!,
-				snippet: r.snippet ?? r.s ?? '',
-				engine: 'kagi',
-				date: r.published,
-			}));
-		return { engine: 'kagi', hits, latencyMs: Date.now() - t0 };
-	} catch (e) {
-		return { engine: 'kagi', hits: [], error: sanitizeError(e), latencyMs: Date.now() - t0 };
-	}
-}
-
-async function you(key: string, opts: SearchOptions, signal?: AbortSignal): Promise<EngineOutcome> {
-	const t0 = Date.now();
-	try {
-		const body: Record<string, unknown> = {
-			query: opts.query,
-			count: opts.maxResults ?? DEFAULT_MAX_RESULTS,
-			safesearch: 'moderate',
-		};
-		const d = await postJson<{
-			results?: {
-				web?: { url?: string; title?: string; description?: string; snippets?: string[]; page_age?: string }[];
-				news?: { url?: string; title?: string; description?: string; page_age?: string }[];
-			};
-		}>('https://ydc-index.io/v1/search', body, jsonHeaders({ 'X-API-Key': key }), signal);
-		const rows = [
-			...(d.results?.web ?? []).map((w) => ({
-				title: w.title ?? w.url ?? '',
-				url: w.url ?? '',
-				snippet: w.snippets?.join('\n') || w.description || '',
-				date: w.page_age,
-			})),
-			...(d.results?.news ?? []).map((n) => ({
-				title: n.title ?? n.url ?? '',
-				url: n.url ?? '',
-				snippet: n.description || '',
-				date: n.page_age,
-			})),
-		].filter((r) => r.url);
-		const hits: SearchHit[] = rows.map((r) => ({ ...r, engine: 'you' }));
-		return { engine: 'you', hits, latencyMs: Date.now() - t0 };
-	} catch (e) {
-		return { engine: 'you', hits: [], error: sanitizeError(e), latencyMs: Date.now() - t0 };
-	}
-}
-
-async function firecrawl(key: string, opts: SearchOptions, signal?: AbortSignal): Promise<EngineOutcome> {
-	const t0 = Date.now();
-	try {
-		const body: Record<string, unknown> = {
-			query: opts.query,
-			limit: opts.maxResults ?? DEFAULT_MAX_RESULTS,
-			sources: ['web'],
-		};
-		const headers: Record<string, string> = {
-			Accept: 'application/json',
-			'Content-Type': 'application/json',
-			Authorization: `Bearer ${key}`,
-		};
-		type FcHit = { url?: string; title?: string; description?: string; snippet?: string; markdown?: string };
-		const d = await request<{
-			success?: boolean;
-			data?: { web?: FcHit[] } | FcHit[];
-			results?: FcHit[];
-		}>('https://api.firecrawl.dev/v2/search', { method: 'POST', headers, body: JSON.stringify(body) }, signal);
-		const web: FcHit[] = Array.isArray(d.data) ? d.data : (d.data?.web ?? d.results ?? []);
-		const hits: SearchHit[] = web
-			.filter((r) => r?.url)
-			.map((r) => ({
-				title: r.title ?? r.url!,
-				url: r.url!,
-				snippet: r.description ?? r.snippet ?? r.markdown ?? '',
-				engine: 'firecrawl',
-			}));
-		return { engine: 'firecrawl', hits, latencyMs: Date.now() - t0 };
-	} catch (e) {
-		return { engine: 'firecrawl', hits: [], error: sanitizeError(e), latencyMs: Date.now() - t0 };
-	}
-}
-
-async function tinyfish(key: string, opts: SearchOptions, signal?: AbortSignal): Promise<EngineOutcome> {
-	const t0 = Date.now();
-	try {
-		const url = new URL('https://api.search.tinyfish.ai');
-		url.searchParams.set('query', opts.query);
-		if (opts.maxResults) url.searchParams.set('num_results', String(opts.maxResults));
-		const d = await getJson<{ results?: { url?: string; title?: string; snippet?: string; position?: number }[] }>(
-			url.toString(),
-			{ Accept: 'application/json', 'X-API-Key': key },
-			signal,
-		);
-		const hits: SearchHit[] = (d.results ?? [])
-			.filter((r) => r?.url)
-			.map((r) => ({ title: r.title ?? r.url!, url: r.url!, snippet: r.snippet ?? '', engine: 'tinyfish' }));
-		return { engine: 'tinyfish', hits, latencyMs: Date.now() - t0 };
-	} catch (e) {
-		return { engine: 'tinyfish', hits: [], error: sanitizeError(e), latencyMs: Date.now() - t0 };
-	}
-}
-
-async function parallel(key: string, opts: SearchOptions, signal?: AbortSignal): Promise<EngineOutcome> {
-	const t0 = Date.now();
-	try {
-		const { query, domain } = extractSiteOperator(opts.query);
-		const advanced_settings: Record<string, unknown> = {
-			max_results: opts.maxResults ?? DEFAULT_MAX_RESULTS,
-			excerpt_settings: { max_chars_per_result: 2_000 },
-		};
-		if (domain) advanced_settings.source_policy = { include_domains: [domain] };
-		const body: Record<string, unknown> = {
-			search_queries: [query],
-			mode: 'fast',
-			advanced_settings,
-		};
-		const d = await postJson<{
-			results?: { url?: string; title?: string | null; publish_date?: string | null; excerpts?: string[] }[];
-		}>('https://api.parallel.ai/v1/search', body, jsonHeaders({ 'x-api-key': key }), signal);
-		const cap = opts.maxResults ?? DEFAULT_MAX_RESULTS;
-		const hits: SearchHit[] = (d.results ?? [])
-			.filter((r) => r?.url)
-			.slice(0, cap)
-			.map((r) => {
-				const hit: SearchHit = {
-					title: r.title ?? r.url!,
-					url: r.url!,
-					snippet: (r.excerpts ?? []).join(' '),
-					engine: 'parallel',
-				};
-				if (r.publish_date) hit.date = r.publish_date;
-				return hit;
-			});
-		return { engine: 'parallel', hits, latencyMs: Date.now() - t0 };
-	} catch (e) {
-		return { engine: 'parallel', hits: [], error: sanitizeError(e), latencyMs: Date.now() - t0 };
-	}
-}
-
-async function keenable(key: string, opts: SearchOptions, signal?: AbortSignal): Promise<EngineOutcome> {
-	const t0 = Date.now();
-	try {
-		const { query, domain } = extractSiteOperator(opts.query);
-		const body: Record<string, unknown> = {
-			query,
-			mode: 'pro',
-			max_results: opts.maxResults ?? DEFAULT_MAX_RESULTS,
-			snippet_max_length: 2_000,
-			disable_cards: true,
-		};
-		if (domain) body.site = domain;
-		const d = await postJson<{
-			results?: { title?: string | null; url?: string; snippet?: string; published_at?: string | null }[];
-		}>('https://api.keenable.ai/v1/search', body, jsonHeaders({ 'X-API-Key': key }), signal);
-		const cap = opts.maxResults ?? DEFAULT_MAX_RESULTS;
-		const hits: SearchHit[] = (d.results ?? [])
-			.filter((r) => r?.url)
-			.slice(0, cap)
-			.map((r) => {
-				const hit: SearchHit = {
-					title: r.title ?? r.url!,
-					url: r.url!,
-					snippet: r.snippet ?? '',
-					engine: 'keenable',
-				};
-				if (r.published_at) hit.date = r.published_at;
-				return hit;
-			});
-		return { engine: 'keenable', hits, latencyMs: Date.now() - t0 };
-	} catch (e) {
-		return { engine: 'keenable', hits: [], error: sanitizeError(e), latencyMs: Date.now() - t0 };
-	}
-}
-
-const ENGINE_REGISTRY: EngineDef[] = [
-	{ id: 'serper', key: 'serperKey', available: (c) => !!c.serperKey, search: serper },
-	{ id: 'tavily', key: 'tavilyKey', available: (c) => !!c.tavilyKey, search: tavily },
-	{ id: 'exa', key: 'exaKey', available: (c) => !!c.exaKey, search: exa },
-	{ id: 'brave', key: 'braveKey', available: (c) => !!c.braveKey, search: brave },
-	{ id: 'jina', key: 'jinaKey', available: (c) => !!c.jinaKey, search: jina },
-	{ id: 'kagi', key: 'kagiKey', available: (c) => !!c.kagiKey, search: kagi },
-	{ id: 'you', key: 'youKey', available: (c) => !!c.youKey, search: you },
-	{ id: 'firecrawl', key: 'firecrawlKey', available: (c) => !!c.firecrawlKey, search: firecrawl },
-	{ id: 'tinyfish', key: 'tinyfishKey', available: (c) => !!c.tinyfishKey, search: tinyfish },
-	{ id: 'parallel', key: 'parallelKey', available: (c) => !!c.parallelKey, search: parallel },
-	{ id: 'keenable', key: 'keenableKey', available: (c) => !!c.keenableKey, search: keenable },
-];
+const maxResults = (opts: SearchOptions): number => opts.maxResults ?? DEFAULT_MAX_RESULTS;
 
 function parseEngineList(raw: string | undefined): EngineName[] | undefined {
 	if (!raw) return undefined;
@@ -456,7 +363,7 @@ function parseEngineList(raw: string | undefined): EngineName[] | undefined {
 	for (const s of raw.split(',')) {
 		const t = s.trim().toLowerCase();
 		if (!t) continue;
-		if (ENGINE_REGISTRY.some((e) => e.id === t)) out.push(t as EngineName);
+		if (t in ENGINES) out.push(t as EngineName);
 	}
 	return out.length ? out : undefined;
 }
@@ -468,22 +375,14 @@ export function clearDeadEngines(): void {
 	deadEngines.clear();
 }
 
-function selectEngines(opts: SearchOptions): EngineDef[] {
-	const cfg = getConfig();
-	const wanted = opts.engines ?? parseEngineList(cfg.searchEngines);
-	const selected = ENGINE_REGISTRY.filter((def) => {
-		if (!def.available(cfg)) return false;
-		return wanted ? wanted.includes(def.id) : true;
-	});
-	return selected;
-}
-
 export async function runEngines(opts: SearchOptions): Promise<EngineOutcome[]> {
 	const cfg = getConfig();
-	const selected = selectEngines(opts);
-	const chosen = selected.filter((def) => !deadEngines.has(def.id));
+	const wanted = opts.engines ?? parseEngineList(cfg.searchEngines);
+	const selected = Object.entries(ENGINES).filter(
+		([id, def]) => !!cfg[def.key] && (!wanted || wanted.includes(id as EngineName)),
+	);
+	const chosen = selected.filter(([id]) => !deadEngines.has(id));
 	if (chosen.length === 0) {
-		const wanted = opts.engines ?? parseEngineList(getConfig().searchEngines);
 		// selected-but-dead means KEYS EXIST and the engines were temp-banned
 		// (stable HTTP 401/402/403): the old wording lied about the cause.
 		const error =
@@ -492,13 +391,19 @@ export async function runEngines(opts: SearchOptions): Promise<EngineOutcome[]> 
 				: wanted?.length
 					? `no configured engines match the requested set (${wanted.join(', ')})`
 					: 'no search engine keys configured; run /websearch to add one';
-		return [{ engine: 'none', hits: [], error, latencyMs: 0 }];
+		return [{ engine: 'none', hits: [], error }];
 	}
 	return Promise.all(
-		chosen.map(async (def) => {
-			const outcome = await def.search(cfg[def.key] as string, opts, opts.signal);
-			if (outcome.error && STABLE_ENGINE_ERROR.test(outcome.error)) deadEngines.add(def.id);
-			return outcome;
+		chosen.map(async ([id, def]) => {
+			let hits: SearchHit[] = [];
+			let error: string | undefined;
+			try {
+				hits = await def.search(cfg[def.key] as string, opts, opts.signal);
+			} catch (e) {
+				error = sanitizeError(e);
+			}
+			if (error && STABLE_ENGINE_ERROR.test(error)) deadEngines.add(id);
+			return { engine: id, hits, error };
 		}),
 	);
 }

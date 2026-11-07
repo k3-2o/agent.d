@@ -11,10 +11,6 @@ export interface FusedHit extends SearchHit {
 	junk: boolean;
 }
 
-export interface FuseOptions {
-	query?: string;
-}
-
 const RRF_K = 60;
 // Tiny on purpose: RRF already rewards multi-engine agreement, and the bonus
 // must never scale with how many engines happen to be configured.
@@ -135,7 +131,13 @@ function queryTerms(query: string): string[] {
 }
 
 function termIn(term: string, text: string): boolean {
-	return new RegExp(`(^|[^a-z0-9])${term}([^a-z0-9]|$)`).test(text);
+	let i = text.indexOf(term);
+	for (; i >= 0; i = text.indexOf(term, i + 1)) {
+		const before = i === 0 ? ' ' : text[i - 1];
+		const after = i + term.length >= text.length ? ' ' : text[i + term.length];
+		if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) return true;
+	}
+	return false;
 }
 
 function exactMatchBoost(hit: { title: string; snippet: string }, query: string | undefined): number {
@@ -163,11 +165,12 @@ function bm25Score(hit: { title: string; snippet: string }, terms: string[]): nu
 		const tfSnip = countTerm(t, snip);
 		if (!tfTitle && !tfSnip) continue;
 		const idf = 1 + Math.min(1, 12 / Math.max(t.length, 1));
-		const saturate = (tf: number) => (tf * 2.2) / (tf + 1.2);
 		score += idf * (2 * saturate(tfTitle) + saturate(tfSnip));
 	}
 	return score;
 }
+
+const saturate = (tf: number) => (tf * 2.2) / (tf + 1.2);
 
 function countTerm(term: string, text: string): number {
 	let n = 0;
@@ -192,12 +195,19 @@ function normTitle(s: string): string {
 		.trim();
 }
 
-function isNearDuplicate(a: { title: string }, b: { title: string }): boolean {
-	const A = normTitle(a.title);
-	const B = normTitle(b.title);
-	// dedupe both sides so a repeated word can't inflate the ratio past 1.0
-	const ta = [...new Set(A.split(' ').filter(Boolean))];
-	const tb = [...new Set(B.split(' ').filter(Boolean))];
+interface NormTitle {
+	title: string;
+	words: string[];
+}
+
+function normFor(s: string): NormTitle {
+	const title = normTitle(s);
+	return { title, words: [...new Set(title.split(' ').filter(Boolean))] };
+}
+
+function isNearDuplicate(a: NormTitle, b: NormTitle): boolean {
+	const { title: A, words: ta } = a;
+	const { title: B, words: tb } = b;
 	if (ta.length < 3 || tb.length < 3) return false;
 	if (A === B) return true;
 	const inter = ta.filter((w) => tb.includes(w)).length;
@@ -208,9 +218,12 @@ function isNearDuplicate(a: { title: string }, b: { title: string }): boolean {
 
 function collapseNearDuplicates(fused: FusedHit[]): { kept: FusedHit[]; twins: number[] } {
 	const kept: FusedHit[] = [];
+	const norms = new Map<FusedHit, NormTitle>();
 	const twins: number[] = [];
 	for (const h of fused) {
-		const twin = kept.find((k) => isNearDuplicate(k, h));
+		const hn = normFor(h.title);
+		norms.set(h, hn);
+		const twin = kept.find((k) => isNearDuplicate(norms.get(k)!, hn));
 		if (twin) {
 			if (hostOf(h.url) !== hostOf(twin.url)) {
 				const idx = kept.indexOf(twin);
@@ -252,8 +265,7 @@ export function coverageLow(hits: { title: string; snippet: string }[], query: s
 	return hits.map((h) => queryTermCoverage([h], query) < COVERAGE_LOW_THRESHOLD);
 }
 
-export function fuse(outcomes: EngineOutcome[], opts: FuseOptions = {}): FusedHit[] {
-	const { query } = opts;
+export function fuse(outcomes: EngineOutcome[], query?: string): FusedHit[] {
 	const terms = query ? queryTerms(query) : [];
 	const rank: Record<string, { hit: SearchHit; ranks: { engine: string; rank: number }[] }> = {};
 	let answering = 0;

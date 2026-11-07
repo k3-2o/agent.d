@@ -46,11 +46,8 @@ local budget cuts.
 **Reads are free.** Page parsing is built in, bills nothing per read, and
 needs no key. Real headings become the map, TOC echoes get dropped. Paid
 readers only step in for JavaScript-heavy pages or when the local read fails.
-Reader output is laundered: standalone photo
-credits (REUTERS/, AP Photo/, Getty), video
-durations, carousel markers and relative-time chips are stripped from news
-pages (whole-line rules only; prose is untouched), and a reader that returns
-a 404-page template is skipped so the chain moves on to the next backend.
+A reader that returns a 404-page template is skipped so the chain moves on to
+the next backend.
 
 **Tracking links cache as one page.** `?utm_source=…` variants of the same URL
 share one 24 hour cache entry. Faster repeats, smaller disk.
@@ -138,7 +135,7 @@ One command, five subcommands:
    /websearch
    ```
 
-   Your provider should appear under `armed:`.
+   Notifies you on your current configured providers.
 4. Ask the agent something current:
 
    > What's the current Node.js LTS version?

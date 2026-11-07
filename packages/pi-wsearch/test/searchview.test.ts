@@ -7,7 +7,6 @@ function hit(url: string, title: string, over: Partial<FusedHit> = {}): FusedHit
 		url,
 		title,
 		snippet: 'snippet text',
-		engine: 'serper',
 		engines: ['serper'],
 		engineRanks: [],
 		rrfScore: 0,
@@ -20,7 +19,6 @@ function hit(url: string, title: string, over: Partial<FusedHit> = {}): FusedHit
 describe('buildSearchText layout', () => {
 	test('lean header, TOC, then chapters — in that order', () => {
 		const text = buildSearchText({
-			query: 'tokio',
 			hits: [
 				hit('https://tokio.rs/', 'Tokio — An async runtime for Rust', {
 					snippet: 'Event-driven, non-blocking I/O platform.',
@@ -60,7 +58,6 @@ describe('buildSearchText layout', () => {
 
 	test('relative date normalizes to ISO day', () => {
 		const text = buildSearchText({
-			query: 'q',
 			hits: [hit('https://a.example/', 'A', { date: '3 days ago' })],
 			enginesUsed: ['a'],
 			errored: [],
@@ -71,14 +68,13 @@ describe('buildSearchText layout', () => {
 
 	test('two-digit ranks keep the column aligned', () => {
 		const hits = Array.from({ length: 12 }, (_, i) => hit(`https://h${i}.example/p`, `Headline ${i + 1}`));
-		const text = buildSearchText({ query: 'q', hits, enginesUsed: ['a'], errored: [] });
+		const text = buildSearchText({ hits, enginesUsed: ['a'], errored: [] });
 		expect(text).toContain('\n 9. Headline 9 · h8.example');
 		expect(text).toContain('\n12. Headline 12 · h11.example');
 	});
 
 	test('engine failures warn inline with an extracted status', () => {
 		const text = buildSearchText({
-			query: 'q',
 			hits: [hit('https://a.example/', 'A')],
 			enginesUsed: ['a', 'b'],
 			errored: [{ engine: 'tavily', error: 'HTTP 432: {"detail":{"error":"This request exceeds your plan' }],
@@ -88,7 +84,6 @@ describe('buildSearchText layout', () => {
 
 	test('engine failure without a status falls back to engine: message', () => {
 		const text = buildSearchText({
-			query: 'q',
 			hits: [hit('https://a.example/', 'A')],
 			enginesUsed: ['a', 'b'],
 			errored: [{ engine: 'b', error: '401 invalid key (long tail that gets cut)' }],
@@ -99,7 +94,6 @@ describe('buildSearchText layout', () => {
 
 	test('multiple failures stay on one readable line', () => {
 		const text = buildSearchText({
-			query: 'q',
 			hits: [hit('https://a.example/', 'A')],
 			enginesUsed: ['a'],
 			errored: [
@@ -112,7 +106,6 @@ describe('buildSearchText layout', () => {
 
 	test('retry note sits on the header with a middle dot', () => {
 		const text = buildSearchText({
-			query: 'q',
 			hits: [hit('https://a.example/', 'A')],
 			enginesUsed: ['a'],
 			errored: [],
@@ -123,14 +116,13 @@ describe('buildSearchText layout', () => {
 
 	test('no results: fatal error vs broaden-the-query', () => {
 		const fatal = buildSearchText({
-			query: 'q',
 			hits: [],
 			enginesUsed: [],
 			errored: [],
 			fatal: { engine: 'none', error: 'all providers down' },
 		});
 		expect(fatal).toBe('No results: all providers down\n');
-		const broad = buildSearchText({ query: 'q', hits: [], enginesUsed: [], errored: [] });
+		const broad = buildSearchText({ hits: [], enginesUsed: [], errored: [] });
 		expect(broad).toBe('No results. Broaden the query.\n');
 	});
 
@@ -138,12 +130,11 @@ describe('buildSearchText layout', () => {
 		const longTitle = 'R'.repeat(200);
 		const text = buildSearchText(
 			{
-				query: 'q',
 				hits: [hit('https://a.example/', longTitle)],
 				enginesUsed: ['a'],
 				errored: [],
 			},
-			{ wrap: 76 },
+			76,
 		);
 		const tocLine = text.split('\n').find((l) => l.startsWith(' 1. '))!;
 		expect(tocLine.length).toBeLessThan(80);
@@ -155,12 +146,11 @@ describe('buildSearchText layout', () => {
 		const longUrl = `https://example.com/${'a/'.repeat(45)}tail`;
 		const text = buildSearchText(
 			{
-				query: 'q',
 				hits: [hit(longUrl, 'T'.repeat(100), { snippet: longSnippet })],
 				enginesUsed: ['a'],
 				errored: [],
 			},
-			{ wrap: 76 },
+			76,
 		);
 		for (const l of text.split('\n')) expect(l.length).toBeLessThanOrEqual(76);
 		expect(text).toContain('\n   word long long');
@@ -171,12 +161,11 @@ describe('buildSearchText layout', () => {
 		const longSnippet = 'word long '.repeat(15);
 		const text = buildSearchText(
 			{
-				query: 'q',
 				hits: [hit('https://a.example/', 'A', { snippet: longSnippet })],
 				enginesUsed: ['a'],
 				errored: [],
 			},
-			{ wrap: 300 },
+			300,
 		);
 		const lines = text.split('\n');
 		expect(lines.some((l) => l.length > 140)).toBe(true);
@@ -185,7 +174,6 @@ describe('buildSearchText layout', () => {
 
 	test('tag sits on the first chapter, not the index rows', () => {
 		const text = buildSearchText({
-			query: 'q',
 			hits: [hit('https://a.example/', 'A'), hit('https://b.example/', 'B')],
 			enginesUsed: ['a'],
 			errored: [],
@@ -194,7 +182,6 @@ describe('buildSearchText layout', () => {
 		expect(text).toContain('\n## 1. A · recommended first read\n');
 		expect(text).toContain('\n## 2. B\n');
 		const solo = buildSearchText({
-			query: 'q',
 			hits: [hit('https://a.example/', 'A')],
 			enginesUsed: ['a'],
 			errored: [],
@@ -205,12 +192,11 @@ describe('buildSearchText layout', () => {
 	test('the recommended tag stays atomic when the first chapter wraps', () => {
 		const text = buildSearchText(
 			{
-				query: 'q',
 				hits: [hit('https://a.example/', 'T '.repeat(40)), hit('https://b.example/', 'B')],
 				enginesUsed: ['a'],
 				errored: [],
 			},
-			{ wrap: 60 },
+			60,
 		);
 		for (const l of text.split('\n')) {
 			if (l.includes('recommended first read')) expect(l).toMatch(/· recommended first read$/);
@@ -219,7 +205,6 @@ describe('buildSearchText layout', () => {
 
 	test('single-engine evidence shows engine and rank', () => {
 		const text = buildSearchText({
-			query: 'q',
 			hits: [hit('https://a.example/', 'A', { engineRanks: [{ engine: 'exa', rank: 3 }] })],
 			enginesUsed: ['exa'],
 			errored: [],
@@ -240,7 +225,6 @@ describe('buildSearchText layout', () => {
 	test('overflowing index rows wrap into dim-styled continuation indents', () => {
 		const text = buildSearchText(
 			{
-				query: 'q',
 				hits: [
 					hit('https://a.example/', 'A reasonably long page title about something', {
 						engineRanks: [{ engine: 'exa', rank: 3 }],
@@ -249,7 +233,7 @@ describe('buildSearchText layout', () => {
 				enginesUsed: ['exa'],
 				errored: [],
 			},
-			{ wrap: 40 },
+			40,
 		);
 		const continuation = text.split('\n').find((l) => /^ {4,5}\S/.test(l));
 		expect(continuation).toBeDefined();
@@ -257,14 +241,13 @@ describe('buildSearchText layout', () => {
 	});
 
 	test('unparseable URL: no dangling separator', () => {
-		const text = buildSearchText({ query: 'q', hits: [hit('not a url', 'Weird')], enginesUsed: ['a'], errored: [] });
+		const text = buildSearchText({ hits: [hit('not a url', 'Weird')], enginesUsed: ['a'], errored: [] });
 		expect(text).toContain('\n 1. Weird\n');
 		expect(text).not.toContain(' · ');
 	});
 
 	test('snippet junk is scrubbed: escapes, headings, pipes, timecodes, counts', () => {
 		const text = buildSearchText({
-			query: 'q',
 			hits: [
 				hit('https://a.example/', 'A', {
 					snippet: '## Oh-My-Pi: Harness?! 32:39\\ Live ()Mix (50+) | Dev | 30K • 1mo ago',
@@ -284,7 +267,6 @@ describe('buildSearchText layout', () => {
 
 	test('titles lose space-before-punctuation and wiki citation links', () => {
 		const text = buildSearchText({
-			query: 'q',
 			hits: [
 				hit('https://en.wikipedia.org/wiki/Pi_(AI_agent)', 'Pi (AI agent)', {
 					snippet: '| Pi | |-| | Written in | TypeScript | [[11]](https://en.wikipedia.org/wiki/Pi_(AI_agent))',

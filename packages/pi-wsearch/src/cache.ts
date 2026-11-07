@@ -11,13 +11,10 @@ interface Entry {
 	value: unknown;
 }
 
-interface Store {
-	entries: Record<string, Entry>;
-	order: string[];
-}
-
+/** Map iteration order = insertion order, so delete+re-set IS the LRU move;
+ * no parallel order array to splice. */
 export class TtlCache {
-	private store: Store = { entries: {}, order: [] };
+	private entries = new Map<string, Entry>();
 	private loaded = false;
 	private write = Promise.resolve();
 	constructor(
@@ -30,31 +27,29 @@ export class TtlCache {
 		this.loaded = true;
 		try {
 			if (!existsSync(this.file)) return;
-			const raw = JSON.parse(readFileSync(this.file, 'utf8'));
+			const raw = JSON.parse(readFileSync(this.file, 'utf8')) as { entries?: Record<string, Entry> } | null;
 			if (raw && typeof raw === 'object' && typeof raw.entries === 'object') {
-				this.store = raw;
 				const cutoff = Date.now() - STALE_RESERVE_MS;
-				const kept = Object.fromEntries(
-					Object.entries(this.store.entries).filter(
-						([, e]) => typeof e.exp === 'number' && Number.isFinite(e.exp) && e.exp > cutoff,
-					),
-				);
-				const dropped = Object.keys(kept).length !== Object.keys(this.store.entries).length;
-				this.store.entries = kept;
-				this.store.order = this.store.order.filter((k) => this.store.entries[k] !== undefined);
+				let dropped = false;
+				for (const [k, e] of Object.entries(raw.entries)) {
+					if (typeof e?.exp !== 'number' || !Number.isFinite(e.exp)) continue; // corrupt: dead
+					if (e.exp <= cutoff) continue; // beyond the stale reserve: dead
+					this.entries.set(k, e);
+					dropped = dropped || Object.keys(raw.entries).length !== this.entries.size;
+				}
 				if (dropped) this.persist();
 			}
 		} catch {
-			this.store = { entries: {}, order: [] };
+			this.entries.clear();
 		}
 	}
 
 	private persist() {
 		try {
 			mkdirSync(dirname(this.file), { recursive: true });
-			const tmp = this.file + '.tmp';
+			const tmp = `${this.file}.tmp`;
 			this.write = this.write
-				.then(() => JSON.stringify(this.store))
+				.then(() => JSON.stringify({ entries: Object.fromEntries(this.entries) }))
 				.then((data) => writeFile(tmp, data, 'utf8'))
 				.then(() => rename(tmp, this.file))
 				.catch(() => {});
@@ -67,38 +62,40 @@ export class TtlCache {
 		return this.write;
 	}
 
-	/** Entry valid while unexpired; non-numeric/NaN exp (corrupt store) must NOT
-	 * count as "never expires" — treat it as expired so a poisoned entry dies. */
+	/** Entry valid while unexpired; corrupt exp (poisoned store) counts as
+	 * expired, never "never expires". */
 	get(key: string): unknown | undefined {
 		this.ensureLoaded();
-		const e = this.store.entries[key];
-		if (!e || typeof e.exp !== 'number' || !Number.isFinite(e.exp) || e.exp < Date.now()) return undefined;
-		const i = this.store.order.indexOf(key);
-		if (i >= 0) this.store.order.splice(i, 1);
-		this.store.order.push(key);
+		const e = this.entries.get(key);
+		if (!e || e.exp < Date.now()) return undefined;
+		this.touch(key, e);
 		return e.value;
 	}
 
 	/** Expired copy WITHOUT deleting it (stale-if-error reserve). */
 	peekStale(key: string): { value: unknown; ageHours: number } | undefined {
 		this.ensureLoaded();
-		const e = this.store.entries[key];
+		const e = this.entries.get(key);
 		if (!e || typeof e.exp !== 'number' || !Number.isFinite(e.exp)) return undefined;
 		const ageHours = (Date.now() - e.exp) / 3600_000;
 		if (ageHours <= 0) return undefined;
 		return { value: e.value, ageHours };
 	}
+
 	set(key: string, value: unknown, ttlMs: number) {
 		this.ensureLoaded();
-		this.store.entries[key] = { exp: Date.now() + ttlMs, value };
-		const i = this.store.order.indexOf(key);
-		if (i >= 0) this.store.order.splice(i, 1);
-		this.store.order.push(key);
-		while (this.store.order.length > this.cap) {
-			const old = this.store.order.shift()!;
-			delete this.store.entries[old];
+		this.touch(key, { exp: Date.now() + ttlMs, value });
+		while (this.entries.size > this.cap) {
+			const oldest = this.entries.keys().next().value;
+			if (oldest === undefined) break;
+			this.entries.delete(oldest);
 		}
 		this.persist();
+	}
+
+	private touch(key: string, e: Entry) {
+		this.entries.delete(key);
+		this.entries.set(key, e);
 	}
 }
 

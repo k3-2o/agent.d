@@ -5,16 +5,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync, renameSync, chmodSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
-import {
-	getConfig,
-	keyFilePath,
-	keyOrigins,
-	keyStatus,
-	parseEnvLine,
-	PROVIDERS as PROVIDER_LIST,
-	disabledFlagPath,
-	type ProviderInfo,
-} from './config';
+import { keyFilePath, parseEnvLine, type ProviderInfo } from './config';
 
 function providerNames(p: ProviderInfo): string[] {
 	return [p.envName, ...p.aliases];
@@ -40,7 +31,7 @@ function mutateFile(mutations: Map<string, string | undefined>): void {
 	for (const [name, val] of mutations) {
 		if (val) incoming.push(`${name}=${val}`);
 	}
-	if (incoming.length) text = (text.trimEnd() ? text.trimEnd() + '\n' : '') + incoming.join('\n') + '\n';
+	if (incoming.length) text = (text.trimEnd() ? `${text.trimEnd()}\n` : '') + `${incoming.join('\n')}\n`;
 	writeAtomic(path, text);
 }
 
@@ -66,15 +57,4 @@ export function writeKey(p: ProviderInfo, value: string): void {
 /** Remove a provider's key lines from the dedicated env file. */
 export function removeKey(p: ProviderInfo): void {
 	mutateFile(allNamesRemoved(p));
-}
-
-function originLabel(id: string, origin?: string): string {
-	if (origin === 'wsearch') return 'wsearch env';
-	if (origin === 'env') return `env: ${envNameFor(id)}`;
-	return 'shell';
-}
-
-function envNameFor(id: string): string {
-	const spec = PROVIDER_LIST.find((p) => p.id === id);
-	return spec?.envName ?? id;
 }

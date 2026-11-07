@@ -114,7 +114,6 @@ describe('keenable search engine', () => {
 		expect(outcomes).toHaveLength(1);
 		expect(calls[0]?.url).toBe('https://api.keenable.ai/v1/search');
 		expect(outcomes[0]?.engine).toBe('keenable');
-		expect(outcomes[0]?.hits[0]?.engine).toBe('keenable');
 	});
 
 	test('keenable is skipped when its key is missing', async () => {
@@ -139,8 +138,7 @@ describe('keenable search engine', () => {
 			}),
 		);
 		const outcomes = await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(outcomes[0]?.hits.map((h) => h.engine)).toEqual(['keenable', 'keenable']);
-		expect(outcomes[0]?.latencyMs).toBeGreaterThanOrEqual(0);
+		expect(outcomes[0]?.hits).toHaveLength(2);
 	});
 
 	test('every request uses pro mode', async () => {
@@ -250,10 +248,9 @@ describe('keenable search engine', () => {
 		const [outcome] = await runEngines({ query: 'q', engines: ['keenable'] });
 		const other: EngineOutcome = {
 			engine: 'tavily',
-			hits: [{ title: 'Shared', url: 'https://shared.example/a', snippet: 's', engine: 'tavily' }],
-			latencyMs: 1,
+			hits: [{ title: 'Shared', url: 'https://shared.example/a', snippet: 's' }],
 		};
-		const fused = fuse([outcome!, other], { query: 'q' });
+		const fused = fuse([outcome!, other], 'q');
 		expect(fused).toHaveLength(1);
 		expect([...fused[0]!.engines].sort()).toEqual(['keenable', 'tavily']);
 	});

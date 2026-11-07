@@ -7,19 +7,10 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { Text } from '@earendil-works/pi-tui';
 import { appendFileSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import {
-	getConfig,
-	PROVIDERS,
-	keyFilePath,
-	resetConfigCache,
-	keyOrigins,
-	disabledFlagPath,
-	wsearchDir,
-	type ProviderInfo,
-} from './config';
-import { ABORT_ERROR, DEFAULT_MAX_RESULTS } from './constants';
+import { getConfig, PROVIDERS, disabledFlagPath, wsearchDir } from './config';
+import { ABORT_ERROR, DEFAULT_MAX_RESULTS } from './config';
 import { cacheKey, openCache, CACHE_TTL_HOURS } from './cache';
-import { clearDeadEngines, runEngines, type EngineOutcome } from './engines';
+import { runEngines, type EngineOutcome } from './engines';
 import { fuse, diversifyByHost, queryTermCoverage, coverageLow } from './fuse';
 import { normalizeUrl } from './urls';
 import { buildSearchText } from './view';
@@ -109,6 +100,21 @@ const FETCH_OUTPUT = Type.Object({
 	error: Type.Optional(Type.String()),
 });
 
+function traceSearchHit(
+	tracePath: string,
+	ranked: { rank: number; engines: string[]; query: string },
+	url: string,
+): void {
+	try {
+		mkdirSync(dirname(tracePath), { recursive: true });
+		appendFileSync(
+			tracePath,
+			`${JSON.stringify({ ts: Date.now(), q: ranked.query, rank: ranked.rank, engines: ranked.engines, url })}\n`,
+			{ flag: 'a', mode: 0o600 },
+		);
+	} catch {}
+}
+
 function dropRarestTerm(query: string): string {
 	const words = query.split(/\s+/).filter((w) => w.length > 2 && !/^(?:site|inurl|intitle|filetype):/i.test(w));
 	if (words.length < 2) return '';
@@ -117,6 +123,24 @@ function dropRarestTerm(query: string): string {
 		.replace(rarest, ' ')
 		.replace(/\s{2,}/g, ' ')
 		.trim();
+}
+
+const QUERY_OPERATORS_RE = /(?:^|\s)(?:site:|intitle:|inurl:|filetype:|-"|"[^"]+"|(?:^|\s)-\w+)/i;
+
+function relaxQuery(query: string): string {
+	if (!QUERY_OPERATORS_RE.test(query)) return dropRarestTerm(query);
+	const stripped = query
+		.replace(/(?:^|\s)(?:site:\S+|intitle:\S+|inurl:\S+|filetype:\S+)|"[^"]*"|(?:^|\s)-\w+/gi, ' ')
+		.replace(/\s{2,}/g, ' ')
+		.trim();
+	return stripped && stripped !== query ? stripped : dropRarestTerm(query);
+}
+
+function candidatePool(fused: ReturnType<typeof fuse>, maxResults: number) {
+	return diversifyByHost(
+		fused.filter((r) => !r.junk),
+		2,
+	).slice(0, Math.max(maxResults * 2, DEFAULT_MAX_RESULTS));
 }
 
 export function registerWebTools(pi: ExtensionAPI) {
@@ -155,43 +179,23 @@ export function registerWebTools(pi: ExtensionAPI) {
 
 		async execute(_id, params, signal, _onUpdate, _ctx) {
 			if (signal?.aborted) throw new Error(ABORT_ERROR);
-			const outcomes = await runEngines({
-				query: params.query,
-				maxResults: params.max_results ?? DEFAULT_MAX_RESULTS,
-				signal,
-			});
+			const maxResults = params.max_results ?? DEFAULT_MAX_RESULTS;
+			const outcomes = await runEngines({ query: params.query, maxResults, signal });
 			const errored = outcomes
 				.filter((o) => o.error && o.engine !== 'none')
 				.map((o) => ({ engine: o.engine, error: o.error! }));
 			// signal may have fired mid-round: still an abort, never a results payload
 			if (signal?.aborted) throw new Error(ABORT_ERROR);
-			let fused = fuse(outcomes, { query: params.query });
-			let candidates = diversifyByHost(
-				fused.filter((r) => !r.junk),
-				2,
-			).slice(0, Math.max((params.max_results ?? DEFAULT_MAX_RESULTS) * 2, DEFAULT_MAX_RESULTS));
+			let fused = fuse(outcomes, params.query);
+			let candidates = candidatePool(fused, maxResults);
 			let retryNote = '';
 			if (!candidates.length && !signal?.aborted) {
-				const hasOps = /(?:^|\s)(?:site:|intitle:|inurl:|filetype:|-"|"[^"]+"|(?:^|\s)-\w+)/i.test(params.query);
-				const stripped = hasOps
-					? params.query
-							.replace(/(?:^|\s)(?:site:\S+|intitle:\S+|inurl:\S+|filetype:\S+)|"[^"]*"|(?:^|\s)-\w+/gi, ' ')
-							.replace(/\s{2,}/g, ' ')
-							.trim()
-					: '';
-				const relaxed = stripped && stripped !== params.query ? stripped : dropRarestTerm(params.query);
+				const relaxed = relaxQuery(params.query);
 				if (relaxed && relaxed !== params.query) {
-					const retryOutcomes = await runEngines({
-						query: relaxed,
-						maxResults: params.max_results ?? DEFAULT_MAX_RESULTS,
-						signal,
-					});
+					const retryOutcomes = await runEngines({ query: relaxed, maxResults, signal });
 					if (!signal?.aborted) {
-						fused = fuse(retryOutcomes, { query: relaxed });
-						candidates = diversifyByHost(
-							fused.filter((r) => !r.junk),
-							2,
-						).slice(0, Math.max((params.max_results ?? DEFAULT_MAX_RESULTS) * 2, DEFAULT_MAX_RESULTS));
+						fused = fuse(retryOutcomes, relaxed);
+						candidates = candidatePool(fused, maxResults);
 						if (candidates.length) retryNote = `retried as "${relaxed}"`;
 					}
 				}
@@ -209,7 +213,6 @@ export function registerWebTools(pi: ExtensionAPI) {
 			});
 			const text = buildSearchText(
 				{
-					query: params.query,
 					hits: visible,
 					enginesUsed,
 					errored,
@@ -218,7 +221,7 @@ export function registerWebTools(pi: ExtensionAPI) {
 						: outcomes.find((o): o is EngineOutcome & { error: string } => o.engine === 'none' && !!o.error),
 					retryNote,
 				},
-				{ wrap: terminalWrapWidth() },
+				terminalWrapWidth(),
 			);
 
 			return {
@@ -269,26 +272,12 @@ export function registerWebTools(pi: ExtensionAPI) {
 			// mid-flight must never be masked by the stale-if-error reserve below.
 			if (signal?.aborted) throw new Error(ABORT_ERROR);
 			const cfg = getConfig();
-			const key = cacheKey(['fetch', 'v3', normalizeUrl(params.url)]);
-			const ranked = lastSearch.urlRank.get(normalizeUrl(params.url));
-			if (ranked && !cache.get(key)) {
-				try {
-					mkdirSync(dirname(tracePath), { recursive: true });
-					appendFileSync(
-						tracePath,
-						`${JSON.stringify({
-							ts: Date.now(),
-							q: ranked.query,
-							rank: ranked.rank,
-							engines: ranked.engines,
-							url: normalizeUrl(params.url),
-						})}\n`,
-						{ flag: 'a', mode: 0o600 },
-					);
-				} catch {}
-			}
+			const normalized = normalizeUrl(params.url);
+			const key = cacheKey(['fetch', 'v3', normalized]);
+			const ranked = lastSearch.urlRank.get(normalized);
+			if (ranked && !cache.get(key)) traceSearchHit(tracePath, ranked, normalized);
 			const cached = cache.get(key) as Awaited<ReturnType<typeof scrape>> | undefined;
-			if (cached) return makeFetchResult(cached, params);
+			if (cached) return makeFetchResult(cached, params.sections);
 			const stale = cache.peekStale(key) as { value: Awaited<ReturnType<typeof scrape>>; ageHours: number } | undefined;
 			const res = await scrape(params.url, {
 				allowPrivate: cfg.allowPrivate,
@@ -298,11 +287,11 @@ export function registerWebTools(pi: ExtensionAPI) {
 			if (signal?.aborted) throw new Error(ABORT_ERROR); // mid-flight abort: never a payload, never stale
 			if (res.error === 'not-modified' && stale?.value) {
 				cache.set(key, stale.value, CACHE_TTL_HOURS * 3600_000);
-				return makeFetchResult(stale.value, params);
+				return makeFetchResult(stale.value, params.sections);
 			}
 			if (!res.error) {
-				cache.set(key, res.validators ? { ...res, validators: res.validators } : res, CACHE_TTL_HOURS * 3600_000);
-				return makeFetchResult(res, params);
+				cache.set(key, res, CACHE_TTL_HOURS * 3600_000);
+				return makeFetchResult(res, params.sections);
 			}
 			if (stale?.value && !stale.value.error) {
 				return makeFetchResult(
@@ -310,10 +299,10 @@ export function registerWebTools(pi: ExtensionAPI) {
 						...stale.value,
 						title: `${stale.value.title} [STALE — ~${Math.round(stale.ageHours)}h old, live fetch failed]`,
 					},
-					params,
+					params.sections,
 				);
 			}
-			return makeFetchResult(res, params);
+			return makeFetchResult(res, params.sections);
 		},
 		renderResult(result, options, theme) {
 			const raw = italicizeIndices(resultText(result), theme);
