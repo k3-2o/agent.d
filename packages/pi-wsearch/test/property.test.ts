@@ -9,7 +9,18 @@ import type { EngineOutcome } from '../src/engines';
 import { fuse, diversifyByHost } from '../src/fuse';
 import { isJunk, normalizeUrl } from '../src/urls';
 
-const ENGINE_NAMES = ['serper', 'tavily', 'exa', 'brave', 'jina', 'kagi', 'you', 'firecrawl', 'tinyfish'] as const;
+const ENGINE_NAMES = [
+	'serper',
+	'tavily',
+	'exa',
+	'brave',
+	'jina',
+	'kagi',
+	'you',
+	'firecrawl',
+	'tinyfish',
+	'parallel',
+] as const;
 
 function hit(
 	url: string,
@@ -63,6 +74,24 @@ describe('fuse properties', () => {
 					const alone = one.find((o) => normalizeUrl(o.url) === normalizeUrl(r.url));
 					expect(alone).toBeDefined();
 					expect(r.rrfScore).toBeGreaterThan(alone!.rrfScore);
+				}
+			}),
+		);
+	});
+
+	test('engine identity never changes scores: every engine fuses identically', () => {
+		fc.assert(
+			fc.property(fcHits, (hits) => {
+				const baseline = fuse([outcomesFor('serper', hits)]);
+				for (const id of ENGINE_NAMES) {
+					if (id === 'serper') continue;
+					const alt = fuse([outcomesFor(id, hits)]);
+					expect(alt).toHaveLength(baseline.length);
+					for (let i = 0; i < baseline.length; i++) {
+						expect(alt[i]!.rrfScore).toBe(baseline[i]!.rrfScore);
+						expect(alt[i]!.finalScore).toBe(baseline[i]!.finalScore);
+						expect(alt[i]!.engines).toEqual([id]);
+					}
 				}
 			}),
 		);

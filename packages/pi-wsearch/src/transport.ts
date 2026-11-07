@@ -8,7 +8,17 @@ import { getConfig, sanitizeError } from './config';
 import { ABORT_ERROR } from './constants';
 import { isPrivateHost } from './urls';
 
-export type Renderer = 'local' | 'firecrawl' | 'tavily' | 'exa' | 'jina' | 'kagi' | 'tinyfish' | 'serper' | 'you';
+export type Renderer =
+	| 'local'
+	| 'firecrawl'
+	| 'tavily'
+	| 'exa'
+	| 'jina'
+	| 'kagi'
+	| 'tinyfish'
+	| 'serper'
+	| 'you'
+	| 'parallel';
 
 export type RemoteRenderer = Exclude<Renderer, 'local'>;
 
@@ -37,6 +47,7 @@ const READER_TIMEOUTS: Record<RemoteRenderer, number> = {
 	tinyfish: 25_000,
 	serper: 25_000,
 	you: 25_000,
+	parallel: 25_000,
 };
 
 function isBotBlocked(status: number, content: string): boolean {
@@ -559,6 +570,43 @@ async function youRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
 	}
 }
 
+// Docs: full_content defaults to false, so FullContentSettings must enable it;
+// per-URL failures arrive in-band in errors[] on HTTP 200.
+async function parallelRead(url: URL, signal?: AbortSignal): Promise<RemoteDoc> {
+	const key = getConfig().parallelKey!;
+	const { ctrl, done } = withTimeout('parallel', READER_TIMEOUTS.parallel, signal);
+	try {
+		const d = await readJson<{
+			results?: { url?: string; title?: string | null; full_content?: string | null; excerpts?: string[] }[];
+			errors?: { url?: string }[];
+		}>(
+			'https://api.parallel.ai/v1/extract',
+			{
+				method: 'POST',
+				headers: { 'x-api-key': key, 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					urls: [url.toString()],
+					advanced_settings: { full_content: { max_chars_per_result: 50_000 } },
+				}),
+			},
+			ctrl.signal,
+		);
+		const target = url.toString();
+		if ((d.errors ?? []).some((e) => e?.url === target)) {
+			throw new Error('parallel extract failed: url answered in errors');
+		}
+		const doc = (d.results ?? []).find((r) => r && !!r.full_content);
+		if (doc?.full_content) return { title: doc.title ?? '', markdown: doc.full_content };
+		for (const r of d.results ?? []) {
+			const excerpts = r.excerpts ?? [];
+			if (excerpts.length) return { title: r.title ?? '', markdown: excerpts.join('\n') };
+		}
+		throw new Error('parallel extract returned no content');
+	} finally {
+		done();
+	}
+}
+
 interface Reader {
 	available(): boolean;
 	read(url: URL, signal?: AbortSignal): Promise<RemoteDoc>;
@@ -576,9 +624,20 @@ const READERS: Record<RemoteRenderer, Reader> = {
 	tinyfish: { available: () => !!getConfig().tinyfishKey, read: tinyfishRead },
 	serper: { available: () => !!getConfig().serperKey, read: serperRead },
 	you: { available: () => !!getConfig().youKey, read: youRead },
+	parallel: { available: () => !!getConfig().parallelKey, read: parallelRead },
 };
 
-const REMOTE_ORDER: RemoteRenderer[] = ['jina', 'tinyfish', 'firecrawl', 'tavily', 'exa', 'serper', 'you', 'kagi'];
+const REMOTE_ORDER: RemoteRenderer[] = [
+	'jina',
+	'tinyfish',
+	'parallel',
+	'firecrawl',
+	'tavily',
+	'exa',
+	'serper',
+	'you',
+	'kagi',
+];
 
 function readerOrder(): RemoteRenderer[] {
 	const raw = getConfig().fetchChain;

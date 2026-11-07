@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Added Parallel (`PARALLEL_API_KEY`, alias `PARALLEL_KEY`) as a `WebSearch`
+  engine and a `WebFetch` reader backend.
+
 ## 0.6.0 (2026-11-02)
 
 ### Added

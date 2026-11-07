@@ -19,6 +19,7 @@ export interface WebConfig {
 	kagiKey?: string;
 	youKey?: string;
 	tinyfishKey?: string;
+	parallelKey?: string;
 	cacheDir: string;
 	allowPrivate?: boolean;
 	searchEngines?: string;
@@ -34,7 +35,8 @@ export type ProviderKey =
 	| 'jinaKey'
 	| 'kagiKey'
 	| 'youKey'
-	| 'tinyfishKey';
+	| 'tinyfishKey'
+	| 'parallelKey';
 
 interface KeySpec {
 	id: string;
@@ -52,6 +54,7 @@ export const SPECS: KeySpec[] = [
 	{ id: 'kagi', key: 'kagiKey', envNames: ['KAGI_API_KEY', 'KAGI_KEY'] },
 	{ id: 'you', key: 'youKey', envNames: ['YOUCOM_API_KEY', 'YDC_API_KEY'] },
 	{ id: 'tinyfish', key: 'tinyfishKey', envNames: ['TINYFISH_API_KEY', 'TINYFISH_KEY'] },
+	{ id: 'parallel', key: 'parallelKey', envNames: ['PARALLEL_API_KEY', 'PARALLEL_KEY'] },
 ];
 
 export interface ProviderInfo {
@@ -71,6 +74,7 @@ const PROVIDER_LABELS: Record<string, string> = {
 	kagi: 'Kagi',
 	you: 'You.com',
 	tinyfish: 'TinyFish',
+	parallel: 'Parallel',
 };
 
 export const PROVIDERS: ProviderInfo[] = SPECS.map((s) => ({

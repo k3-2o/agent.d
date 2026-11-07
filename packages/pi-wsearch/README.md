@@ -13,7 +13,7 @@ ranked that page and where each placed it. A hit returned by one engine alone
 shows just that engine and rank: `⇐ exa#3`. Agreement is the spam defense;
 generative-SEO can stuff one index, not three.
 
-**Pick your engines.** Nine are supported; three or four is plenty. Use
+**Pick your engines.** Ten are supported; three or four is plenty. Use
 whatever keys you have, even one:
 
 - **Rare strings match literally.** `pgvector`, CVE numbers, error codes match
@@ -26,7 +26,7 @@ whatever keys you have, even one:
   answers.
 
 **Supported providers:** Serper, Tavily, Exa, Brave, Jina, Kagi, You.com,
-Firecrawl, TinyFish
+Firecrawl, TinyFish, Parallel
 
 ### WebFetch
 
@@ -63,7 +63,7 @@ mapped IPv6 forms included) are rejected before any request is made.
 as untrusted input: a claim only becomes a verdict after a second source
 corroborates it.
 
-**Optional readers:** Firecrawl, Tavily, Exa, Jina, fallback only
+**Optional readers:** Firecrawl, Tavily, Exa, Jina, Parallel, fallback only
 
 ## Install
 
@@ -100,7 +100,7 @@ Search needs at least one provider key; fetch needs none. Two ways to set one:
 Either place accepts a `!command` value, so the key can come from Keychain or
 1Password at use time and never sit on disk. Session env wins over the file,
 the file over shell config. `/websearch` shows which providers are armed and
-which are dormant. No keys yet? Tavily, Exa, Firecrawl, and TinyFish all have
+which are dormant. No keys yet? Tavily, Exa, Firecrawl, TinyFish, and Parallel all have
 free tiers.
 
 ## Commands

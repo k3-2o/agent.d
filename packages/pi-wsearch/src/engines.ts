@@ -16,7 +16,17 @@ export interface EngineOutcome {
 	latencyMs: number;
 }
 
-type EngineName = 'serper' | 'tavily' | 'exa' | 'brave' | 'jina' | 'kagi' | 'you' | 'firecrawl' | 'tinyfish';
+type EngineName =
+	| 'serper'
+	| 'tavily'
+	| 'exa'
+	| 'brave'
+	| 'jina'
+	| 'kagi'
+	| 'you'
+	| 'firecrawl'
+	| 'tinyfish'
+	| 'parallel';
 
 export interface SearchOptions {
 	query: string;
@@ -353,6 +363,45 @@ async function tinyfish(key: string, opts: SearchOptions, signal?: AbortSignal):
 	}
 }
 
+// Docs: mode defaults to 'advanced' ($5/1K) when omitted, so 'fast' ($1/1K) is
+// always sent; no fetch_policy keeps indexed content, never a live fetch.
+async function parallel(key: string, opts: SearchOptions, signal?: AbortSignal): Promise<EngineOutcome> {
+	const t0 = Date.now();
+	try {
+		const { query, domain } = extractSiteOperator(opts.query);
+		const advanced_settings: Record<string, unknown> = {
+			max_results: opts.maxResults ?? DEFAULT_MAX_RESULTS,
+			excerpt_settings: { max_chars_per_result: 2_000 },
+		};
+		if (domain) advanced_settings.source_policy = { include_domains: [domain] };
+		const body: Record<string, unknown> = {
+			search_queries: [query],
+			mode: 'fast',
+			advanced_settings,
+		};
+		const d = await postJson<{
+			results?: { url?: string; title?: string | null; publish_date?: string | null; excerpts?: string[] }[];
+		}>('https://api.parallel.ai/v1/search', body, jsonHeaders({ 'x-api-key': key }), signal);
+		const cap = opts.maxResults ?? DEFAULT_MAX_RESULTS;
+		const hits: SearchHit[] = (d.results ?? [])
+			.filter((r) => r?.url)
+			.slice(0, cap)
+			.map((r) => {
+				const hit: SearchHit = {
+					title: r.title ?? r.url!,
+					url: r.url!,
+					snippet: (r.excerpts ?? []).join(' '),
+					engine: 'parallel',
+				};
+				if (r.publish_date) hit.date = r.publish_date;
+				return hit;
+			});
+		return { engine: 'parallel', hits, latencyMs: Date.now() - t0 };
+	} catch (e) {
+		return { engine: 'parallel', hits: [], error: sanitizeError(e), latencyMs: Date.now() - t0 };
+	}
+}
+
 const ENGINE_REGISTRY: EngineDef[] = [
 	{ id: 'serper', key: 'serperKey', available: (c) => !!c.serperKey, search: serper },
 	{ id: 'tavily', key: 'tavilyKey', available: (c) => !!c.tavilyKey, search: tavily },
@@ -363,6 +412,7 @@ const ENGINE_REGISTRY: EngineDef[] = [
 	{ id: 'you', key: 'youKey', available: (c) => !!c.youKey, search: you },
 	{ id: 'firecrawl', key: 'firecrawlKey', available: (c) => !!c.firecrawlKey, search: firecrawl },
 	{ id: 'tinyfish', key: 'tinyfishKey', available: (c) => !!c.tinyfishKey, search: tinyfish },
+	{ id: 'parallel', key: 'parallelKey', available: (c) => !!c.parallelKey, search: parallel },
 ];
 
 function parseEngineList(raw: string | undefined): EngineName[] | undefined {
