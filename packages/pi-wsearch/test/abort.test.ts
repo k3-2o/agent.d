@@ -1,14 +1,32 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { postJson } from '../src/engines';
+import { resetConfigCache, SPECS } from '../src/config';
 import { scrape } from '../src/scrape';
 import { stubReader, type Reader } from '../src/transport';
 import { startTestServer, type TestServer } from './helpers/server';
 
 let server: TestServer;
+let tmpDir: string;
 beforeAll(async () => {
 	server = await startTestServer();
+	// Isolate provider config: real keys (env file or shell config) must never
+	// be able to route a reader chain attempt at the loopback URL below.
+	tmpDir = mkdtempSync(join(tmpdir(), 'pi-wsearch-abort-'));
+	process.env.WSEARCH_CACHE_DIR = tmpDir;
+	// Exactly the readers this file stubs; everything else stays unreachable
+	// even on a machine whose only configured reader is tinyfish/parallel/keenable.
+	process.env.WSEARCH_FETCH_CHAIN = 'jina,firecrawl,tavily,exa';
+	for (const spec of SPECS) for (const name of spec.envNames) delete process.env[name];
+	resetConfigCache();
 });
 afterAll(async () => {
+	delete process.env.WSEARCH_CACHE_DIR;
+	delete process.env.WSEARCH_FETCH_CHAIN;
+	resetConfigCache();
+	if (tmpDir) rmSync(tmpDir, { recursive: true, force: true });
 	await server.close();
 });
 const port = () => server.port();
@@ -63,8 +81,12 @@ describe('abort (cooperative signals)', () => {
 			// the deadline signal drives the reject: only an abort releases this attempt
 			read: (_url: URL, _key: string, ctrl: AbortSignal) =>
 				new Promise<{ title: string; markdown: string }>((resolve, reject) => {
-					if (ctrl.aborted) return reject(new Error('aborted'));
-					ctrl.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+					const fail = () => {
+						rejected += 1;
+						reject(new Error('aborted'));
+					};
+					if (ctrl.aborted) return fail();
+					ctrl.addEventListener('abort', fail, { once: true });
 					void resolve; // never resolves: only the abort releases this attempt
 				}),
 		};
@@ -88,7 +110,7 @@ describe('abort (cooperative signals)', () => {
 			expect(res.error).toMatch(/abort/i);
 			expect(res.error).not.toMatch(/cannot read|properties of null|typeerror/i);
 			expect(res.renderer).toBe('local');
-			expect(rejected).toBeLessThanOrEqual(1); // the abort released the in-flight reader exactly once
+			expect(rejected).toBe(1); // the abort released the in-flight reader exactly once
 		} finally {
 			for (const r of restore) r();
 		}

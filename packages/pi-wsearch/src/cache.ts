@@ -27,18 +27,27 @@ export class TtlCache {
 		this.loaded = true;
 		try {
 			if (!existsSync(this.file)) return;
-			const raw = JSON.parse(readFileSync(this.file, 'utf8')) as { entries?: Record<string, Entry> } | null;
-			if (raw && typeof raw === 'object' && typeof raw.entries === 'object') {
-				const cutoff = Date.now() - STALE_RESERVE_MS;
-				let dropped = false;
-				for (const [k, e] of Object.entries(raw.entries)) {
-					if (typeof e?.exp !== 'number' || !Number.isFinite(e.exp)) continue; // corrupt: dead
-					if (e.exp <= cutoff) continue; // beyond the stale reserve: dead
-					this.entries.set(k, e);
-					dropped = dropped || Object.keys(raw.entries).length !== this.entries.size;
-				}
-				if (dropped) this.persist();
+			const raw = JSON.parse(readFileSync(this.file, 'utf8')) as {
+				entries?: Record<string, Entry>;
+				order?: string[];
+			} | null;
+			if (!raw || typeof raw !== 'object' || typeof raw.entries !== 'object') return;
+			const total = Object.keys(raw.entries).length;
+			const cutoff = Date.now() - STALE_RESERVE_MS;
+			// Legacy files carried an explicit LRU `order` array: seed the Map in
+			// that order so eviction under the cap starts at the true oldest.
+			const order: string[] = Array.isArray(raw.order)
+				? [...raw.order.filter((k): k is string => typeof k === 'string'), ...Object.keys(raw.entries)]
+				: Object.keys(raw.entries);
+			for (const k of order) {
+				const e = raw.entries[k];
+				if (typeof e?.exp !== 'number' || !Number.isFinite(e.exp)) continue; // corrupt: dead
+				if (e.exp <= cutoff) continue; // beyond the stale reserve: dead
+				this.entries.set(k, e);
 			}
+			// Rewrite only when a stale/corrupt entry was actually dropped; a
+			// healthy file must never be rewritten on load.
+			if (this.entries.size !== total) this.persist();
 		} catch {
 			this.entries.clear();
 		}

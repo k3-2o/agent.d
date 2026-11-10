@@ -615,7 +615,7 @@ function readerOrder(): RemoteRenderer[] {
 		for (const s of raw.split(',')) {
 			const t = s.trim().toLowerCase();
 			if (!t) continue;
-			if (t in READERS) kept.push(t as RemoteRenderer);
+			if (Object.hasOwn(READERS, t)) kept.push(t as RemoteRenderer);
 		}
 		if (kept.length) return kept;
 	}

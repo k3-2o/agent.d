@@ -363,7 +363,7 @@ function parseEngineList(raw: string | undefined): EngineName[] | undefined {
 	for (const s of raw.split(',')) {
 		const t = s.trim().toLowerCase();
 		if (!t) continue;
-		if (t in ENGINES) out.push(t as EngineName);
+		if (Object.hasOwn(ENGINES, t)) out.push(t as EngineName);
 	}
 	return out.length ? out : undefined;
 }
