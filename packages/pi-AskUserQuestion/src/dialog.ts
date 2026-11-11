@@ -1,8 +1,8 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import {
   Editor,
-  type EditorTheme,
   Input,
+  type EditorTheme,
   Key,
   matchesKey,
   truncateToWidth,
@@ -322,6 +322,13 @@ export function componentFor(
     return { results };
   }
 
+  // The Input eats ctrl+c as tui.select.cancel before our handler sees it, so
+  // ctrl+c is intercepted by raw byte here; Esc stays distinguishable.
+  const isCtrlCData = (data: string): boolean => data === "\u0003" || data === "\u001b[99;5u";
+
+  // Keyboard sends this for the End key; pi-tui maps it to cursorLineEnd.
+  const END_KEY = "\u001b[F";
+
   function openEditor(target: "custom" | "note", row: DialogRow): void {
     const question = questions[questionIndex];
     const state = states[questionIndex];
@@ -330,6 +337,7 @@ export function componentFor(
       mode = "custom";
       customInput.focused = true;
       customInput.setValue(state.customInput ?? "");
+      customInput.handleInput(END_KEY);
       refresh();
       return;
     }
@@ -349,6 +357,26 @@ export function componentFor(
       tui.requestRender();
     };
     tui.requestRender();
+  }
+
+  function commitCustomAnswer(): void {
+    const state = states[questionIndex];
+    const value = customInput.getValue().trim();
+    if (state && value) {
+      state.customInput = value;
+      state.selected.clear();
+      leaveInput();
+      advance();
+      return;
+    }
+    leaveInput();
+  }
+
+  function clearCustomAnswer(): void {
+    customInput.setValue("");
+    const state = states[questionIndex];
+    if (state) state.customInput = undefined;
+    refresh();
   }
 
   function leaveEditor(): void {
@@ -379,13 +407,12 @@ export function componentFor(
     const state = states[questionIndex];
     if (!state) return;
     const rowCount = rowsFor(questionIndex).length;
-    state.cursor = Math.min(Math.max(0, state.cursor + delta), Math.max(0, rowCount - 1));
+    state.cursor = (state.cursor + delta + rowCount) % rowCount;
     refresh();
   }
 
   function handleInput(data: string): void {
     if (finished) return;
-    cachedLines = undefined;
 
     if (mode === "editor") {
       if (matchesKey(data, Key.escape)) {
@@ -398,22 +425,17 @@ export function componentFor(
     }
 
     if (mode === "custom") {
+      if (isCtrlCData(data)) {
+        clearCustomAnswer();
+        return;
+      }
       if (matchesKey(data, Key.escape)) {
-        leaveEditor();
+        leaveInput();
         return;
       }
       const isEnter = matchesKey(data, Key.enter) || matchesKey(data, Key.return) || data === "\n";
       if (isEnter) {
-        const value = customInput.getValue().trim();
-        const state = states[questionIndex];
-        if (state && value) {
-          state.customInput = value;
-          state.selected.clear();
-          leaveEditor();
-          advance();
-          return;
-        }
-        leaveEditor();
+        commitCustomAnswer();
         return;
       }
       // Navigation keys always leave the input; the draft is kept, never committed.
@@ -453,13 +475,11 @@ export function componentFor(
         return;
       }
       if (matchesKey(data, Key.tab) || matchesKey(data, Key.right)) {
-        questionIndex = 0; // loop past Submit to the first question
-        refresh();
+        navigate(1);
         return;
       }
       if (matchesKey(data, Key.left)) {
-        questionIndex -= 1;
-        refresh();
+        navigate(-1);
         return;
       }
       return;
@@ -493,13 +513,11 @@ export function componentFor(
       return;
     }
     if (matchesKey(data, Key.up)) {
-      state.cursor = Math.max(0, state.cursor - 1);
-      refresh();
+      moveCursor(-1);
       return;
     }
     if (matchesKey(data, Key.down)) {
-      state.cursor = Math.min(Math.max(0, rows.length - 1), state.cursor + 1);
-      refresh();
+      moveCursor(1);
       return;
     }
 
@@ -522,12 +540,14 @@ export function componentFor(
 
     // Any printable character other than the note shortcut starts the input.
     const isNoteShortcut = data === "n" || data === "N";
+    const isPaste = data.includes("\u001b[200~");
     const isTypingKey =
-      data.length === 1 &&
-      data >= " " &&
-      data !== "\u001b" &&
-      !(data === " " && question.multi) &&
-      !isNoteShortcut;
+      isPaste ||
+      (data.length === 1 &&
+        data >= " " &&
+        data !== "\u001b" &&
+        !(data === " " && question.multi) &&
+        !isNoteShortcut);
     if (row.kind === "other" && isTypingKey) {
       openEditor("custom", row);
       customInput.handleInput(data);
@@ -559,21 +579,11 @@ export function componentFor(
   }
 
   function refresh(): void {
-    cachedLines = undefined;
     tui.requestRender();
   }
 
-  let cachedLines: string[] | undefined;
-  let cachedWidth = 0;
-  let cachedHeight = 0;
-
   function render(width: number): string[] {
     const terminalRows = process.stdout.rows ?? 40;
-    if (cachedLines !== undefined && cachedWidth === width && cachedHeight === terminalRows) {
-      return cachedLines;
-    }
-    cachedWidth = width;
-    cachedHeight = terminalRows;
     const inner = Math.max(1, width - 4);
     const lines: string[] = [];
     const add = (text: string) => lines.push(truncateToWidth(text, width));
@@ -610,7 +620,6 @@ export function componentFor(
       lines.push("");
       for (const line of reviewPageLines(inner)) add(line);
       add(theme.fg("accent", theme.bold("\u2500".repeat(width))));
-      cachedLines = lines;
       return lines;
     }
     if (question?.header && !stripNamesAllQuestions) {
@@ -659,7 +668,6 @@ export function componentFor(
     }
 
     add(theme.fg("accent", theme.bold("\u2500".repeat(width))));
-    cachedLines = lines;
     return lines;
   }
 
@@ -724,15 +732,20 @@ export function componentFor(
           : theme.fg("dim", glyph);
       const prefix = `${cursor}${styledGlyph} `;
       const prefixWidth = visibleWidth(prefix);
+      const committedCustom =
+        isOther && state.customInput !== undefined
+          ? state.customInput.replace(/\s+/g, " ").trim()
+          : "";
       if (isOther && mode === "custom" && isCursor) {
-        // The row itself is the input: dim placeholder / bright typed text on this line.
+        // Input already scrolled its window to the cursor; truncating from the
+        // left would destroy that window, so only the right edge is clipped.
         for (const line of customInput.render(Math.max(1, width - prefixWidth))) {
-          lines.push(truncateToWidth(`${prefix}${line}`, width));
+          lines.push(`${prefix}${line}`);
         }
         return;
       }
       const labelColor = isCursor ? "accent" : selected ? "toolOutput" : "text";
-      let labelText = row.label;
+      let labelText = committedCustom || row.label;
       if (row.kind === "option" && row.recommended && !row.label.endsWith(RECOMMENDED_SUFFIX)) {
         labelText += " (Recommended)";
       }
@@ -748,11 +761,10 @@ export function componentFor(
       }
 
       if (row.kind === "option") {
-        const descriptionWidth = descriptionBudget(width);
         if (row.description?.trim()) {
           const wrappedDescription = wordWrap(
             sanitizeForDisplay(row.description.trim()),
-            descriptionWidth,
+            descriptionBudget(width),
           );
           const shown = wrappedDescription.slice(0, MAX_DESC_ROWS);
           for (const line of shown) {
@@ -760,16 +772,6 @@ export function componentFor(
               `${DESCRIPTION_GUTTER}${isCursor ? theme.fg("muted", line) : theme.fg("dim", line)}`,
             );
           }
-        }
-      } else if (row.kind === "other" && state.customInput !== undefined) {
-        const customPreview = sanitizeForDisplay(state.customInput).replace(/\s+/g, " ").trim();
-        if (customPreview) {
-          lines.push(
-            theme.fg(
-              "muted",
-              `${DESCRIPTION_GUTTER}${truncateToWidth(customPreview, descriptionBudget(width))}`,
-            ),
-          );
         }
       }
     };
@@ -783,9 +785,7 @@ export function componentFor(
   return {
     render,
     handleInput,
-    invalidate: () => {
-      cachedLines = undefined;
-    },
+    invalidate: () => {},
     dispose: () => {
       signal?.removeEventListener("abort", onAbort);
     },

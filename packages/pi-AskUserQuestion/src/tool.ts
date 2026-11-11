@@ -1,8 +1,7 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { askUserQuestionParamsSchema } from "./schema";
 import { canonicalize } from "./normalize";
-import { validateCanonical, validateRawParams } from "./validate";
-import { createSlot, type Slot } from "./gate";
+import { validateCanonical } from "./validate";
 import { componentFor } from "./dialog";
 import { renderCall, renderResult, type AskRendererState } from "./transcript";
 import {
@@ -34,10 +33,11 @@ function notifyBestEffort(
   }
 }
 
-export function createAskUserQuestionDefinition(options?: {
-  slot?: Slot;
-}): ToolDefinition<typeof askUserQuestionParamsSchema, AskUserQuestionResult, AskRendererState> {
-  const slot = options?.slot ?? createSlot();
+export function createAskUserQuestionDefinition(): ToolDefinition<
+  typeof askUserQuestionParamsSchema,
+  AskUserQuestionResult,
+  AskRendererState
+> {
   return {
     name: "AskUserQuestion",
     label: "Ask User Question",
@@ -71,19 +71,17 @@ export function createAskUserQuestionDefinition(options?: {
       }
     },
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-      const rawError = validateRawParams(params);
-      if (rawError) {
-        return {
-          content: [{ type: "text" as const, text: rawError }],
-          details: { results: [], error: rawError },
-          isError: true,
-        };
-      }
       let canonical: CanonicalAsk;
       try {
         canonical = canonicalize(params);
-      } catch {
-        canonical = { questions: [] };
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Error: malformed AskUserQuestion parameters";
+        return {
+          content: [{ type: "text" as const, text: message }],
+          details: { results: [], error: message },
+          isError: true,
+        };
       }
       const validationError = validateCanonical(canonical);
       if (validationError) {
@@ -113,7 +111,6 @@ export function createAskUserQuestionDefinition(options?: {
       }
 
       try {
-        const lease = await slot.acquireSlot(signal);
         notifyBestEffort(ctx, ASK_WAITING_NOTIFY);
 
         try {
@@ -159,8 +156,6 @@ export function createAskUserQuestionDefinition(options?: {
             };
           }
           throw error;
-        } finally {
-          lease.release();
         }
       } catch (error) {
         if (error instanceof Error && error.name === "AbortError") {

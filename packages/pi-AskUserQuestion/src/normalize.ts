@@ -99,11 +99,13 @@ export function displayOptionLabels(options: CanonicalOption[], recommended?: nu
   });
 }
 
-function toOption(value: unknown): CanonicalOption | undefined {
-  if (!value || typeof value !== "object") return undefined;
+function toOption(value: unknown): CanonicalOption {
+  if (!value || typeof value !== "object") {
+    throw new Error("Error: every option must be an object with a label");
+  }
   const entry = value as Record<string, unknown>;
   const label = clean(typeof entry.label === "string" ? entry.label : undefined, true);
-  if (!label) return undefined;
+  if (!label) throw new Error("Error: every option must have a label");
   const result: CanonicalOption = { label, value: label };
   const description = clean(
     typeof entry.description === "string" ? entry.description : undefined,
@@ -113,16 +115,18 @@ function toOption(value: unknown): CanonicalOption | undefined {
   return result;
 }
 
-function toQuestion(value: unknown, index: number): CanonicalQuestion | undefined {
-  if (!value || typeof value !== "object") return undefined;
+function toQuestion(value: unknown, index: number): CanonicalQuestion {
+  if (!value || typeof value !== "object") {
+    throw new Error(`Error: question ${index + 1} must be an object`);
+  }
   const entry = value as Record<string, unknown>;
   const question = clean(typeof entry.question === "string" ? entry.question : undefined, true);
-  if (!question) return undefined;
+  if (!question) throw new Error(`Error: question ${index + 1} is missing a question text`);
   const rawOptions = Array.isArray(entry.options) ? entry.options : [];
-  const options = rawOptions
-    .map(toOption)
-    .filter((option): option is CanonicalOption => option !== undefined);
-  if (options.length === 0) return undefined;
+  const options = rawOptions.map(toOption);
+  if (options.length === 0) {
+    throw new Error(`Error: question ${index + 1} must have at least one labeled option`);
+  }
   const id = clean(typeof entry.id === "string" ? entry.id : undefined, true) ?? `q${index + 1}`;
   const header = clean(typeof entry.header === "string" ? entry.header : undefined, true);
   const recommended =
@@ -133,7 +137,7 @@ function toQuestion(value: unknown, index: number): CanonicalQuestion | undefine
     id,
     question,
     options,
-    multi: entry.multi === true || entry.multiSelect === true,
+    multi: entry.multi === true,
   };
   if (header) result.header = header;
   if (recommended !== undefined) result.recommended = recommended;
@@ -142,12 +146,8 @@ function toQuestion(value: unknown, index: number): CanonicalQuestion | undefine
 
 export function canonicalize(params: unknown): CanonicalAsk {
   const raw = (params ?? {}) as Record<string, unknown>;
-
-  let questions: CanonicalQuestion[] = [];
-  if (Array.isArray(raw.questions) && raw.questions.length > 0) {
-    questions = raw.questions
-      .map(toQuestion)
-      .filter((question): question is CanonicalQuestion => question !== undefined);
+  if (!Array.isArray(raw.questions) || raw.questions.length === 0) {
+    throw new Error("Error: at least one question with options is required");
   }
-  return { questions };
+  return { questions: raw.questions.map(toQuestion) };
 }

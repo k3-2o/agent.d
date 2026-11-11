@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { createAskUserQuestionDefinition } from "../index";
-import { createSlot } from "../src/gate";
 import { textOf } from "./helpers";
 
 const def = createAskUserQuestionDefinition();
@@ -68,19 +67,16 @@ describe("tool lifecycle", () => {
     expect(res.details?.error).toBe("UI not available");
   });
 
-  test("prepareArguments preserves multi so the dialog can offer multi-select (BUG-16)", () => {
+  test("prepareArguments preserves multi so the dialog can offer multi-select", () => {
     const prepared = def.prepareArguments?.({
-      questions: [
-        { question: "Pick", options: [{ label: "A" }, { label: "B" }], multiSelect: true },
-      ],
+      questions: [{ question: "Pick", options: [{ label: "A" }, { label: "B" }], multi: true }],
     }) as never;
     const first = (prepared as { questions: Array<Record<string, unknown>> }).questions[0];
     expect(first?.multi).toBe(true);
   });
 
   test("abort closes an already-open dialog and releases the slot (BUG-09)", async () => {
-    const slot = createSlot();
-    const toolDef = createAskUserQuestionDefinition({ slot });
+    const toolDef = createAskUserQuestionDefinition();
     const controller = new AbortController();
     const { ui, isMounted, finish } = stubUi();
     const exec = toolDef.execute("t4", validParams as never, controller.signal, undefined, {
@@ -94,28 +90,6 @@ describe("tool lifecycle", () => {
     expect(res.details?.cancelled).toBe(true);
     expect(textOf(res)).toContain("cancelled");
     expect(finish).toBeDefined();
-    const lease = await slot.acquireSlot();
-    lease.release();
-  });
-
-  test("abort while queued returns cancelled-before-display and never mounts (BUG-11 via tool)", async () => {
-    const slot = createSlot();
-    const toolDef = createAskUserQuestionDefinition({ slot });
-    const held = await slot.acquireSlot();
-    const controller = new AbortController();
-    const { ui, isMounted } = stubUi();
-    const exec = toolDef.execute("t5", validParams as never, controller.signal, undefined, {
-      hasUI: true,
-      ui,
-    } as never);
-    await sleep(5);
-    controller.abort();
-    const res = await exec;
-    expect(res.details?.cancelled).toBe(true);
-    expect(isMounted()).toBe(false);
-    held.release();
-    const lease = await slot.acquireSlot();
-    lease.release();
   });
 
   test("cancel resolves with content for the model and structured details (single)", async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { createAskUserQuestionDefinition } from "../index";
+import { canonicalize } from "../src/normalize";
 import type { AskRendererState } from "../src/transcript";
 import { plainTheme } from "./helpers";
 
@@ -1054,14 +1055,12 @@ describe("spec scenarios re-probed against reality", () => {
     expect(rows.filter((line) => /^ {2}\u25cb/.test(line))).toHaveLength(10);
   });
 
-  test("a question with no options is dropped before rendering", () => {
-    const rows = rowsOf({
-      questions: [bar("q1", 1), { id: "q2", header: "h2", question: "Empty?", options: [] }],
-    });
-    expect(rows.join("\n")).not.toContain("Empty?");
-    expect(rows.filter((line) => line.startsWith("\u2500\u2500 "))).toHaveLength(1);
-    expect(rows[1]).toContain("options:2");
-    expect(rows).toContain("Question 1?");
+  test("a question with no options never reaches rendering (canonicalize throws)", () => {
+    expect(() =>
+      canonicalize({
+        questions: [{ id: "q2", header: "h2", question: "Empty?", options: [] }],
+      }),
+    ).toThrow(/labeled option/);
   });
 
   test("a long question wraps instead of truncating", () => {

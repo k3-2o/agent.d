@@ -6,10 +6,10 @@ import {
   OTHER_LABEL,
   sanitizeForDisplay,
 } from "../src/normalize";
-import { validateCanonical, validateRawParams } from "../src/validate";
+import { validateCanonical } from "../src/validate";
 import { createAskUserQuestionDefinition } from "../index";
 import { textOf } from "./helpers";
-import type { CanonicalAsk } from "../src/types";
+import type { CanonicalAsk, CanonicalQuestion } from "../src/types";
 
 describe("canonicalize", () => {
   test("folds the Claude Code shape (extra fields ignored)", () => {
@@ -19,7 +19,7 @@ describe("canonicalize", () => {
           id: "a",
           question: "Pick",
           header: "H",
-          multiSelect: true,
+          multi: true,
           options: [{ label: "A" }, { label: "B" }],
         },
       ],
@@ -54,11 +54,11 @@ describe("canonicalize", () => {
     expect(ask.questions[0]?.options[0]?.description).toBe("D");
   });
 
-  test("drops malformed entries instead of crashing", () => {
-    const ask = canonicalize({ questions: [{ question: "" }] });
-    expect(ask.questions).toHaveLength(0);
-    const flat = canonicalize({ questions: [{ options: [{ label: "x" }] }] });
-    expect(flat.questions).toHaveLength(0);
+  test("malformed entries throw with a corrective message", () => {
+    expect(() => canonicalize({ questions: [{ question: "" }] })).toThrow(/question text/);
+    expect(() => canonicalize({ questions: [{ options: [{ label: "x" }] }] })).toThrow(
+      /question text/,
+    );
   });
 });
 
@@ -171,7 +171,7 @@ describe("validateCanonical", () => {
   });
 });
 
-describe("validateRawParams", () => {
+describe("canonicalize", () => {
   const good = {
     questions: [
       {
@@ -185,29 +185,31 @@ describe("validateRawParams", () => {
   };
 
   test("accepts a well-formed ask", () => {
-    expect(validateRawParams(good)).toBeUndefined();
+    expect(canonicalize(good).questions).toHaveLength(1);
   });
 
-  test("rejects invalid options before canonicalization can repair them", () => {
-    const error = validateRawParams({
-      questions: [{ question: "Q", header: "H", options: [{ label: "" }, { label: "B" }] }],
+  test("rejects empty-question asks", () => {
+    expect(() => canonicalize({ questions: [] })).toThrow(/at least one question/);
+  });
+
+  test("rejects options without labels", () => {
+    expect(() =>
+      canonicalize({ questions: [{ question: "Q", options: [{ label: "" }, { label: "B" }] }] }),
+    ).toThrow(/label/);
+  });
+
+  test("non-integer recommended is dropped", () => {
+    const ask = canonicalize({
+      questions: [{ question: "Q", options: [{ label: "A" }, { label: "B" }], recommended: 1.5 }],
     });
-    expect(error).toContain("has no label");
+    expect(ask.questions[0]?.recommended).toBeUndefined();
   });
 
-  test("rejects fractional and out-of-range recommended", () => {
-    expect(
-      validateRawParams({ ...good, questions: [{ ...good.questions[0]!, recommended: 1.5 }] }),
-    ).toContain("recommended");
-    expect(
-      validateRawParams({ ...good, questions: [{ ...good.questions[0]!, recommended: 2 }] }),
-    ).toContain("recommended");
-  });
-
-  test("rejects non-boolean multi flags", () => {
-    expect(
-      validateRawParams({ ...good, questions: [{ ...good.questions[0]!, multi: "yes" }] }),
-    ).toContain("multi");
+  test("non-boolean multi flags are dropped", () => {
+    const ask = canonicalize({
+      questions: [{ question: "Q", options: [{ label: "A" }, { label: "B" }], multi: "yes" }],
+    });
+    expect(ask.questions[0]?.multi).toBe(false);
   });
 });
 
@@ -233,18 +235,24 @@ describe("option uniqueness gate", () => {
     ],
   });
 
+  const canonicalOf = (labels: string[]) =>
+    canonicalize(rawWith(labels)).questions[0] as CanonicalQuestion;
+
   test("labels differing only by trailing whitespace are rejected", () => {
-    expect(validateRawParams(rawWith(["Retry now", "Retry now  "]))).toBe(
+    const ask = { questions: [canonicalOf(["Retry now", "Retry now  "])] };
+    expect(validateCanonical(ask)).toBe(
       "Error: option labels must be unique within a question: Retry now",
     );
   });
 
   test("labels differing only by case are rejected", () => {
-    expect(validateRawParams(rawWith(["Go", "go"]))).toContain("must be unique");
+    expect(validateCanonical({ questions: [canonicalOf(["Go", "go"])] })).toContain(
+      "must be unique",
+    );
   });
 
   test("distinct labels pass", () => {
-    expect(validateRawParams(rawWith(["SQLite", "Postgres"]))).toBeUndefined();
+    expect(validateCanonical({ questions: [canonicalOf(["SQLite", "Postgres"])] })).toBeUndefined();
   });
 
   test("a canonical ask with duplicate labels is rejected", () => {
