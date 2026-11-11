@@ -73,10 +73,8 @@ function outcomeFootnotes(details: AskUserQuestionResult, theme: Theme): AskRow[
   if (details.cancelled || details.results.length === 0) {
     return [textRow(`  ${theme.fg("dim", "\u2717 Cancelled")}`)];
   }
-  const timedOut = details.results.filter((item) => item.timedOut).length;
-  const skipped = details.results.filter((item) => item.unanswered && !item.timedOut).length;
+  const skipped = details.results.filter((item) => item.unanswered).length;
   const parts: string[] = [];
-  if (timedOut > 0) parts.push(`\u25d0 ${timedOut} auto-selected after timeout`);
   if (skipped > 0) parts.push(`\u25b3 ${skipped} skipped`);
   return parts.length === 0 ? [] : [textRow(`  ${theme.fg("dim", parts.join(" \u00b7 "))}`)];
 }
@@ -191,7 +189,6 @@ export function renderCall(args: unknown, theme: Theme, context?: RenderContext)
 
   const meta = [
     canonical.questions.length > 1 ? `${canonical.questions.length} questions` : undefined,
-    canonical.timeoutSeconds > 0 ? `timeout ${canonical.timeoutSeconds}s` : undefined,
   ]
     .filter(Boolean)
     .join(" \u00b7 ");
@@ -273,12 +270,11 @@ function answerLines(result: AgentToolResult<AskUserQuestionResult>, theme: Them
   for (const item of details.results) {
     const header = item.header ? theme.fg("muted", `[${item.header}] `) : "";
     const scope = multiple ? `${header}${theme.fg("text", item.question)} \u2192 ` : "";
-    const timedOut = item.timedOut ? theme.fg("dim", " (auto-selected after timeout)") : "";
 
     if (item.customInput !== undefined) {
       const [first, ...rest] = item.customInput.split("\n");
       lines.push(
-        `${scope}${theme.fg("success", "\u2713")} ${theme.fg("muted", "(custom)")} ${theme.fg("text", first ?? "")}${timedOut}`,
+        `${scope}${theme.fg("success", "\u2713")} ${theme.fg("muted", "(custom)")} ${theme.fg("text", first ?? "")}`,
       );
       for (const line of rest) lines.push(`    ${theme.fg("text", line)}`);
     } else if (item.selectedLabels.length > 0) {
@@ -294,9 +290,7 @@ function answerLines(result: AgentToolResult<AskUserQuestionResult>, theme: Them
         return index >= 0 ? (shown[index] ?? raw) : raw;
       });
       const answer = item.multi ? labels.join(", ") : (labels[0] ?? item.selectedLabels[0] ?? "");
-      lines.push(
-        `${scope}${theme.fg("success", "\u2713")} ${theme.fg("toolOutput", answer)}${timedOut}`,
-      );
+      lines.push(`${scope}${theme.fg("success", "\u2713")} ${theme.fg("toolOutput", answer)}`);
     } else {
       const reason = item.unanswered ? "skipped - no answer" : "unanswered";
       lines.push(`${scope}${theme.fg("warning", `\u2717 ${reason}`)}`);

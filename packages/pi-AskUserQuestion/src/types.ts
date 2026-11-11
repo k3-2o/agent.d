@@ -15,7 +15,6 @@ export interface CanonicalQuestion {
 
 export interface CanonicalAsk {
   questions: CanonicalQuestion[];
-  timeoutSeconds: number;
 }
 
 export interface ResultItem {
@@ -31,7 +30,6 @@ export interface ResultItem {
   note?: string;
   noteRowKey?: string;
   unanswered?: boolean;
-  timedOut?: boolean;
 }
 
 export interface AskUserQuestionResult {
@@ -42,5 +40,4 @@ export interface AskUserQuestionResult {
 
 export interface DialogResult {
   results: ResultItem[];
-  timedOut: boolean;
 }

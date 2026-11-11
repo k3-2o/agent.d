@@ -63,6 +63,7 @@ describe("renderResult: answered results are pure and well-formed", () => {
           results: [
             {
               id: "db",
+              header: "Which database?",
               question: "Which database?",
               options: [
                 { label: "SQLite", value: "sqlite" },
@@ -133,6 +134,7 @@ describe("renderResult: answered results are pure and well-formed", () => {
             },
             {
               id: "q2",
+              header: "Two?",
               question: "Two?",
               options: [{ label: "B", value: "b" }],
               multi: false,
@@ -159,6 +161,7 @@ describe("renderResult: answered results are pure and well-formed", () => {
           results: [
             {
               id: "a",
+              header: "Ask?",
               question: "Ask?",
               options: [{ label: "A", value: "a" }],
               multi: false,
@@ -186,6 +189,7 @@ describe("renderResult: answered results are pure and well-formed", () => {
           results: [
             {
               id: "m",
+              header: "Pick all?",
               question: "Pick all?",
               options: [
                 { label: "A", value: "a" },
@@ -215,6 +219,7 @@ describe("renderResult: answered results are pure and well-formed", () => {
           results: [
             {
               id: "n",
+              header: "Ask?",
               question: "Ask?",
               options: [{ label: "A", value: "a" }],
               multi: false,
@@ -241,6 +246,7 @@ describe("renderResult: answered results are pure and well-formed", () => {
           results: [
             {
               id: "a",
+              header: "A question",
               question: "A question".repeat(20),
               options: [{ label: "옵션 🚀 하나", value: "x" }],
               multi: false,
@@ -267,7 +273,13 @@ describe("renderCall stays pure", () => {
     const component = def.renderCall!(
       {
         questions: [
-          { id: "a", question: "Pick?", options: [{ label: "A" }, { label: "B" }], recommended: 1 },
+          {
+            id: "a",
+            header: "Pick?",
+            question: "Pick?",
+            options: [{ label: "A" }, { label: "B" }],
+            recommended: 1,
+          },
         ],
       },
       plainTheme as never,
@@ -286,6 +298,7 @@ describe("renderCall stays pure", () => {
         results: [
           {
             id: "a",
+            header: "Pick?",
             question: "Pick?",
             options: [
               { label: "A", value: "A" },
@@ -363,6 +376,7 @@ describe("renderCall stays pure", () => {
           questions: [
             {
               id: "a",
+              header: "Pick?",
               question: "Pick?",
               options: [{ label: "A" }, { label: "B" }],
               recommended: 0,
@@ -379,12 +393,13 @@ describe("renderCall stays pure", () => {
       expect(text).not.toContain("\u2713");
     });
 
-    test("permanent render shows custom answers, notes, and timeout footnotes", () => {
+    test("permanent render shows custom answers and notes", () => {
       const state: AskRendererState = {
         stashed: {
           results: [
             {
               id: "a",
+              header: "Pick?",
               question: "Pick?",
               options: [{ label: "A", value: "A" }],
               multi: false,
@@ -392,7 +407,6 @@ describe("renderCall stays pure", () => {
               selectedLabels: [],
               customInput: "my answer",
               note: "because reasons",
-              timedOut: true,
             },
           ],
         },
@@ -400,7 +414,7 @@ describe("renderCall stays pure", () => {
       };
       const component = def.renderCall!(
         {
-          questions: [{ id: "a", question: "Pick?", options: [{ label: "A" }] }],
+          questions: [{ id: "a", header: "Pick?", question: "Pick?", options: [{ label: "A" }] }],
         },
         plainTheme as never,
         { state } as never,
@@ -408,7 +422,6 @@ describe("renderCall stays pure", () => {
       const text = component.render(120).join("\n");
       expect(text).toContain("\u270e my answer");
       expect(text).toContain("Note: because reasons");
-      expect(text).toContain("\u25d0 1 auto-selected after timeout");
     });
 
     test("notes render next to their question, not at the block bottom", () => {
@@ -417,6 +430,7 @@ describe("renderCall stays pure", () => {
           results: [
             {
               id: "q1",
+              header: "First?",
               question: "First?",
               options: [
                 { label: "A", value: "A" },
@@ -430,6 +444,7 @@ describe("renderCall stays pure", () => {
             },
             {
               id: "q2",
+              header: "Second?",
               question: "Second?",
               options: [{ label: "C", value: "C" }],
               multi: false,
@@ -445,10 +460,11 @@ describe("renderCall stays pure", () => {
           questions: [
             {
               id: "q1",
+              header: "First?",
               question: "First?",
               options: [{ label: "A" }, { label: "B" }],
             },
-            { id: "q2", question: "Second?", options: [{ label: "C" }] },
+            { id: "q2", header: "Second?", question: "Second?", options: [{ label: "C" }] },
           ],
         },
         plainTheme as never,
@@ -471,6 +487,7 @@ describe("renderCall stays pure", () => {
           results: [
             {
               id: "q1",
+              header: "Which?",
               question: "Which?",
               options: [
                 { label: "A", value: "A" },
@@ -492,6 +509,7 @@ describe("renderCall stays pure", () => {
           questions: [
             {
               id: "q1",
+              header: "Which?",
               question: "Which?",
               options: [{ label: "A" }, { label: "B" }, { label: "C" }],
             },
@@ -516,7 +534,7 @@ describe("renderCall stays pure", () => {
       };
       const component = def.renderCall!(
         {
-          questions: [{ id: "a", question: "Pick?", options: [{ label: "A" }] }],
+          questions: [{ id: "a", header: "Pick?", question: "Pick?", options: [{ label: "A" }] }],
         },
         plainTheme as never,
         { state } as never,
@@ -529,7 +547,14 @@ describe("renderCall stays pure", () => {
     test("renderCall without stashed state draws the unanswered menu", () => {
       const component = def.renderCall!(
         {
-          questions: [{ id: "a", question: "Pick?", options: [{ label: "A" }, { label: "B" }] }],
+          questions: [
+            {
+              id: "a",
+              header: "Pick?",
+              question: "Pick?",
+              options: [{ label: "A" }, { label: "B" }],
+            },
+          ],
         },
         plainTheme as never,
         { state: {} } as never,
@@ -543,7 +568,13 @@ describe("renderCall stays pure", () => {
     const component = def.renderCall!(
       {
         questions: [
-          { id: "a", question: "Pick?", options: [{ label: "A" }, { label: "B" }], recommended: 1 },
+          {
+            id: "a",
+            header: "Pick?",
+            question: "Pick?",
+            options: [{ label: "A" }, { label: "B" }],
+            recommended: 1,
+          },
         ],
       },
       plainTheme as never,
@@ -561,6 +592,7 @@ describe("renderCall stays pure", () => {
         questions: [
           {
             id: "a",
+            header: "Pick?",
             question: "Pick?",
             options: [{ label: "Foo (Recommended)" }, { label: "Bar" }],
             recommended: 0,
@@ -581,6 +613,7 @@ describe("option descriptions", () => {
     questions: [
       {
         id: "q1",
+        header: "Which DB?",
         question: "Which DB?",
         options: [
           { label: "SQLite", description: "Embedded, no server" },
@@ -603,7 +636,7 @@ describe("option descriptions", () => {
   test("each description renders under its own option", () => {
     expect(rows()).toEqual([
       "AskUserQuestion",
-      "\u2500\u2500 options:3 " + "\u2500".repeat(60 - 4 - 9),
+      "\u2500\u2500 [Which DB?] \u00b7 options:3 " + "\u2500".repeat(60 - 27),
       "Which DB?",
       "  \u25cb SQLite",
       "    \u21b3 Embedded, no server",
@@ -616,7 +649,12 @@ describe("option descriptions", () => {
   test("a whitespace-only description adds no row", () => {
     const blank = {
       questions: [
-        { id: "q1", question: "Q?", options: [{ label: "A", description: "   " }, { label: "B" }] },
+        {
+          id: "q1",
+          header: "Q?",
+          question: "Q?",
+          options: [{ label: "A", description: "   " }, { label: "B" }],
+        },
       ],
     };
     const lines = (
@@ -631,7 +669,11 @@ describe("option descriptions", () => {
 describe("description row budget", () => {
   const withLongDescription = (description: string) => {
     const component = def.renderCall!(
-      { questions: [{ id: "q1", question: "Q?", options: [{ label: "A", description }] }] },
+      {
+        questions: [
+          { id: "q1", header: "Q?", question: "Q?", options: [{ label: "A", description }] },
+        ],
+      },
       plainTheme as never,
       {} as never,
     ) as { render(width: number): string[] };
@@ -734,12 +776,11 @@ describe("question divider bars", () => {
     for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(11);
   });
 
-  test("the title line carries question count and timeout without brackets", () => {
+  test("the title line carries question count without brackets", () => {
     const lines = rowsOf({
       questions: [question("q1", "mood", 2), question("q2", "focus", 2)],
-      timeoutSeconds: 60,
     });
-    expect(lines[0]).toBe("AskUserQuestion 2 questions \u00b7 timeout 60s");
+    expect(lines[0]).toBe("AskUserQuestion 2 questions");
   });
 });
 
@@ -789,12 +830,13 @@ describe("note rows", () => {
     options: { label: string; description?: string }[],
     width = 60,
   ) => {
-    const args = { questions: [{ id: "q1", question: "Q?", options }] };
+    const args = { questions: [{ id: "q1", header: "Q?", question: "Q?", options }] };
     const state: AskRendererState = {
       stashed: {
         results: [
           {
             id: "q1",
+            header: "Q?",
             question: "Q?",
             options,
             multi: false,
@@ -822,7 +864,7 @@ describe("note rows", () => {
     ]);
     expect(rows).toEqual([
       "AskUserQuestion",
-      "\u2500\u2500 options:2 " + "\u2500".repeat(60 - 4 - 9),
+      "\u2500\u2500 [Q?] \u00b7 options:2 " + "\u2500".repeat(60 - 20),
       "Q?",
       "  \u25c9 A",
       "    \u21b3 Embedded here",
@@ -881,6 +923,7 @@ describe("render paths", () => {
     results: [
       {
         id: "q1",
+        header: "How are you?",
         question: "How are you?",
         options: moodOptions,
         multi: false,
@@ -889,6 +932,7 @@ describe("render paths", () => {
       },
       {
         id: "q2",
+        header: "What next?",
         question: "What next?",
         options: focusOptions,
         multi: false,
@@ -950,6 +994,7 @@ describe("render paths", () => {
       results: [
         {
           id: "zz",
+          header: "Unrelated?",
           question: "Unrelated?",
           options: [{ label: "A" }, { label: "C" }],
           multi: false,
@@ -1034,6 +1079,7 @@ describe("spec scenarios re-probed against reality", () => {
       results: [
         {
           id: "q1",
+          header: "Q?",
           question: "Q?",
           options: [{ label: "A", value: "A" }],
           multi: false,
@@ -1090,7 +1136,14 @@ describe("single question uses the same design", () => {
 
   test("a lone question without a header labels the bar with its meta only", () => {
     const rows = rowsOf({
-      questions: [{ id: "q1", question: "Pick one?", options: [{ label: "A" }, { label: "B" }] }],
+      questions: [
+        {
+          id: "q1",
+          header: "Pick one?",
+          question: "Pick one?",
+          options: [{ label: "A" }, { label: "B" }],
+        },
+      ],
     });
     expect(rows[1]).toContain("options:2");
     expect(rows[1]).not.toContain("[q1]");

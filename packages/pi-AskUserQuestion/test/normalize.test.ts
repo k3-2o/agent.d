@@ -3,6 +3,7 @@ import {
   canonicalize,
   displayOptionLabels,
   isReservedLabel,
+  OTHER_LABEL,
   sanitizeForDisplay,
 } from "../src/normalize";
 import { validateCanonical, validateRawParams } from "../src/validate";
@@ -22,9 +23,7 @@ describe("canonicalize", () => {
           options: [{ label: "A" }, { label: "B" }],
         },
       ],
-      timeoutSeconds: 30,
     });
-    expect(ask.timeoutSeconds).toBe(30);
     expect(ask.questions[0]?.header).toBe("H");
     expect(ask.questions[0]?.multi).toBe(true);
   });
@@ -39,7 +38,7 @@ describe("canonicalize", () => {
   test("batches into one canonical questions array", () => {
     const ask = canonicalize({
       questions: [
-        { id: "x", question: "One", options: [{ label: "A" }] },
+        { id: "x", header: "One", question: "One", options: [{ label: "A" }] },
         { question: "Two", options: [{ label: "B" }] },
       ],
     });
@@ -90,6 +89,7 @@ describe("validateCanonical", () => {
     questions: [
       {
         id: "a",
+        header: "First",
         question: "Q",
         options: [
           { label: "A", value: "A" },
@@ -99,16 +99,15 @@ describe("validateCanonical", () => {
         ...over,
       },
     ],
-    timeoutSeconds: 0,
   });
 
   test("rejects reserved labels", () => {
-    expect(isReservedLabel("Type custom instruction...")).toBe(true);
+    expect(isReservedLabel(OTHER_LABEL)).toBe(true);
     const error = validateCanonical(
       two({
         options: [
           { label: "A", value: "A" },
-          { label: "Type custom instruction...", value: "x" },
+          { label: OTHER_LABEL, value: "x" },
         ],
       }),
     );
@@ -131,8 +130,7 @@ describe("validateCanonical", () => {
     expect(validateCanonical(two())).toBeUndefined();
     expect(
       validateCanonical({
-        questions: [two().questions[0]!, two().questions[0]!],
-        timeoutSeconds: 0,
+        questions: [two().questions[0]!, { ...two().questions[0]!, id: "b", header: "First" }],
       }),
     ).toContain("unique");
     expect(
@@ -154,28 +152,22 @@ describe("validateCanonical", () => {
 
   test("rejects too few or too many options", () => {
     expect(validateCanonical(two({ options: [{ label: "Only", value: "o" }] }))).toContain(
-      "2 and 7",
+      "2 and 5",
     );
     expect(
       validateCanonical(
         two({
-          options: [1, 2, 3, 4, 5, 6, 7].map((n) => ({ label: `O${n}`, value: `o${n}` })),
+          options: [1, 2, 3, 4, 5].map((n) => ({ label: `O${n}`, value: `o${n}` })),
         }),
       ),
     ).toBeUndefined();
     expect(
       validateCanonical(
         two({
-          options: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ label: `O${n}`, value: `o${n}` })),
+          options: [1, 2, 3, 4, 5, 6].map((n) => ({ label: `O${n}`, value: `o${n}` })),
         }),
       ),
-    ).toContain("2 and 7");
-  });
-
-  test("requires recommended on every question when a timeout is set", () => {
-    const error = validateCanonical({ ...two(), timeoutSeconds: 5 });
-    expect(error).toContain("recommended");
-    expect(validateCanonical({ ...two({ recommended: 0 }), timeoutSeconds: 5 })).toBeUndefined();
+    ).toContain("2 and 5");
   });
 });
 
@@ -184,12 +176,12 @@ describe("validateRawParams", () => {
     questions: [
       {
         id: "a",
+        header: "First",
         question: "Q",
         options: [{ label: "A" }, { label: "B" }],
         recommended: 1,
       },
     ],
-    timeoutSeconds: 10,
   };
 
   test("accepts a well-formed ask", () => {
@@ -198,7 +190,7 @@ describe("validateRawParams", () => {
 
   test("rejects invalid options before canonicalization can repair them", () => {
     const error = validateRawParams({
-      questions: [{ question: "Q", options: [{ label: "" }, { label: "B" }] }],
+      questions: [{ question: "Q", header: "H", options: [{ label: "" }, { label: "B" }] }],
     });
     expect(error).toContain("has no label");
   });
@@ -210,22 +202,6 @@ describe("validateRawParams", () => {
     expect(
       validateRawParams({ ...good, questions: [{ ...good.questions[0]!, recommended: 2 }] }),
     ).toContain("recommended");
-  });
-
-  test("rejects fractional, Infinity, and negative timeouts", () => {
-    expect(validateRawParams({ ...good, timeoutSeconds: 0.5 })).toContain("whole number");
-    expect(validateRawParams({ ...good, timeoutSeconds: Number.POSITIVE_INFINITY })).toContain(
-      "whole number",
-    );
-    expect(validateRawParams({ ...good, timeoutSeconds: -1 })).toContain("between");
-  });
-
-  test("requires every question to have a recommended option when timed", () => {
-    const ask = {
-      questions: [good.questions[0]!, { ...good.questions[0]!, id: "b", recommended: undefined }],
-      timeoutSeconds: 5,
-    };
-    expect(validateRawParams(ask)).toContain("recommended");
   });
 
   test("rejects non-boolean multi flags", () => {
@@ -252,7 +228,9 @@ describe("sanitizeForDisplay", () => {
 
 describe("option uniqueness gate", () => {
   const rawWith = (labels: string[]) => ({
-    questions: [{ id: "a", question: "Q", options: labels.map((label) => ({ label })) }],
+    questions: [
+      { id: "a", header: "Q", question: "Q", options: labels.map((label) => ({ label })) },
+    ],
   });
 
   test("labels differing only by trailing whitespace are rejected", () => {
@@ -271,10 +249,10 @@ describe("option uniqueness gate", () => {
 
   test("a canonical ask with duplicate labels is rejected", () => {
     const duplicated: CanonicalAsk = {
-      timeoutSeconds: 0,
       questions: [
         {
           id: "a",
+          header: "Q",
           question: "Q",
           multi: false,
           options: [

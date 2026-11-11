@@ -17,6 +17,23 @@ function cancelledResult(): AskUserQuestionResult {
   return { results: [], cancelled: true };
 }
 
+const ASK_WAITING_NOTIFY = "AskUserQuestion: waiting for your answer...";
+const ANSWER_RECEIVED_NOTIFY = "AskUserQuestion: answer received";
+
+function notifyBestEffort(
+  ctx: {
+    ui: { notify(message: string, level?: "info" | "warning" | "error"): void };
+  },
+  message: string,
+): void {
+  try {
+    ctx.ui.notify(message, "info");
+  } catch (error) {
+    // Boundary: the dialog is the source of truth; a failed toast must not fail the answer.
+    console.warn("AskUserQuestion: notify failed", message, error);
+  }
+}
+
 export function createAskUserQuestionDefinition(options?: {
   slot?: Slot;
 }): ToolDefinition<typeof askUserQuestionParamsSchema, AskUserQuestionResult, AskRendererState> {
@@ -24,7 +41,10 @@ export function createAskUserQuestionDefinition(options?: {
   return {
     name: "AskUserQuestion",
     label: "Ask User Question",
-    description: "Pause execution and ask the user a question.",
+    description:
+      "Pause execution and ask the user a question. Ask only when the answer would change what you do next " +
+      "and guessing is costly or hard to reverse; otherwise pick a safe reversible default. " +
+      "Every question must target a real ambiguity.",
     parameters: askUserQuestionParamsSchema,
     promptSnippet: "Ask the user a question",
     executionMode: "sequential",
@@ -45,7 +65,6 @@ export function createAskUserQuestionDefinition(options?: {
             ...(question.recommended !== undefined ? { recommended: question.recommended } : {}),
             ...(question.multi ? { multi: true } : {}),
           })),
-          ...(canonical.timeoutSeconds > 0 ? { timeoutSeconds: canonical.timeoutSeconds } : {}),
         } as never;
       } catch {
         return args as never;
@@ -64,7 +83,7 @@ export function createAskUserQuestionDefinition(options?: {
       try {
         canonical = canonicalize(params);
       } catch {
-        canonical = { questions: [], timeoutSeconds: 0 };
+        canonical = { questions: [] };
       }
       const validationError = validateCanonical(canonical);
       if (validationError) {
@@ -95,14 +114,11 @@ export function createAskUserQuestionDefinition(options?: {
 
       try {
         const lease = await slot.acquireSlot(signal);
-        try {
-          ctx.ui.notify("AskUserQuestion: waiting for your answer...", "info");
-        } catch {}
+        notifyBestEffort(ctx, ASK_WAITING_NOTIFY);
 
         try {
-          const timeoutMs = canonical.timeoutSeconds * 1000;
           const result = await ctx.ui.custom<DialogResult | null>((tui, theme, _kb, done) =>
-            componentFor(canonical.questions, { timeoutMs, tui, theme, signal, done }),
+            componentFor(canonical.questions, { tui, theme, signal, done }),
           );
 
           if (!result) {
@@ -111,6 +127,8 @@ export function createAskUserQuestionDefinition(options?: {
               details: cancelledResult(),
             };
           }
+
+          notifyBestEffort(ctx, ANSWER_RECEIVED_NOTIFY);
 
           const details: AskUserQuestionResult = { results: result.results };
           if (canonical.questions.length === 1 && result.results.length === 1) {

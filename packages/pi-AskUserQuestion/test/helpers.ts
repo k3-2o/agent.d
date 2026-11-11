@@ -15,7 +15,6 @@ const keys: Record<string, string> = {
   enter: "\r",
   esc: "\u001b",
   tab: "\t",
-  shiftTab: "\u001b[Z",
   space: " ",
   pageUp: "\u001b[5~",
   pageDown: "\u001b[6~",

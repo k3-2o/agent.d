@@ -5,6 +5,7 @@ const option = (label: string) => ({ label });
 
 const twoOption = (over: Record<string, unknown> = {}) => ({
   id: "a",
+  header: "DB?",
   question: "DB?",
   options: [option("SQLite"), option("Postgres")],
   ...over,
@@ -120,13 +121,14 @@ describe("unanswered status", () => {
     const res = await executeWith(
       {
         questions: [
-          { id: "q1", question: "First", options: [option("One"), option("Two")] },
-          { id: "q2", question: "Second", options: [option("X"), option("Y")] },
+          { id: "q1", header: "One", question: "First", options: [option("One"), option("Two")] },
+          { id: "q2", header: "Two", question: "Second", options: [option("X"), option("Y")] },
         ],
       },
       async (component) => {
         send(component, "tab");
         send(component, "enter");
+        send(component, "enter"); // review page: submit
       },
     );
     expect(res.details.results[0]?.unanswered).toBe(true);

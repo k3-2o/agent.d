@@ -9,6 +9,7 @@ const validParams = {
   questions: [
     {
       id: "a",
+      header: "DB?",
       question: "DB?",
       options: [
         { label: "SQLite", value: "sqlite" },
@@ -17,7 +18,6 @@ const validParams = {
       recommended: 0,
     },
   ],
-  timeoutSeconds: 0,
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -25,11 +25,14 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 function stubUi() {
   let mounted = false;
   let resolveDone!: (value: unknown) => void;
+  const notifications: Array<[string, string]> = [];
   const resultPromise = new Promise<unknown>((resolve) => {
     resolveDone = resolve;
   });
   const ui = {
-    notify: () => {},
+    notify: (message: string, level: string) => {
+      notifications.push([message, level]);
+    },
     custom: (factory: unknown) => {
       (factory as (tui: unknown, theme: unknown, kb: unknown, done: (v: unknown) => void) => void)(
         { requestRender: () => {} },
@@ -41,20 +44,20 @@ function stubUi() {
       return resultPromise;
     },
   };
-  return { ui, isMounted: () => mounted, finish: resolveDone };
+  return { ui, isMounted: () => mounted, finish: resolveDone, notifications };
 }
 
 describe("tool lifecycle", () => {
   test("validation failures return isError with a precise message (BUG-12)", async () => {
     const res = await def.execute(
       "t1",
-      { questions: [{ question: "Q", options: [{ label: "Solo" }] }] } as never,
+      { questions: [{ question: "Q", header: "Solo", options: [{ label: "Solo" }] }] } as never,
       undefined,
       undefined,
       { hasUI: true } as never,
     );
     expect(res.isError).toBe(true);
-    expect(res.details?.error).toContain("2 and 7");
+    expect(res.details?.error).toContain("2 and 5");
   });
 
   test("no-UI runs return isError (BUG-12)", async () => {
@@ -63,21 +66,6 @@ describe("tool lifecycle", () => {
     } as never);
     expect(res.isError).toBe(true);
     expect(res.details?.error).toBe("UI not available");
-  });
-
-  test("timeoutSeconds without recommended fails raw validation (BUG-04 gate)", async () => {
-    const res = await def.execute(
-      "t3",
-      {
-        questions: [{ question: "Q", options: [{ label: "A" }, { label: "B" }] }],
-        timeoutSeconds: 5,
-      } as never,
-      undefined,
-      undefined,
-      { hasUI: true } as never,
-    );
-    expect(res.isError).toBe(true);
-    expect(res.details?.error).toContain("recommended");
   });
 
   test("prepareArguments preserves multi so the dialog can offer multi-select (BUG-16)", () => {
@@ -141,5 +129,22 @@ describe("tool lifecycle", () => {
     const res = await exec;
     expect(res.content[0]?.type).toBe("text");
     expect(res.details?.cancelled).toBe(true);
+  });
+
+  test("notification state: waiting on ask, answer received on completion", async () => {
+    const { ui, isMounted, finish, notifications } = stubUi();
+    const exec = def.execute("t7", validParams as never, undefined, undefined, {
+      hasUI: true,
+      ui,
+    } as never);
+    for (let i = 0; i < 5 && !isMounted(); i++) await sleep(2);
+    expect(notifications).toEqual([["AskUserQuestion: waiting for your answer...", "info"]]);
+    finish({ results: [{ id: "a", selectedLabels: ["SQLite"] }] });
+    const res = await exec;
+    expect(res.details?.results).toHaveLength(1);
+    expect(notifications).toEqual([
+      ["AskUserQuestion: waiting for your answer...", "info"],
+      ["AskUserQuestion: answer received", "info"],
+    ]);
   });
 });

@@ -2,6 +2,7 @@ import type { Theme } from "@earendil-works/pi-coding-agent";
 import {
   Editor,
   type EditorTheme,
+  Input,
   Key,
   matchesKey,
   truncateToWidth,
@@ -43,6 +44,15 @@ interface RowOther {
 
 type DialogRow = RowOption | RowOther;
 
+interface TabToken {
+  text: string;
+  current: boolean;
+}
+
+const SUBMIT_TAB_LABEL = "Submit";
+const QUESTIONS_LABEL = "Questions";
+const TAB_LABEL_MAX_WIDTH = 24;
+
 const DESCRIPTION_GUTTER = "     ";
 
 function descriptionBudget(width: number): number {
@@ -52,31 +62,17 @@ const MAX_DESC_ROWS = 2;
 const MAX_QUESTION_ROWS = 4;
 
 interface ComponentOptions {
-  timeoutMs: number;
   tui: TUI;
   theme: Theme;
   signal?: AbortSignal;
-  clock?: Clock;
   done: (result: DialogResult | null) => void;
 }
-
-interface Clock {
-  now(): number;
-  setInterval(fn: () => void, ms: number): unknown;
-  clearInterval(id: unknown): void;
-}
-
-const defaultClock: Clock = {
-  now: () => Date.now(),
-  setInterval: (fn, ms) => setInterval(fn, ms),
-  clearInterval: (id) => clearInterval(id as number),
-};
 
 export function componentFor(
   questions: CanonicalQuestion[],
   options: ComponentOptions,
 ): Component & { dispose(): void } {
-  const { timeoutMs, theme, tui, done, signal, clock = defaultClock } = options;
+  const { theme, tui, done, signal } = options;
 
   const states: PerQuestionState[] = questions.map((question) => {
     const recommended = Number.isInteger(question.recommended)
@@ -91,10 +87,9 @@ export function componentFor(
   });
 
   let questionIndex = 0;
-  let mode: "options" | "editor" = "options";
+  let mode: "options" | "editor" | "custom" = "options";
   let editorTitle = "";
   let finished = false;
-  const autoSelected = new Set<number>();
 
   const editorTheme: EditorTheme = {
     borderColor: (text: string) => theme.fg("accent", text),
@@ -107,58 +102,11 @@ export function componentFor(
     },
   };
   const editor = new Editor(tui, editorTheme);
-
-  let lastActivity = clock.now();
-  let timer: unknown;
-
-  function startTimer(): void {
-    if (timeoutMs <= 0 || timer) return;
-    timer = clock.setInterval(() => {
-      if (finished) return;
-      if (clock.now() - lastActivity < timeoutMs) {
-        tui.requestRender();
-        return;
-      }
-      if (mode === "editor") return;
-      fireTimeout();
-    }, 1000);
-    (timer as { unref?: () => void } | undefined)?.unref?.();
-  }
-
-  function stopTimer(): void {
-    if (!timer) return;
-    clock.clearInterval(timer);
-    timer = undefined;
-  }
-
-  function resetTimer(): void {
-    lastActivity = clock.now();
-    stopTimer();
-    startTimer();
-  }
-
-  function fireTimeout(): void {
-    if (finished) return;
-    applyAutoSelection();
-    finish();
-  }
-
-  function applyAutoSelection(): void {
-    questions.forEach((question, index) => {
-      const state = states[index];
-      if (!state || state.selected.size > 0 || state.customInput !== undefined) return;
-      if (!Number.isInteger(question.recommended)) return;
-      const index2 = Math.min(
-        Math.max(question.recommended as number, 0),
-        Math.max(0, question.options.length - 1),
-      );
-      const option = question.options[index2];
-      if (option) {
-        state.selected.add(option.value);
-        autoSelected.add(index);
-      }
-    });
-  }
+  const customInput = new Input({
+    prompt: "",
+    placeholder: "Type your own answer",
+    placeholderStyle: (text: string) => theme.fg("dim", text),
+  });
 
   function rowsFor(index: number): DialogRow[] {
     const question = questions[index];
@@ -192,7 +140,7 @@ export function componentFor(
   }
 
   function advance(): void {
-    if (questionIndex < questions.length - 1) {
+    if (questionIndex < lastNavigableIndex()) {
       questionIndex += 1;
       tui.requestRender();
       return;
@@ -202,21 +150,141 @@ export function componentFor(
 
   function finishCancel(): void {
     if (finished) return;
-    finished = true;
-    stopTimer();
     signal?.removeEventListener("abort", onAbort);
     done(null);
   }
 
   function finish(): void {
     if (finished) return;
-    finished = true;
-    stopTimer();
     signal?.removeEventListener("abort", onAbort);
     done(buildResult());
   }
 
   const onAbort = () => finishCancel();
+
+  const isReviewPage = (): boolean => questions.length > 1 && questionIndex === questions.length;
+
+  function lastNavigableIndex(): number {
+    return questions.length > 1 ? questions.length : questions.length - 1;
+  }
+
+  function reviewSelectionText(index: number): string {
+    const question = questions[index];
+    const state = states[index];
+    if (!question || !state) return "(no answer)";
+    if (state.customInput !== undefined) {
+      const preview = state.customInput.replace(/\s+/g, " ").trim();
+      return preview ? `✎ ${preview}` : "(no answer)";
+    }
+    if (state.selected.size > 0) {
+      const labels = question.options
+        .filter((option) => state.selected.has(option.value))
+        .map((option) => option.label);
+      return labels.length > 0 ? labels.join(", ") : "(no answer)";
+    }
+    return "(no answer)";
+  }
+
+  function reviewPageLines(inner: number): string[] {
+    const lines: string[] = [];
+    questions.forEach((question, index) => {
+      const answered = questionAnswered(index);
+      const marker = answered ? "\u25c9" : "\u25cb";
+      const label = question.header?.trim() || question.question;
+      const choice = reviewSelectionText(index);
+      const styledMarker = answered ? theme.fg("accent", marker) : theme.fg("dim", marker);
+      const styledLabel = theme.fg(answered ? "text" : "muted", label);
+      lines.push(`  ${styledMarker} ${styledLabel}`);
+      lines.push(`    ${theme.fg("accent", choice)}`);
+    });
+    lines.push("");
+    lines.push(
+      `  ${theme.fg("text", "Enter")} ${theme.fg("dim", "to submit · ← to change an answer")}`,
+    );
+    return lines.map((line) => truncateToWidth(line, inner + 4));
+  }
+
+  function questionAnswered(index: number): boolean {
+    const state = states[index];
+    if (!state) return false;
+    return state.selected.size > 0 || state.customInput !== undefined || state.note !== undefined;
+  }
+
+  function tabLabels(): string[] {
+    return questions.map((question, index) =>
+      truncateToWidth(
+        sanitizeForDisplay(question.header ?? `Field ${index + 1}`),
+        TAB_LABEL_MAX_WIDTH,
+      ),
+    );
+  }
+
+  function styledTab(labels: string[], index: number, shown: string): string {
+    const isSubmit = index === labels.length;
+    const answered = !isSubmit && questionAnswered(index);
+    const text = answered ? `${shown}\u2713` : shown;
+    const active = isSubmit ? questionIndex === questions.length : index === questionIndex;
+    return active ? theme.fg("accent", theme.bold(text)) : theme.fg("dim", text);
+  }
+
+  function labeledStrip(labels: string[], shown: (label: string, index: number) => string): string {
+    return labels
+      .map((label, index) => styledTab(labels, index, shown(label, index)))
+      .concat(styledTab(labels, labels.length, SUBMIT_TAB_LABEL))
+      .join("   ");
+  }
+
+  function tabStrip(width: number): string {
+    const indent = "  ";
+    const budget = Math.max(1, width - 4);
+    const labels = tabLabels();
+    const full = labeledStrip(labels, (label) => label);
+    if (visibleWidth(full) <= budget) return `${indent}${full}`;
+
+    const isSubmit = (index: number) => index === labels.length;
+    const longest = Math.max(...labels.map((label) => label.length), SUBMIT_TAB_LABEL.length);
+    for (let allowance = longest; allowance >= 2; allowance--) {
+      const candidate = labeledStrip(labels, (label, index) =>
+        isSubmit(index) ? label : truncateToWidth(label, allowance),
+      );
+      if (visibleWidth(candidate) <= budget) {
+        return `${indent}${candidate}`;
+      }
+    }
+    return collapsedStrip(budget);
+  }
+
+  function collapsedStrip(budget: number): string {
+    const tabs: TabToken[] = questions.map((_question, index) => ({
+      text: `${index + 1}${questionAnswered(index) ? "\u2713" : ""}`,
+      current: index === questionIndex,
+    }));
+    const joinTabs = (list: TabToken[]): string =>
+      list
+        .map((tab) =>
+          tab.current ? theme.fg("accent", theme.bold(tab.text)) : theme.fg("dim", tab.text),
+        )
+        .join("   ");
+    const widthOf = (list: TabToken[]) =>
+      list.reduce((sum, tab, index) => sum + visibleWidth(tab.text) + (index === 0 ? 0 : 1), 0);
+    if (widthOf(tabs) <= budget) return `  ${joinTabs(tabs)}`;
+
+    const ellipsis = (): TabToken => ({ text: "\u2026", current: false });
+    const windowStart = Math.max(0, questionIndex - 1);
+    const windowEnd = Math.min(questions.length, questionIndex + 2);
+    const parts: TabToken[] = [];
+    const firstTab = tabs[0];
+    if (windowStart > 0 && firstTab) parts.push(firstTab);
+    if (windowStart > 1) parts.push(ellipsis());
+    parts.push(...tabs.slice(windowStart, windowEnd));
+    if (windowEnd < questions.length - 1) parts.push(ellipsis());
+    const lastTab = tabs[tabs.length - 1];
+    if (windowEnd < questions.length && lastTab) parts.push(lastTab);
+    if (widthOf(parts) <= budget) return `  ${joinTabs(parts)}`;
+
+    const current = tabs[questionIndex];
+    return `  ${theme.fg("accent", theme.bold(current?.text ?? ""))} / ${questions.length}`;
+  }
 
   function buildResult(): DialogResult {
     const results: ResultItem[] = questions.map((question, index) => {
@@ -230,8 +298,7 @@ export function componentFor(
           if (option) selectedLabels.push(option.label);
         }
       }
-      const answered =
-        selected.length > 0 || state?.customInput !== undefined || state?.note !== undefined;
+      const answered = questionAnswered(index);
       const item: ResultItem = {
         id: question.id,
         question: question.question,
@@ -247,39 +314,33 @@ export function componentFor(
         note: state?.note,
         ...(state?.noteRowKey !== undefined ? { noteRowKey: state.noteRowKey } : {}),
         ...(!answered ? { unanswered: true } : {}),
-        ...(autoSelected.has(index) ? { timedOut: true } : {}),
       };
       if (question.header) item.header = question.header;
       if (question.recommended !== undefined) item.recommended = question.recommended;
       return item;
     });
-    return { results, timedOut: autoSelected.size > 0 };
+    return { results };
   }
 
   function openEditor(target: "custom" | "note", row: DialogRow): void {
     const question = questions[questionIndex];
     const state = states[questionIndex];
     if (!question || !state) return;
-    mode = "editor";
     if (target === "custom") {
-      editorTitle = "Type your answer";
-      editor.setText(state.customInput ?? "");
-    } else {
-      const isReedit = state.noteRowKey === rowKey(row);
-      editorTitle = `Note for ${row.kind === "option" ? row.label : "custom answer"}`;
-      editor.setText(isReedit && state.note !== undefined ? state.note : "");
+      mode = "custom";
+      customInput.focused = true;
+      customInput.setValue(state.customInput ?? "");
+      refresh();
+      return;
     }
+    mode = "editor";
+    const isReedit = state.noteRowKey === rowKey(row);
+    editorTitle = `Note for ${row.kind === "option" ? row.label : "custom answer"}`;
+    editor.setText(isReedit && state.note !== undefined ? state.note : "");
     editor.onSubmit = (value: string) => {
       mode = "options";
-      resetTimer();
       const trimmed = value.trim();
-      if (target === "custom") {
-        if (trimmed) {
-          state.customInput = trimmed;
-          state.selected.clear();
-          advance();
-        }
-      } else if (trimmed) {
+      if (trimmed) {
         state.note = trimmed;
         state.noteRowKey = rowKey(row);
       } else {
@@ -292,14 +353,38 @@ export function componentFor(
 
   function leaveEditor(): void {
     mode = "options";
-    editor.setText("");
-    resetTimer();
     tui.requestRender();
+  }
+
+  function deactivateInput(): void {
+    const state = states[questionIndex];
+    const draft = customInput.getValue().trim();
+    if (state && draft) state.customInput = draft;
+    customInput.focused = false;
+    customInput.setValue(state?.customInput ?? "");
+  }
+
+  function leaveInput(): void {
+    deactivateInput();
+    mode = "options";
+  }
+
+  function navigate(direction: 1 | -1): void {
+    const faceCount = lastNavigableIndex() + 1;
+    questionIndex = (questionIndex + direction + faceCount) % faceCount;
+    refresh();
+  }
+
+  function moveCursor(delta: 1 | -1): void {
+    const state = states[questionIndex];
+    if (!state) return;
+    const rowCount = rowsFor(questionIndex).length;
+    state.cursor = Math.min(Math.max(0, state.cursor + delta), Math.max(0, rowCount - 1));
+    refresh();
   }
 
   function handleInput(data: string): void {
     if (finished) return;
-    lastActivity = clock.now();
     cachedLines = undefined;
 
     if (mode === "editor") {
@@ -309,6 +394,74 @@ export function componentFor(
       }
       editor.handleInput(data);
       refresh();
+      return;
+    }
+
+    if (mode === "custom") {
+      if (matchesKey(data, Key.escape)) {
+        leaveEditor();
+        return;
+      }
+      const isEnter = matchesKey(data, Key.enter) || matchesKey(data, Key.return) || data === "\n";
+      if (isEnter) {
+        const value = customInput.getValue().trim();
+        const state = states[questionIndex];
+        if (state && value) {
+          state.customInput = value;
+          state.selected.clear();
+          leaveEditor();
+          advance();
+          return;
+        }
+        leaveEditor();
+        return;
+      }
+      // Navigation keys always leave the input; the draft is kept, never committed.
+      if (matchesKey(data, Key.tab) || matchesKey(data, Key.right)) {
+        leaveInput();
+        navigate(1);
+        return;
+      }
+      if (matchesKey(data, Key.left)) {
+        leaveInput();
+        navigate(-1);
+        return;
+      }
+      if (matchesKey(data, Key.up)) {
+        leaveInput();
+        moveCursor(-1);
+        return;
+      }
+      if (matchesKey(data, Key.down)) {
+        leaveInput();
+        moveCursor(1);
+        return;
+      }
+      customInput.handleInput(data);
+      refresh();
+      return;
+    }
+
+    if (isReviewPage()) {
+      if (matchesKey(data, Key.escape)) {
+        finishCancel();
+        return;
+      }
+      const isEnter = matchesKey(data, Key.enter) || matchesKey(data, Key.return) || data === "\n";
+      if (isEnter) {
+        finish();
+        return;
+      }
+      if (matchesKey(data, Key.tab) || matchesKey(data, Key.right)) {
+        questionIndex = 0; // loop past Submit to the first question
+        refresh();
+        return;
+      }
+      if (matchesKey(data, Key.left)) {
+        questionIndex -= 1;
+        refresh();
+        return;
+      }
       return;
     }
 
@@ -322,17 +475,11 @@ export function componentFor(
       return;
     }
     if (matchesKey(data, Key.tab) || matchesKey(data, Key.right)) {
-      if (questionIndex < questions.length - 1) {
-        questionIndex += 1;
-        refresh();
-      }
+      navigate(1);
       return;
     }
-    if (data === "\u001b[Z" || matchesKey(data, Key.left)) {
-      if (questionIndex > 0) {
-        questionIndex -= 1;
-        refresh();
-      }
+    if (matchesKey(data, Key.left)) {
+      navigate(-1);
       return;
     }
     if (matchesKey(data, Key.pageUp)) {
@@ -373,7 +520,22 @@ export function componentFor(
     const row = rows[state.cursor];
     if (!row) return;
 
-    if (data === "n" || data === "N") {
+    // Any printable character other than the note shortcut starts the input.
+    const isNoteShortcut = data === "n" || data === "N";
+    const isTypingKey =
+      data.length === 1 &&
+      data >= " " &&
+      data !== "\u001b" &&
+      !(data === " " && question.multi) &&
+      !isNoteShortcut;
+    if (row.kind === "other" && isTypingKey) {
+      openEditor("custom", row);
+      customInput.handleInput(data);
+      refresh();
+      return;
+    }
+
+    if (isNoteShortcut) {
       if (row.kind === "option" || row.kind === "other") openEditor("note", row);
       return;
     }
@@ -407,12 +569,7 @@ export function componentFor(
 
   function render(width: number): string[] {
     const terminalRows = process.stdout.rows ?? 40;
-    if (
-      timeoutMs <= 0 &&
-      cachedLines !== undefined &&
-      cachedWidth === width &&
-      cachedHeight === terminalRows
-    ) {
+    if (cachedLines !== undefined && cachedWidth === width && cachedHeight === terminalRows) {
       return cachedLines;
     }
     cachedWidth = width;
@@ -423,14 +580,41 @@ export function componentFor(
 
     add(theme.fg("accent", theme.bold("\u2500".repeat(width))));
 
-    const question = questions[questionIndex];
-    const state = states[questionIndex];
+    if (questions.length > 1) {
+      add(`  ${theme.fg("dim", QUESTIONS_LABEL)}`);
+      lines.push("");
+    }
 
-    const headerParts: string[] = [];
-    if (questions.length > 1) headerParts.push(`${questionIndex + 1}/${questions.length}`);
-    if (question?.header) headerParts.push(question.header);
-    if (headerParts.length > 0) {
-      add(theme.fg("muted", `  ${headerParts.join("  \u00b7  ")}`));
+    const question = isReviewPage() ? undefined : questions[questionIndex];
+    const state = isReviewPage() ? undefined : states[questionIndex];
+
+    // Without model-provided headers the strip cannot name tabs, so it degrades
+    // to a single dim progress line instead.
+    let stripNamesAllQuestions = false;
+    if (questions.length > 1) {
+      stripNamesAllQuestions = questions.every((q) => q.header?.trim() !== undefined);
+      if (stripNamesAllQuestions) {
+        add(tabStrip(width));
+      } else {
+        const completed = questions.filter((_q, index) => questionAnswered(index)).length;
+        add(
+          theme.fg(
+            "dim",
+            `  Field ${Math.min(questionIndex + 1, questions.length)} of ${questions.length} · ${completed}/${questions.length} completed`,
+          ),
+        );
+      }
+      lines.push("");
+    }
+    if (isReviewPage()) {
+      lines.push("");
+      for (const line of reviewPageLines(inner)) add(line);
+      add(theme.fg("accent", theme.bold("\u2500".repeat(width))));
+      cachedLines = lines;
+      return lines;
+    }
+    if (question?.header && !stripNamesAllQuestions) {
+      add(theme.fg("muted", `  ${question.header}`));
     }
     if (question) {
       const wrapped = wordWrap(sanitizeForDisplay(question.question), inner).slice(
@@ -488,36 +672,35 @@ export function componentFor(
   }
 
   function footerHints(width: number): string {
-    const segments: { text: string; order: number; rank: number }[] = [];
-    const add = (text: string, order: number, rank: number) => {
-      segments.push({ text, order, rank });
+    const segments: { key: string; action: string; order: number; rank: number }[] = [];
+    const add = (key: string, action: string, order: number, rank: number) => {
+      segments.push({ key, action, order, rank });
     };
-    add("\u2191\u2193 move", 0, 6);
-    add("Enter select", 1, 2);
-    if (questions[questionIndex]?.multi) add("Space toggle", 2, 3);
-    if (questions.length > 1) add("Tab next \u00b7 \u2190 prev", 3, 4);
-    add("n note", 4, 5);
-    add("Esc cancel", 5, 1);
-    if (timeoutMs > 0) {
-      const remaining = Math.max(0, Math.ceil((timeoutMs - (clock.now() - lastActivity)) / 1000));
-      add(`\u23f1 ${remaining}s`, 6, 0);
+    add("\u21c6", "tab", 0, 6);
+    add("enter", "confirm", 1, 2);
+    if (mode !== "custom") {
+      add("\u2191\u2193", "select", 2, 7);
+      if (questions[questionIndex]?.multi) add("space", "toggle", 3, 3);
+      add("n", "note", 4, 5);
     }
+    add("esc", mode === "custom" ? "close" : "dismiss", 5, 1);
 
-    const separator = " \u00b7 ";
+    const separator = " · ";
     const budget = Math.max(0, width - 2);
     const kept: typeof segments = [];
     let used = 0;
     for (const segment of [...segments].sort((a, b) => a.rank - b.rank)) {
-      const cost = segment.text.length + (kept.length === 0 ? 0 : separator.length);
+      const cost =
+        segment.key.length + segment.action.length + 1 + (kept.length === 0 ? 0 : separator.length);
       if (used + cost > budget) continue;
       kept.push(segment);
       used += cost;
     }
     const text = kept
       .sort((a, b) => a.order - b.order)
-      .map((segment) => segment.text)
-      .join(separator);
-    return `  ${theme.fg("dim", text)}`;
+      .map((segment) => `${theme.fg("text", segment.key)} ${theme.fg("dim", segment.action)}`)
+      .join(theme.fg("dim", separator));
+    return `  ${text}`;
   }
 
   function optionBlock(
@@ -532,8 +715,8 @@ export function componentFor(
       starts.push(lines.length);
       const selected = rowChecked(state, row);
       const isCursor = rows[state.cursor] === row;
-      const cursor = isCursor ? theme.fg("accent", " \u276f ") : "   ";
       const isOther = row.kind === "other";
+      const cursor = isCursor ? theme.fg("accent", " \u276f ") : "   ";
       const glyph = isOther ? "\u270e" : optionMarker(selected);
       const styledGlyph =
         isOther && state.customInput !== undefined
@@ -541,6 +724,13 @@ export function componentFor(
           : theme.fg("dim", glyph);
       const prefix = `${cursor}${styledGlyph} `;
       const prefixWidth = visibleWidth(prefix);
+      if (isOther && mode === "custom" && isCursor) {
+        // The row itself is the input: dim placeholder / bright typed text on this line.
+        for (const line of customInput.render(Math.max(1, width - prefixWidth))) {
+          lines.push(truncateToWidth(`${prefix}${line}`, width));
+        }
+        return;
+      }
       const labelColor = isCursor ? "accent" : selected ? "toolOutput" : "text";
       let labelText = row.label;
       if (row.kind === "option" && row.recommended && !row.label.endsWith(RECOMMENDED_SUFFIX)) {
@@ -588,7 +778,6 @@ export function componentFor(
     return { lines, starts };
   }
 
-  startTimer();
   signal?.addEventListener("abort", onAbort, { once: true });
 
   return {
@@ -598,7 +787,6 @@ export function componentFor(
       cachedLines = undefined;
     },
     dispose: () => {
-      stopTimer();
       signal?.removeEventListener("abort", onAbort);
     },
   };

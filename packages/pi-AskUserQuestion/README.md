@@ -4,13 +4,13 @@ A pi extension that pauses the agent and interviews the user in the terminal.
 
 ## What you get
 
-- Batched questions in one tool call, answered one at a time (`Tab`/`→` next, `Shift+Tab`/`←` previous, `↑`/`↓` move, `Enter` select)
-- Radio selection with per-option descriptions, a `(Recommended)` badge, and a `Type custom instruction...` escape hatch that is always appended
+- Batched questions in one tool call, answered one at a time (`Tab`/`→` next, `←` previous, `↑`/`↓` move, `Enter` select) — navigation loops, so Tab from the last face wraps to the first
+- Radio selection with per-option descriptions, a `(Recommended)` badge, and a `Type your own answer` escape hatch that is always appended — scroll onto it and just type; the row itself becomes the input (Enter still works to focus it)
 - Multi-select mode (`multi: true` / `multiSelect: true`): `Space` toggles options, shown with checkboxes
 - Notes (`n`) attached to a specific choice; submitting the note row and pressing `Enter` on an empty note deletes it
-- Optional inactivity `timeoutSeconds` that auto-selects the recommended option and flags the answer as not-a-user-choice. **Every question must declare `recommended` when a timeout is set** — otherwise the ask is rejected, because silently picking the first option would be a wrong answer
 - One canonical `questions[]` contract, answers correlated by `id`
-- The answer is painted in place: after the ask completes, the transcript row redraws as the menu with the picked option radio-filled (`◉`) and no separate answer line. Cancelled, skipped, and timeout get a single dim footnote. HTML export renders each renderer once, so exported sessions keep the call-plus-answer layout
+- The answer is painted in place: after the ask completes, the transcript row redraws as the menu with the picked option radio-filled (`◉`) and no separate answer line. Cancelled and skipped asks get a single dim footnote. HTML export renders each renderer once, so exported sessions keep the call-plus-answer layout
+- Batched asks finish on a Submit review page listing every question with its chosen answer; `←` from it re-opens any question to reselect before committing
 
 ## Install
 
@@ -35,8 +35,7 @@ or point the extensions dir at this repo's `index.ts`. Loads as a pi package via
       ],
       "recommended": 0
     }
-  ],
-  "timeoutSeconds": 60
+  ]
 }
 ```
 

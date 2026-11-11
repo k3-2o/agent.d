@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { componentFor } from "../src/dialog";
-import type { DialogResult } from "../src/types";
-import { executeWith, plainTheme, send, textOf, type DialogComponent } from "./helpers";
+import { executeWith, plainTheme, send, textOf } from "./helpers";
 
 function single(question: unknown) {
   return {
@@ -15,6 +14,7 @@ describe("dialog interactions", () => {
     const res = await executeWith(
       single({
         id: "a",
+        header: "DB?",
         question: "DB?",
         options: [{ label: "SQLite" }, { label: "Postgres" }],
         recommended: 1,
@@ -30,7 +30,12 @@ describe("dialog interactions", () => {
 
   test("down then enter picks the second option", async () => {
     const res = await executeWith(
-      single({ id: "a", question: "DB?", options: [{ label: "SQLite" }, { label: "Postgres" }] }),
+      single({
+        id: "a",
+        header: "DB?",
+        question: "DB?",
+        options: [{ label: "SQLite" }, { label: "Postgres" }],
+      }),
       async (component) => {
         component.render(80);
         send(component, "down");
@@ -42,7 +47,12 @@ describe("dialog interactions", () => {
 
   test("escape cancels the whole dialog", async () => {
     const res = await executeWith(
-      single({ id: "a", question: "DB?", options: [{ label: "SQLite" }, { label: "Postgres" }] }),
+      single({
+        id: "a",
+        header: "DB?",
+        question: "DB?",
+        options: [{ label: "SQLite" }, { label: "Postgres" }],
+      }),
       async (component) => {
         component.render(80);
         send(component, "esc");
@@ -52,7 +62,119 @@ describe("dialog interactions", () => {
     expect(textOf(res)).toContain("cancelled");
   });
 
-  test("batched questions: enter advances with tab, then submits", async () => {
+  test("batched questions: review page shows answers, allows reselect, then submits", async () => {
+    const res = await executeWith(
+      {
+        questions: [
+          {
+            id: "q1",
+            header: "One",
+            question: "First",
+            options: [{ label: "One" }, { label: "Two" }],
+          },
+          {
+            id: "q2",
+            header: "Two",
+            question: "Second",
+            options: [{ label: "X" }, { label: "Y" }],
+          },
+        ],
+      },
+      async (component) => {
+        component.render(80);
+        send(component, "enter"); // answer q1, advances to q2
+        send(component, "enter"); // answer q2, advances to review
+        send(component, "left"); // back to q2 to reselect
+        send(component, "down");
+        send(component, "enter"); // re-answer q2, back to review
+        send(component, "enter"); // submit
+      },
+    );
+    expect(res.details.results).toHaveLength(2);
+    expect(textOf(res)).toBe("User answers:\nq1: One\nq2: Y");
+  });
+
+  test("tab strip shows header tabs, a Submit tab, and answered checkmarks", async () => {
+    let first: string[] = [];
+    let afterAnswer: string[] = [];
+    let onLast: string[] = [];
+    const res = await executeWith(
+      {
+        questions: [
+          {
+            id: "q1",
+            header: "Type of work",
+            question: "First",
+            options: [{ label: "One" }, { label: "Two" }],
+          },
+          {
+            id: "q2",
+            header: "Starting point",
+            question: "Second",
+            options: [{ label: "X" }, { label: "Y" }],
+          },
+          {
+            id: "q3",
+            header: "Timeline",
+            question: "Third",
+            options: [{ label: "M" }, { label: "N" }],
+          },
+        ],
+      },
+      async (component) => {
+        first = component.render(80);
+        send(component, "enter"); // answer q1, advances to q2
+        afterAnswer = component.render(80);
+        send(component, "enter"); // answer q2, advances to q3
+        onLast = component.render(80); // on the last question
+        send(component, "enter"); // review page
+        send(component, "enter"); // submit
+      },
+    );
+    const join = (lines: string[]) => lines.join("\n");
+    expect(join(first)).toContain("Type of work");
+    expect(join(first)).toContain("Starting point");
+    expect(join(first)).toContain("Timeline");
+    expect(join(first)).toContain("Submit");
+    expect(join(afterAnswer)).toContain("Type of work\u2713");
+    expect(join(onLast)).toContain("Starting point\u2713");
+    expect(res.details.results).toHaveLength(3);
+  });
+
+  test("header tabs replace the muted header line instead of repeating it", async () => {
+    let lines: string[] = [];
+    await executeWith(
+      {
+        questions: [
+          {
+            id: "q1",
+            header: "Type of work",
+            question: "First",
+            options: [{ label: "One" }, { label: "Two" }],
+          },
+          {
+            id: "q2",
+            header: "Starting point",
+            question: "Second",
+            options: [{ label: "X" }, { label: "Y" }],
+          },
+        ],
+      },
+      async (component) => {
+        lines = component.render(80);
+        send(component, "enter");
+        send(component, "enter");
+        send(component, "enter"); // review page: submit
+      },
+    );
+    const joined = lines.join("\n");
+    expect(joined).toContain("Type of work");
+    expect(joined.split("Type of work")).toHaveLength(2); // tab only, no muted repeat
+  });
+
+  test("headerless batches degrade to a dim progress line instead of tabs", async () => {
+    let before: string[] = [];
+    let after: string[] = [];
     const res = await executeWith(
       {
         questions: [
@@ -61,160 +183,92 @@ describe("dialog interactions", () => {
         ],
       },
       async (component) => {
+        before = component.render(80);
+        send(component, "enter"); // answer q1
+        after = component.render(80);
+        send(component, "enter"); // q2
+        send(component, "enter"); // submit
+      },
+    );
+    const join = (lines: string[]) => lines.join("\n");
+    expect(join(before)).toContain("Field 1 of 2 \u00b7 0/2 completed");
+    expect(join(before)).not.toContain("Submit");
+    expect(join(after)).toContain("Field 2 of 2 \u00b7 1/2 completed");
+    expect(res.isError).toBeUndefined();
+    expect(res.details.results).toHaveLength(2);
+  });
+
+  test("single asks without a header are accepted (no tabs to name)", async () => {
+    const res = await executeWith(
+      {
+        questions: [{ id: "q1", question: "Solo", options: [{ label: "One" }, { label: "Two" }] }],
+      },
+      async (component) => {
         component.render(80);
         send(component, "enter");
-        send(component, "tab");
-        send(component, "enter");
       },
     );
-    expect(res.details.results).toHaveLength(2);
-    expect(textOf(res)).toBe("User answers:\nq1: One\nq2: X");
-  });
-});
-
-describe("timeout", () => {
-  function fakeClock(initial = 0) {
-    let nowValue = initial;
-    let nextId = 1;
-    const fns = new Map<number, () => void>();
-    return {
-      clock: {
-        now: () => nowValue,
-        setInterval: (fn: () => void) => {
-          const id = nextId++;
-          fns.set(id, fn);
-          return id;
-        },
-        clearInterval: (id: number) => {
-          fns.delete(id);
-        },
-      },
-      advance(ms: number) {
-        nowValue += ms;
-        for (const fn of [...fns.values()]) fn();
-      },
-    };
-  }
-
-  function mount(
-    questions: Parameters<typeof componentFor>[0],
-    clock: ReturnType<typeof fakeClock>["clock"],
-    timeoutMs = 5000,
-  ) {
-    const doneCalls: Array<DialogResult | null> = [];
-    const component = componentFor(questions, {
-      timeoutMs,
-      tui: { requestRender: () => {} } as never,
-      theme: plainTheme,
-      clock,
-      done: (r) => doneCalls.push(r),
-    }) as unknown as DialogComponent;
-    component.render(80);
-    return { component, doneCalls };
-  }
-
-  const twoOption = (id: string, question: string, recommended?: number) => ({
-    id,
-    question,
-    options: [
-      { label: "A", value: "A" },
-      { label: "B", value: "B" },
-    ],
-    multi: false,
-    ...(recommended !== undefined ? { recommended } : {}),
-  });
-
-  test("auto-selects the recommended option and flags it, deterministically", () => {
-    const { clock, advance } = fakeClock();
-    const { component, doneCalls } = mount([twoOption("a", "Q?")], clock);
-    expect(doneCalls).toHaveLength(0);
-    advance(3000);
-    expect(doneCalls).toHaveLength(0);
-    advance(3000);
-    expect(doneCalls).toHaveLength(1);
-    expect(doneCalls[0]?.results[0]?.selectedLabels).toEqual([]);
-    component.dispose();
-  });
-
-  test("timeout without recommended never auto-picks option 0 (BUG-04)", () => {
-    const { clock, advance } = fakeClock();
-    const { component, doneCalls } = mount([twoOption("a", "Q?")], clock);
-    advance(6000);
-    const item = doneCalls[0]?.results[0];
-    expect(item?.selectedLabels).toEqual([]);
-    expect(item?.customInput).toBeUndefined();
-    expect(item?.unanswered).toBe(true);
-    expect(item?.timedOut).toBeUndefined();
-    component.dispose();
-  });
-
-  test("timeout with recommended auto-picks only the recommended option (BUG-01)", () => {
-    const { clock, advance } = fakeClock();
-    const { component, doneCalls } = mount([twoOption("a", "Q?", 1)], clock);
-    advance(6000);
-    const item = doneCalls[0]?.results[0];
-    expect(item?.selectedLabels).toEqual(["B"]);
-    expect(item?.timedOut).toBe(true);
-    component.dispose();
-  });
-
-  test("manual answers are never flagged timed out (BUG-01)", () => {
-    const { clock, advance } = fakeClock();
-    const { component, doneCalls } = mount(
-      [twoOption("a", "One", 0), twoOption("b", "Two", 1)],
-      clock,
-    );
-    send(component, "enter");
-    advance(6000);
-    expect(doneCalls).toHaveLength(1);
-    const [q1, q2] = doneCalls[0]!.results as [
-      NonNullable<DialogResult["results"][number]>,
-      NonNullable<DialogResult["results"][number]>,
-    ];
-    expect(q1.selectedLabels).toEqual(["A"]);
-    expect(q1.timedOut).toBeUndefined();
-    expect(q2.selectedLabels).toEqual(["B"]);
-    expect(q2.timedOut).toBe(true);
-    component.dispose();
-  });
-
-  test("deadline while the note editor is open does not hang, then completes (BUG-02)", () => {
-    const { clock, advance } = fakeClock();
-    const { component, doneCalls } = mount([twoOption("a", "Q?", 0)], clock);
-    send(component, "n");
-    for (const ch of "abc") send(component, ch);
-    advance(6000);
-    expect(doneCalls).toHaveLength(0);
-    send(component, "enter");
-    advance(6000);
-    expect(doneCalls).toHaveLength(1);
-    const item = doneCalls[0]?.results[0];
-    expect(item?.note).toBe("abc");
-    component.dispose();
-  });
-
-  test("Esc in the editor after the deadline cancels the draft, does not auto-answer (BUG-03)", () => {
-    const { clock, advance } = fakeClock();
-    const { component, doneCalls } = mount([twoOption("a", "Q?", 1)], clock);
-    send(component, "n");
-    send(component, "a");
-    advance(6000);
-    send(component, "esc");
-    expect(doneCalls).toHaveLength(0);
-    advance(6000);
-    expect(doneCalls).toHaveLength(1);
-    const item = doneCalls[0]?.results[0];
-    expect(item?.note).toBeUndefined();
-    expect(item?.selectedLabels).toEqual(["B"]);
-    expect(item?.timedOut).toBe(true);
-    component.dispose();
+    expect(res.isError).toBeUndefined();
+    expect(res.details.results[0]?.selectedLabels).toEqual(["One"]);
   });
 });
 
 describe("dialog row and hint parity", () => {
+  test("inactive tabs render with the dim token, active with accent+bold", () => {
+    const colors: Array<{ color: string; text: string }> = [];
+    const recordingTheme = {
+      fg: (color: string, text: string) => {
+        colors.push({ color, text });
+        return text;
+      },
+      bold: (text: string) => text,
+      bg: (_color: string, text: string) => text,
+    } as never;
+    const component = componentFor(
+      [
+        {
+          id: "q1",
+          header: "First",
+          question: "Q1?",
+          multi: false,
+          options: [
+            { label: "A", value: "a" },
+            { label: "B", value: "b" },
+          ],
+        },
+        {
+          id: "q2",
+          header: "Second",
+          question: "Q2?",
+          multi: false,
+          options: [
+            { label: "X", value: "x" },
+            { label: "Y", value: "y" },
+          ],
+        },
+      ],
+      {
+        tui: { requestRender: () => {} } as never,
+        theme: recordingTheme,
+        done: () => {},
+      },
+    );
+    const strip = component.render(80).find((line) => line.includes("First")) ?? "";
+    component.dispose();
+    expect(colors.filter((entry) => entry.text === "First")).toEqual([
+      { color: "accent", text: "First" },
+    ]);
+    expect(colors.filter((entry) => entry.text === "Second")).toEqual([
+      { color: "dim", text: "Second" },
+    ]);
+    expect(colors.filter((entry) => entry.text === "Submit")).toEqual([
+      { color: "dim", text: "Submit" },
+    ]);
+    expect(strip).toContain("First");
+  });
+
   const renderOf = (questions: unknown[], width = 60) => {
     const component = componentFor(questions as never, {
-      timeoutMs: 0,
       tui: { requestRender: () => {} } as never,
       theme: plainTheme,
       done: () => {},
@@ -227,6 +281,7 @@ describe("dialog row and hint parity", () => {
 
   const question = (multi: boolean) => ({
     id: "q1",
+    header: "Q?",
     question: "Q?",
     multi,
     options: [
@@ -237,7 +292,7 @@ describe("dialog row and hint parity", () => {
 
   test("the cursor uses the heavy angle arrow", () => {
     const { rows, dispose } = renderOf([question(false)]);
-    expect(rows.some((line) => line.startsWith(" \u276f \u25cb"))).toBe(true);
+    expect(rows.some((line) => line.includes("\u276f") && line.includes("\u25cb"))).toBe(true);
     expect(rows.join("\n")).not.toContain("\u25b6");
     dispose();
   });
@@ -264,10 +319,10 @@ describe("dialog row and hint parity", () => {
 
   test("space is hinted exactly when it is bound", () => {
     const multi = renderOf([question(true)]);
-    expect(multi.rows.at(-2)).toContain("Space toggle");
+    expect(multi.rows.at(-2)).toContain("space toggle");
     multi.dispose();
     const lone = renderOf([question(false)]);
-    expect(lone.rows.at(-2) ?? "").not.toContain("Space");
+    expect(lone.rows.at(-2) ?? "").not.toContain("space");
     lone.dispose();
   });
 
@@ -275,9 +330,8 @@ describe("dialog row and hint parity", () => {
     const { rows, dispose } = renderOf([question(true)], 20);
     const rail = rows.at(-2) ?? "";
     expect(visibleWidth(rail)).toBeLessThanOrEqual(20);
-    expect(rail).toContain("Esc cancel");
-    expect(rail).not.toContain("\u00b7 E");
-    expect(rail).not.toContain("↑↓");
+    expect(rail).toContain("esc dismiss");
+    expect(rail).not.toContain("...");
     dispose();
   });
 });

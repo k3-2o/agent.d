@@ -46,7 +46,6 @@ describe("dialog render width audit", () => {
         },
       ],
       {
-        timeoutMs: 0,
         tui: { requestRender: () => {} } as never,
         theme: plainTheme,
         done: () => {},
@@ -60,6 +59,45 @@ describe("dialog render width audit", () => {
         expect(
           visibleWidth(line),
           `width=${width} line=${JSON.stringify(line)}`,
+        ).toBeLessThanOrEqual(width);
+      }
+      component.dispose();
+    }
+  });
+
+  test("multi-question tab strip never exceeds the width, including the collapsed window", () => {
+    for (const width of [60, 46, 32, 24]) {
+      const component = componentFor(
+        Array.from({ length: 12 }, (_, i) => ({
+          id: `q${i + 1}`,
+          question: `Which option for item ${i + 1}? With enough text to wrap across lines.`,
+          options: [
+            { label: "Option A", value: `a${i}` },
+            { label: "Option B", value: `b${i}` },
+          ],
+          multi: i % 2 === 0,
+        })),
+        {
+          tui: { requestRender: () => {} } as never,
+          theme: plainTheme,
+          done: () => {},
+        },
+      );
+      const withInput = component as typeof component & {
+        handleInput(data: string): void;
+      };
+      for (const line of component.render(width)) {
+        expect(
+          visibleWidth(line),
+          `width=${width} line=${JSON.stringify(line)}`,
+        ).toBeLessThanOrEqual(width);
+      }
+      // advance near the end to exercise the collapsed window at a deep index
+      for (let i = 0; i < 11; i++) withInput.handleInput("\t");
+      for (const line of component.render(width)) {
+        expect(
+          visibleWidth(line),
+          `width=${width} q11 line=${JSON.stringify(line)}`,
         ).toBeLessThanOrEqual(width);
       }
       component.dispose();
@@ -85,7 +123,6 @@ describe("dialog render width audit", () => {
         },
       ],
       {
-        timeoutMs: 0,
         tui: { requestRender: () => {} } as never,
         theme: plainTheme,
         done: () => {},
@@ -114,6 +151,7 @@ describe("transcript renderers", () => {
         questions: [
           {
             id: "x",
+            header: "Wide",
             question: WIDE,
             options: [{ label: "옵션 ☑️" }, { label: "Short" }],
           },

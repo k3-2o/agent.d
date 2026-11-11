@@ -1,9 +1,7 @@
 import { Type } from "typebox";
 
-export const MIN_TIMEOUT_SECONDS = 0;
-export const MAX_TIMEOUT_SECONDS = 3600;
 export const MIN_OPTIONS = 2;
-export const MAX_OPTIONS = 7;
+export const MAX_OPTIONS = 5;
 
 const optionSchema = Type.Object({
   label: Type.String({ description: "2-5 words." }),
@@ -15,23 +13,20 @@ const questionSchema = Type.Object({
   question: Type.String({
     description: "Be specific.",
   }),
-  header: Type.Optional(Type.String()),
+  header: Type.Optional(Type.String({ description: "1-2 words max." })),
   options: Type.Array(optionSchema, {
     minItems: MIN_OPTIONS,
     maxItems: MAX_OPTIONS,
   }),
-  recommended: Type.Optional(
-    Type.Integer({ description: "Your pick, by index (0 = first)." }),
-  ),
-  multi: Type.Optional(Type.Boolean({ description: "Space toggles options." })),
+  recommended: Type.Optional(Type.Integer({ description: "Your pick, by index (0 = first)." })),
+  multi: Type.Optional(Type.Boolean({ description: "Select multiple choices." })),
 });
 
 export const askUserQuestionParamsSchema = Type.Object({
-  questions: Type.Array(questionSchema),
-  timeoutSeconds: Type.Optional(
-    Type.Integer({
-      maximum: MAX_TIMEOUT_SECONDS,
-      description: "Auto-picks recommended after idle.",
-    }),
-  ),
+  questions: Type.Array(questionSchema, {
+    description:
+      "Prefer one question; batch only independent ambiguities that each block the task.",
+    minItems: 1,
+    maxItems: 5,
+  }),
 });

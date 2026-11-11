@@ -1,6 +1,6 @@
 import type { CanonicalAsk, CanonicalOption, CanonicalQuestion } from "./types";
 
-export const OTHER_LABEL = "Type custom instruction...";
+export const OTHER_LABEL = "Type your own answer";
 export const RECOMMENDED_SUFFIX = " (Recommended)";
 
 export function isReservedLabel(label: string): boolean {
@@ -142,8 +142,6 @@ function toQuestion(value: unknown, index: number): CanonicalQuestion | undefine
 
 export function canonicalize(params: unknown): CanonicalAsk {
   const raw = (params ?? {}) as Record<string, unknown>;
-  const timeoutSeconds =
-    typeof raw.timeoutSeconds === "number" && raw.timeoutSeconds > 0 ? raw.timeoutSeconds : 0;
 
   let questions: CanonicalQuestion[] = [];
   if (Array.isArray(raw.questions) && raw.questions.length > 0) {
@@ -151,5 +149,5 @@ export function canonicalize(params: unknown): CanonicalAsk {
       .map(toQuestion)
       .filter((question): question is CanonicalQuestion => question !== undefined);
   }
-  return { questions, timeoutSeconds };
+  return { questions };
 }

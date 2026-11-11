@@ -16,7 +16,6 @@ export function formatResultItem(item: ResultItem, canonical?: CanonicalQuestion
       .join("\n");
     const lines: string[] = [`${item.id} (custom):\n${input}`];
     if (item.note) lines.push(`  (note) ${item.note}`);
-    if (item.timedOut) lines.push("  (auto-selected after timeout)");
     return lines.join("\n");
   }
   if (item.selectedLabels.length > 0) {
@@ -27,8 +26,7 @@ export function formatResultItem(item: ResultItem, canonical?: CanonicalQuestion
       const index = item.options.findIndex((option) => option.label === label);
       return index >= 0 ? (display[index] ?? label) : label;
     });
-    const suffix = item.timedOut ? " (auto-selected after timeout)" : "";
-    const lines: string[] = [`${item.id}: ${shown.join(", ")}${suffix}`];
+    const lines: string[] = [`${item.id}: ${shown.join(", ")}`];
     if (item.note) lines.push(`  (note) ${item.note}`);
     return lines.join("\n");
   }
@@ -49,15 +47,14 @@ function indented(value: string | undefined): string | undefined {
 export function buildSingleResponse(item: ResultItem): string {
   if (item.customInput !== undefined) {
     const input = indented(item.customInput) ?? "";
-    const timedOut = item.timedOut ? " (auto-selected after timeout)" : "";
-    let text = `User provided custom input: ${input}${timedOut}`;
+    let text = `User provided custom input: ${input}`;
     if (item.note) text += `\nUser added note: ${item.note}`;
     return text;
   }
   const parts: string[] = [];
   if (item.selectedLabels.length > 0) {
     const selectedText = `User selected: ${item.selectedLabels.join(", ")}`;
-    parts.push(item.timedOut ? `${selectedText} (auto-selected after timeout)` : selectedText);
+    parts.push(selectedText);
   }
   if (item.note) parts.push(`User added note: ${item.note}`);
   if (parts.length > 0) return parts.join("\n");

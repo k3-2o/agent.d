@@ -6,6 +6,7 @@ function item(partial: Partial<ResultItem>): ResultItem {
   const { multi, ...rest } = partial;
   return {
     id: "q1",
+    header: "Q?",
     question: "Q?",
     options: [],
     selected: [],
@@ -17,6 +18,7 @@ function item(partial: Partial<ResultItem>): ResultItem {
 
 const canonical = {
   id: "q1",
+  header: "Q?",
   question: "Q?",
   options: [
     { label: "SQLite", value: "sqlite" },
@@ -45,12 +47,6 @@ describe("buildSingleResponse", () => {
   test("note is appended", () => {
     const text = buildSingleResponse(item({ selectedLabels: ["SQLite"], note: "keep it free" }));
     expect(text).toBe("User selected: SQLite\nUser added note: keep it free");
-  });
-
-  test("timeout is flagged", () => {
-    expect(buildSingleResponse(item({ selectedLabels: ["SQLite"], timedOut: true }))).toBe(
-      "User selected: SQLite (auto-selected after timeout)",
-    );
   });
 
   test("no selection is reported as cancelled", () => {
@@ -82,18 +78,13 @@ describe("formatResultItem", () => {
     );
     expect(formatResultItem(item({}), canonical)).toBe("q1: (cancelled)");
   });
-
-  test("timeout suffix", () => {
-    expect(
-      formatResultItem(item({ selectedLabels: ["Postgres"], timedOut: true }), canonical),
-    ).toBe("q1: Postgres (auto-selected after timeout)");
-  });
 });
 
 describe("multi-select answers", () => {
   const offered = ["Alpha", "Beta", "Gamma"];
   const picked = (selected: string[]): ResultItem => ({
     id: "q1",
+    header: "Pick several?",
     question: "Pick several?",
     options: offered.map((label) => ({ label, value: label })),
     multi: true,
@@ -113,6 +104,7 @@ describe("multi-select answers", () => {
     const sel = picked(["Beta", "Gamma"]);
     const canon = {
       id: "q1",
+      header: "Pick several?",
       question: "Pick several?",
       multi: true,
       options: ["Alpha", "Beta", "Gamma"].map((label) => ({ label, value: label })),
