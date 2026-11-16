@@ -7,7 +7,6 @@ A pi extension that pauses the agent and interviews the user in the terminal.
 - Batched questions in one tool call, answered one at a time (`Tab`/`→` next, `←` previous, `↑`/`↓` move, `Enter` select) — navigation loops, so Tab from the last face wraps to the first
 - Radio selection with per-option descriptions, a `(Recommended)` badge, and a `Type your own answer` escape hatch that is always appended — scroll onto it and just type; the row itself becomes the input (Enter still works to focus it)
 - Multi-select mode (`multi: true`): `Space` toggles options, shown with checkboxes
-- Notes (`n`) attached to a specific choice; submitting the note row and pressing `Enter` on an empty note deletes it
 - One canonical `questions[]` contract, answers correlated by `id`
 - The answer is painted in place: after the ask completes, the transcript row redraws as the menu with the picked option radio-filled (`◉`) and no separate answer line. Cancelled and skipped asks get a single dim footnote. HTML export renders each renderer once, so exported sessions keep the call-plus-answer layout
 - Batched asks finish on a Submit review page listing every question with its chosen answer; `←` from it re-opens any question to reselect before committing

@@ -44,11 +44,6 @@ describe("buildSingleResponse", () => {
     expect(text).toBe("User provided custom input:   do the other thing\n  carefully");
   });
 
-  test("note is appended", () => {
-    const text = buildSingleResponse(item({ selectedLabels: ["SQLite"], note: "keep it free" }));
-    expect(text).toBe("User selected: SQLite\nUser added note: keep it free");
-  });
-
   test("no selection is reported as cancelled", () => {
     expect(buildSingleResponse(item({}))).toBe("User cancelled the question");
   });
@@ -60,16 +55,10 @@ describe("formatResultItem", () => {
     expect(formatResultItem(choice, canonical)).toBe("q1: SQLite (Recommended)");
   });
 
-  test("custom input keeps every line, indented, with notes", () => {
+  test("custom input keeps every line, indented", () => {
     expect(
-      formatResultItem(item({ customInput: "line one\nline two", note: "keep going" }), canonical),
-    ).toBe("q1 (custom):\n  line one\n  line two\n  (note) keep going");
-  });
-
-  test("notes are included on selected options", () => {
-    expect(
-      formatResultItem(withOptions({ selectedLabels: ["SQLite"], note: "free tier" }), canonical),
-    ).toBe("q1: SQLite (Recommended)\n  (note) free tier");
+      formatResultItem(item({ customInput: "line one\nline two" }), canonical),
+    ).toBe("q1 (custom):\n  line one\n  line two");
   });
 
   test("skipped questions are reported as skipped, not cancelled", () => {

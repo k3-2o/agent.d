@@ -27,8 +27,6 @@ export interface ResultItem {
   selected: string[];
   selectedLabels: string[];
   customInput?: string;
-  note?: string;
-  noteRowKey?: string;
   unanswered?: boolean;
 }
 

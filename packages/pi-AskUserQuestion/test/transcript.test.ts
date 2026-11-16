@@ -212,33 +212,6 @@ describe("renderResult: answered results are pure and well-formed", () => {
     expect(text).not.toContain("Pick all?");
   });
 
-  test("note is shown under the answer", () => {
-    const component = def.renderResult!(
-      {
-        content: [],
-        details: {
-          results: [
-            {
-              id: "n",
-              header: "Ask?",
-              question: "Ask?",
-              options: [{ label: "A", value: "a" }],
-              multi: false,
-              selected: ["a"],
-              selectedLabels: ["A"],
-              note: "because reasons",
-            },
-          ],
-        },
-      },
-      { expanded: false, isPartial: false },
-      plainTheme as never,
-      undefined as never,
-    ) as { render(width: number): string[] };
-    const text = component.render(120).join("\n");
-    expect(text).toContain("Note: because reasons");
-  });
-
   test("no line exceeds the component width", () => {
     const component = def.renderResult!(
       {
@@ -394,7 +367,7 @@ describe("renderCall stays pure", () => {
       expect(text).not.toContain("\u2713");
     });
 
-    test("permanent render shows custom answers and notes", () => {
+    test("permanent render shows custom answers", () => {
       const state: AskRendererState = {
         stashed: {
           results: [
@@ -407,7 +380,6 @@ describe("renderCall stays pure", () => {
               selected: [],
               selectedLabels: [],
               customInput: "my answer",
-              note: "because reasons",
             },
           ],
         },
@@ -422,110 +394,6 @@ describe("renderCall stays pure", () => {
       ) as { render(width: number): string[] };
       const text = component.render(120).join("\n");
       expect(text).toContain("\u270e my answer");
-      expect(text).toContain("Note: because reasons");
-    });
-
-    test("notes render next to their question, not at the block bottom", () => {
-      const state: AskRendererState = {
-        stashed: {
-          results: [
-            {
-              id: "q1",
-              header: "First?",
-              question: "First?",
-              options: [
-                { label: "A", value: "A" },
-                { label: "B", value: "B" },
-              ],
-              multi: false,
-              selected: ["B"],
-              selectedLabels: ["B"],
-              note: "q1 note",
-              noteRowKey: "option:0",
-            },
-            {
-              id: "q2",
-              header: "Second?",
-              question: "Second?",
-              options: [{ label: "C", value: "C" }],
-              multi: false,
-              selected: ["C"],
-              selectedLabels: ["C"],
-            },
-          ],
-        },
-        permanent: true,
-      };
-      const component = def.renderCall!(
-        {
-          questions: [
-            {
-              id: "q1",
-              header: "First?",
-              question: "First?",
-              options: [{ label: "A" }, { label: "B" }],
-            },
-            { id: "q2", header: "Second?", question: "Second?", options: [{ label: "C" }] },
-          ],
-        },
-        plainTheme as never,
-        { state } as never,
-      ) as { render(width: number): string[] };
-      const text = component.render(120).join("\n");
-      const rowA = text.indexOf("\u25cb A");
-      const note = text.indexOf("Note: q1 note");
-      const rowB = text.indexOf("\u25c9 B");
-      expect(rowA).toBeGreaterThanOrEqual(0);
-      expect(rowB).toBeGreaterThanOrEqual(0);
-      expect(note).toBeGreaterThan(rowA);
-      expect(note).toBeLessThan(rowB);
-      expect(text.split("Note: q1 note").length - 1).toBe(1);
-    });
-
-    test("note on the picked last row stays on that row, not the block bottom", () => {
-      const state: AskRendererState = {
-        stashed: {
-          results: [
-            {
-              id: "q1",
-              header: "Which?",
-              question: "Which?",
-              options: [
-                { label: "A", value: "A" },
-                { label: "B", value: "B" },
-                { label: "C", value: "C" },
-              ],
-              multi: false,
-              selected: ["C"],
-              selectedLabels: ["C"],
-              note: "the note",
-              noteRowKey: "option:2",
-            },
-          ],
-        },
-        permanent: true,
-      };
-      const component = def.renderCall!(
-        {
-          questions: [
-            {
-              id: "q1",
-              header: "Which?",
-              question: "Which?",
-              options: [{ label: "A" }, { label: "B" }, { label: "C" }],
-            },
-          ],
-        },
-        plainTheme as never,
-        { state } as never,
-      ) as { render(width: number): string[] };
-      const text = component.render(120).join("\n");
-      const note = text.indexOf("Note: the note");
-      const rowC = text.indexOf("\u25c9 C");
-      expect(rowC).toBeGreaterThanOrEqual(0);
-      expect(note).toBeGreaterThan(rowC);
-      const tail = text.slice(rowC);
-      expect(tail.split("\n").filter((line) => line.trim() !== "").length).toBe(2);
     });
 
     test("permanent render shows a cancelled footnote and no marks", () => {
@@ -822,92 +690,6 @@ describe("question line scope", () => {
     expect(lines.filter((line) => line.includes("[mood]"))).toHaveLength(1);
     expect(lines.some((line) => line.startsWith("\u2500\u2500 [mood]"))).toBe(true);
     expect(lines).not.toContain("[mood] How are you?");
-  });
-});
-
-describe("note rows", () => {
-  const answeredRows = (
-    item: Record<string, unknown>,
-    options: { label: string; description?: string }[],
-    width = 60,
-  ) => {
-    const args = { questions: [{ id: "q1", header: "Q?", question: "Q?", options }] };
-    const state: AskRendererState = {
-      stashed: {
-        results: [
-          {
-            id: "q1",
-            header: "Q?",
-            question: "Q?",
-            options,
-            multi: false,
-            selected: ["A"],
-            selectedLabels: ["A"],
-            ...item,
-          },
-        ],
-      },
-      permanent: true,
-    };
-    return (
-      def.renderCall!(args as never, plainTheme as never, { state } as never) as {
-        render(w: number): string[];
-      }
-    )
-      .render(width)
-      .map((line) => line.trimEnd());
-  };
-
-  test("a note sits below its option's description", () => {
-    const rows = answeredRows({ note: "keep it free", noteRowKey: "option:0" }, [
-      { label: "A", description: "Embedded here" },
-      { label: "B" },
-    ]);
-    expect(rows).toEqual([
-      "AskUserQuestion",
-      "\u2500\u2500 [Q?] \u00b7 options:2 " + "\u2500".repeat(60 - 20),
-      "Q?",
-      "  \u25c9 A",
-      "    \u21b3 Embedded here",
-      "    Note: keep it free",
-      "  \u25cb B",
-    ]);
-  });
-
-  test("a multi-line note keeps a block indent on continuation", () => {
-    const rows = answeredRows({ note: "line one\nline two", noteRowKey: "option:0" }, [
-      { label: "A" },
-    ]);
-    expect(rows).toContain("    Note: line one");
-    expect(rows).toContain("    line two");
-  });
-
-  test("a long note never overflows its width", () => {
-    for (const width of [60, 24, 20, 12]) {
-      const rows = answeredRows(
-        {
-          note: "a rather long note that must wrap across several rows to fit",
-          noteRowKey: "option:0",
-        },
-        [{ label: "A" }],
-        width,
-      );
-      for (const line of rows) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
-    }
-  });
-
-  test("a note on the custom row follows the custom answer", () => {
-    const rows = answeredRows(
-      {
-        selected: [],
-        selectedLabels: [],
-        customInput: "docker",
-        note: "via compose",
-        noteRowKey: "other",
-      },
-      [{ label: "A" }],
-    );
-    expect(rows.indexOf("  \u270e docker") + 1).toBe(rows.indexOf("    Note: via compose"));
   });
 });
 

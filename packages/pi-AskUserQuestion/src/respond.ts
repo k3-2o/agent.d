@@ -14,9 +14,7 @@ export function formatResultItem(item: ResultItem, canonical?: CanonicalQuestion
       .split("\n")
       .map((line) => `  ${line}`)
       .join("\n");
-    const lines: string[] = [`${item.id} (custom):\n${input}`];
-    if (item.note) lines.push(`  (note) ${item.note}`);
-    return lines.join("\n");
+    return [`${item.id} (custom):\n${input}`].join("\n");
   }
   if (item.selectedLabels.length > 0) {
     const display = canonical
@@ -26,9 +24,7 @@ export function formatResultItem(item: ResultItem, canonical?: CanonicalQuestion
       const index = item.options.findIndex((option) => option.label === label);
       return index >= 0 ? (display[index] ?? label) : label;
     });
-    const lines: string[] = [`${item.id}: ${shown.join(", ")}`];
-    if (item.note) lines.push(`  (note) ${item.note}`);
-    return lines.join("\n");
+    return [`${item.id}: ${shown.join(", ")}`].join("\n");
   }
   if (item.unanswered) {
     return `${item.id}: (skipped, no answer)`;
@@ -47,16 +43,13 @@ function indented(value: string | undefined): string | undefined {
 export function buildSingleResponse(item: ResultItem): string {
   if (item.customInput !== undefined) {
     const input = indented(item.customInput) ?? "";
-    let text = `User provided custom input: ${input}`;
-    if (item.note) text += `\nUser added note: ${item.note}`;
-    return text;
+    return `User provided custom input: ${input}`;
   }
   const parts: string[] = [];
   if (item.selectedLabels.length > 0) {
     const selectedText = `User selected: ${item.selectedLabels.join(", ")}`;
     parts.push(selectedText);
   }
-  if (item.note) parts.push(`User added note: ${item.note}`);
   if (parts.length > 0) return parts.join("\n");
   return "User cancelled the question";
 }

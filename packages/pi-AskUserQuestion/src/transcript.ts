@@ -16,7 +16,7 @@ function normalizeTabs(text: string): string {
   return text.replace(/\t/g, "   ");
 }
 
-type HangingRow = { kind: "description"; text: string } | { kind: "note"; text: string };
+type HangingRow = { kind: "description"; text: string };
 type AskRow = { kind: "text"; text: string } | HangingRow | { kind: "rule"; label: string };
 
 interface HangingShape {
@@ -35,13 +35,6 @@ const DESCRIPTION_SHAPE: HangingShape = {
   maxRows: 2,
 };
 
-const NOTE_SHAPE: HangingShape = {
-  marker: "    Note:",
-  continuation: "    ",
-  markerTone: "muted",
-  bodyTone: "muted",
-};
-
 const RULE_LABEL_MIN_WIDTH = 12;
 const RULE_EDGE_CELLS = 4;
 
@@ -55,10 +48,6 @@ function descriptionRow(text: string): AskRow {
 
 function ruleRow(label: string): AskRow {
   return { kind: "rule", label };
-}
-
-function noteRow(note: string): AskRow {
-  return { kind: "note", text: note };
 }
 
 function selectionMarker(multi: boolean, picked: boolean): string {
@@ -97,7 +86,7 @@ class AskBlock implements Component {
     if (this.cachedWidth === width && this.cachedLines) return this.cachedLines;
     const lines: string[] = [];
     for (const row of this.rows) {
-      if (row.kind === "description" || row.kind === "note") {
+      if (row.kind === "description") {
         lines.push(...this.hangingLines(row, width));
         continue;
       }
@@ -130,7 +119,7 @@ class AskBlock implements Component {
   }
 
   private hangingLines(row: HangingRow, width: number): string[] {
-    const shape = row.kind === "note" ? NOTE_SHAPE : DESCRIPTION_SHAPE;
+    const shape = DESCRIPTION_SHAPE;
     const gutter = Math.max(visibleWidth(shape.marker) + 1, visibleWidth(shape.continuation));
     const budget = Math.max(1, width - gutter);
     const wrapped = normalizeTabs(row.text)
@@ -216,7 +205,6 @@ export function renderCall(args: unknown, theme: Theme, context?: RenderContext)
 
     const item = byId?.get(question.id);
     const picked = new Set<string>(item?.selected ?? []);
-    let notePlaced = false;
     display.forEach((label, index) => {
       const option = question.options[index];
       const isPicked = item !== undefined && option !== undefined && picked.has(option.value);
@@ -228,18 +216,11 @@ export function renderCall(args: unknown, theme: Theme, context?: RenderContext)
       );
       const description = option?.description?.trim();
       if (description) lines.push(descriptionRow(sanitizeForDisplay(description)));
-      if (item?.note && item.noteRowKey === `option:${index}`) {
-        lines.push(noteRow(item.note));
-        notePlaced = true;
-      }
     });
     if (item?.customInput !== undefined) {
       const [first, ...rest] = item.customInput.split("\n");
       lines.push(textRow(`  ${theme.fg("success", "\u270e")} ${theme.fg("text", first ?? "")}`));
       for (const continuation of rest) lines.push(textRow(`    ${theme.fg("text", continuation)}`));
-    }
-    if (item?.note && (item.noteRowKey === "other" || !notePlaced)) {
-      lines.push(noteRow(item.note));
     }
   }
 
@@ -294,10 +275,6 @@ function answerLines(result: AgentToolResult<AskUserQuestionResult>, theme: Them
     } else {
       const reason = item.unanswered ? "skipped - no answer" : "unanswered";
       lines.push(`${scope}${theme.fg("warning", `\u2717 ${reason}`)}`);
-    }
-
-    if (item.note) {
-      lines.push(`    ${theme.fg("muted", `Note: ${item.note}`)}`);
     }
   }
   return lines;

@@ -1,8 +1,6 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import {
-  Editor,
   Input,
-  type EditorTheme,
   Key,
   matchesKey,
   truncateToWidth,
@@ -22,8 +20,6 @@ import {
 interface PerQuestionState {
   selected: Set<string>;
   customInput?: string;
-  note?: string;
-  noteRowKey?: string;
   cursor: number;
   scrollOffset: number;
 }
@@ -87,21 +83,9 @@ export function componentFor(
   });
 
   let questionIndex = 0;
-  let mode: "options" | "editor" | "custom" = "options";
-  let editorTitle = "";
+  let mode: "options" | "custom" = "options";
   let finished = false;
 
-  const editorTheme: EditorTheme = {
-    borderColor: (text: string) => theme.fg("accent", text),
-    selectList: {
-      selectedPrefix: (text: string) => theme.fg("accent", text),
-      selectedText: (text: string) => theme.fg("accent", text),
-      description: (text: string) => theme.fg("muted", text),
-      scrollInfo: (text: string) => theme.fg("dim", text),
-      noMatch: (text: string) => theme.fg("warning", text),
-    },
-  };
-  const editor = new Editor(tui, editorTheme);
   const customInput = new Input({
     prompt: "",
     placeholder: "Type your own answer",
@@ -132,11 +116,6 @@ export function componentFor(
     if (row.kind === "other") return state.customInput !== undefined;
     if (row.kind === "option") return state.selected.has(row.value);
     return false;
-  }
-
-  function clearNote(state: PerQuestionState): void {
-    state.note = undefined;
-    state.noteRowKey = undefined;
   }
 
   function advance(): void {
@@ -207,7 +186,7 @@ export function componentFor(
   function questionAnswered(index: number): boolean {
     const state = states[index];
     if (!state) return false;
-    return state.selected.size > 0 || state.customInput !== undefined || state.note !== undefined;
+    return state.selected.size > 0 || state.customInput !== undefined;
   }
 
   function tabLabels(): string[] {
@@ -311,8 +290,6 @@ export function componentFor(
         selected,
         selectedLabels,
         customInput: state?.customInput,
-        note: state?.note,
-        ...(state?.noteRowKey !== undefined ? { noteRowKey: state.noteRowKey } : {}),
         ...(!answered ? { unanswered: true } : {}),
       };
       if (question.header) item.header = question.header;
@@ -329,34 +306,14 @@ export function componentFor(
   // Keyboard sends this for the End key; pi-tui maps it to cursorLineEnd.
   const END_KEY = "\u001b[F";
 
-  function openEditor(target: "custom" | "note", row: DialogRow): void {
-    const question = questions[questionIndex];
+  function openCustomInput(): void {
     const state = states[questionIndex];
-    if (!question || !state) return;
-    if (target === "custom") {
-      mode = "custom";
-      customInput.focused = true;
-      customInput.setValue(state.customInput ?? "");
-      customInput.handleInput(END_KEY);
-      refresh();
-      return;
-    }
-    mode = "editor";
-    const isReedit = state.noteRowKey === rowKey(row);
-    editorTitle = `Note for ${row.kind === "option" ? row.label : "custom answer"}`;
-    editor.setText(isReedit && state.note !== undefined ? state.note : "");
-    editor.onSubmit = (value: string) => {
-      mode = "options";
-      const trimmed = value.trim();
-      if (trimmed) {
-        state.note = trimmed;
-        state.noteRowKey = rowKey(row);
-      } else {
-        clearNote(state);
-      }
-      tui.requestRender();
-    };
-    tui.requestRender();
+    if (!state) return;
+    mode = "custom";
+    customInput.focused = true;
+    customInput.setValue(state.customInput ?? "");
+    customInput.handleInput(END_KEY);
+    refresh();
   }
 
   function commitCustomAnswer(): void {
@@ -377,11 +334,6 @@ export function componentFor(
     const state = states[questionIndex];
     if (state) state.customInput = undefined;
     refresh();
-  }
-
-  function leaveEditor(): void {
-    mode = "options";
-    tui.requestRender();
   }
 
   function deactivateInput(): void {
@@ -413,16 +365,6 @@ export function componentFor(
 
   function handleInput(data: string): void {
     if (finished) return;
-
-    if (mode === "editor") {
-      if (matchesKey(data, Key.escape)) {
-        leaveEditor();
-        return;
-      }
-      editor.handleInput(data);
-      refresh();
-      return;
-    }
 
     if (mode === "custom") {
       if (isCtrlCData(data)) {
@@ -538,25 +480,18 @@ export function componentFor(
     const row = rows[state.cursor];
     if (!row) return;
 
-    // Any printable character other than the note shortcut starts the input.
-    const isNoteShortcut = data === "n" || data === "N";
+    // Any printable character starts the custom input.
     const isPaste = data.includes("\u001b[200~");
     const isTypingKey =
       isPaste ||
       (data.length === 1 &&
         data >= " " &&
         data !== "\u001b" &&
-        !(data === " " && question.multi) &&
-        !isNoteShortcut);
+        !(data === " " && question.multi));
     if (row.kind === "other" && isTypingKey) {
-      openEditor("custom", row);
+      openCustomInput();
       customInput.handleInput(data);
       refresh();
-      return;
-    }
-
-    if (isNoteShortcut) {
-      if (row.kind === "option" || row.kind === "other") openEditor("note", row);
       return;
     }
 
@@ -564,7 +499,7 @@ export function componentFor(
     if (!isEnter) return;
 
     if (row.kind === "other") {
-      openEditor("custom", row);
+      openCustomInput();
       return;
     }
     const option = question.options[row.index];
@@ -634,13 +569,7 @@ export function componentFor(
       lines.push("");
     }
 
-    if (mode === "editor") {
-      add(`  ${theme.fg("muted", editorTitle)}`);
-      lines.push("");
-      for (const line of editor.render(inner)) add(` ${line}`);
-      lines.push("");
-      add(theme.fg("dim", "  Enter to submit  \u2022  Esc to go back"));
-    } else if (question && state) {
+    if (question && state) {
       const block = optionBlock(state, inner);
       const cursorStart = block.starts[state.cursor] ?? 0;
       const cursorEnd =
@@ -689,7 +618,6 @@ export function componentFor(
     if (mode !== "custom") {
       add("\u2191\u2193", "select", 2, 7);
       if (questions[questionIndex]?.multi) add("space", "toggle", 3, 3);
-      add("n", "note", 4, 5);
     }
     add("esc", mode === "custom" ? "close" : "dismiss", 5, 1);
 
@@ -748,9 +676,6 @@ export function componentFor(
       let labelText = committedCustom || row.label;
       if (row.kind === "option" && row.recommended && !row.label.endsWith(RECOMMENDED_SUFFIX)) {
         labelText += " (Recommended)";
-      }
-      if (row.kind === "option" && state.note && state.noteRowKey === rowKey(row)) {
-        labelText += " \u270e note";
       }
       const available = Math.max(1, width - prefixWidth);
       const wrapped = wordWrap(labelText, available);
