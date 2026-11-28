@@ -192,7 +192,9 @@ export function captureUnregistered(
 
 export function scrubString(obfuscator: SecretObfuscator, text: string): string {
 	if (text.length === 0) return text;
-	const out = foldDumpViews(obfuscator, text);
+	const out = foldDumpViews(obfuscator, text, (folded) =>
+		captureUnregistered(obfuscator, folded, { skipValueVeto: true }),
+	);
 	captureUnregistered(obfuscator, out);
 	const hashed = obfuscator.obfuscate(out);
 	return hashShapes(obfuscator, hashed);

@@ -1,4 +1,3 @@
-import { captureUnregistered } from "./at-rest";
 import type { SecretObfuscator } from "./obfuscator";
 
 const OCTAL_ADDR_RE = /^[0-7]{7,8}(?: {3}|\s{2,})/;
@@ -219,7 +218,12 @@ function b64Regions(text: string): Region[] {
 	return out;
 }
 
-function redactFoldedRegions(obfuscator: SecretObfuscator, text: string, regions: Region[]): string {
+function redactFoldedRegions(
+	obfuscator: SecretObfuscator,
+	text: string,
+	regions: Region[],
+	captureFolded: (text: string) => void,
+): string {
 	if (regions.length === 0) return text;
 
 	const sorted = regions.slice().sort((a, b) => a[0] - b[0]);
@@ -231,7 +235,7 @@ function redactFoldedRegions(obfuscator: SecretObfuscator, text: string, regions
 		const s = start + shift;
 		const e = end + shift;
 		if (s < 0 || e > out.length) continue;
-		captureUnregistered(obfuscator, folded, { skipValueVeto: true });
+		captureFolded(folded);
 		const hashed = obfuscator.obfuscate(folded);
 		if (hashed !== folded) {
 			out = out.slice(0, s) + hashed + out.slice(e);
@@ -242,11 +246,15 @@ function redactFoldedRegions(obfuscator: SecretObfuscator, text: string, regions
 	return out;
 }
 
-export function foldDumpViews(obfuscator: SecretObfuscator, text: string): string {
-	let out = redactFoldedRegions(obfuscator, text, odCFoldRegions(text));
-	out = redactFoldedRegions(obfuscator, out, hexFoldRegions(out));
-	out = redactFoldedRegions(obfuscator, out, noAddressHexFoldRegions(out));
-	out = redactFoldedRegions(obfuscator, out, charLineFoldRegions(out));
-	out = redactFoldedRegions(obfuscator, out, b64Regions(out));
+export function foldDumpViews(
+	obfuscator: SecretObfuscator,
+	text: string,
+	captureFolded: (text: string) => void,
+): string {
+	let out = redactFoldedRegions(obfuscator, text, odCFoldRegions(text), captureFolded);
+	out = redactFoldedRegions(obfuscator, out, hexFoldRegions(out), captureFolded);
+	out = redactFoldedRegions(obfuscator, out, noAddressHexFoldRegions(out), captureFolded);
+	out = redactFoldedRegions(obfuscator, out, charLineFoldRegions(out), captureFolded);
+	out = redactFoldedRegions(obfuscator, out, b64Regions(out), captureFolded);
 	return out;
 }
