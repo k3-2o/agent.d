@@ -9,12 +9,12 @@ import { appendFileSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'no
 import { dirname, join } from 'node:path';
 import { getConfig, PROVIDERS, disabledFlagPath, wsearchDir } from './config';
 import { ABORT_ERROR, DEFAULT_MAX_RESULTS } from './config';
-import { cacheKey, openCache, CACHE_TTL_HOURS } from './cache';
+import { openCache } from './cache';
 import { runEngines, type EngineOutcome } from './engines';
 import { fuse, queryTermCoverage, selectSearchResults } from './fuse';
 import { normalizeUrl } from './urls';
 import { buildSearchText } from './view';
-import { scrape } from './scrape';
+
 import {
 	colorizedResult,
 	italicizeIndices,
@@ -23,7 +23,7 @@ import {
 	terminalWrapWidth,
 	WrappedSearchText,
 } from './render';
-import { makeFetchResult } from './fetch';
+import { fetchPageWithCache, makeFetchResult } from './fetch';
 import { handleLogin, handleLogout, websearchStatusLine } from './login';
 
 const SEARCH_PARAMS = Type.Object({
@@ -265,35 +265,13 @@ export function registerWebTools(pi: ExtensionAPI) {
 			if (signal?.aborted) throw new Error(ABORT_ERROR);
 			const cfg = getConfig();
 			const normalized = normalizeUrl(params.url);
-			const key = cacheKey(['fetch', 'v3', normalized]);
 			const ranked = lastSearch.urlRank.get(normalized);
-			if (ranked && !cache.get(key)) traceSearchHit(tracePath, ranked, normalized);
-			const cached = cache.get(key) as Awaited<ReturnType<typeof scrape>> | undefined;
-			if (cached) return makeFetchResult(cached, params.sections);
-			const stale = cache.peekStale(key) as { value: Awaited<ReturnType<typeof scrape>>; ageHours: number } | undefined;
-			const res = await scrape(params.url, {
+			const res = await fetchPageWithCache(cache, params.url, {
 				allowPrivate: cfg.allowPrivate,
 				signal,
-				validators: stale?.value?.validators,
+				onCacheMiss: ranked ? () => traceSearchHit(tracePath, ranked, normalized) : undefined,
 			});
-			if (signal?.aborted) throw new Error(ABORT_ERROR); // mid-flight abort: never a payload, never stale
-			if (res.error === 'not-modified' && stale?.value) {
-				cache.set(key, stale.value, CACHE_TTL_HOURS * 3600_000);
-				return makeFetchResult(stale.value, params.sections);
-			}
-			if (!res.error) {
-				cache.set(key, res, CACHE_TTL_HOURS * 3600_000);
-				return makeFetchResult(res, params.sections);
-			}
-			if (stale?.value && !stale.value.error) {
-				return makeFetchResult(
-					{
-						...stale.value,
-						title: `${stale.value.title} [STALE — ~${Math.round(stale.ageHours)}h old, live fetch failed]`,
-					},
-					params.sections,
-				);
-			}
+			if (signal?.aborted) throw new Error(ABORT_ERROR);
 			return makeFetchResult(res, params.sections);
 		},
 		renderResult(result, options, theme) {

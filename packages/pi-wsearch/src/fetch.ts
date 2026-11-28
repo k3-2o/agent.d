@@ -1,4 +1,7 @@
-import { scrape } from './scrape';
+import { ABORT_ERROR } from './config';
+import { cacheKey, CACHE_TTL_HOURS, type TtlCache } from './cache';
+import { normalizeUrl } from './urls';
+import { scrape, type ScrapeOptions, type ScrapeResult } from './scrape';
 
 const MAX_FETCH_TEXT = 16000;
 
@@ -24,6 +27,49 @@ export interface FetchResult {
 	details: FetchDetails;
 	structuredContent: JsonValue;
 	isError?: boolean;
+}
+
+export interface FetchPageOptions {
+	allowPrivate?: boolean;
+	signal?: AbortSignal;
+	onCacheMiss?: () => void;
+	scrapePage?: (url: string, options: ScrapeOptions) => Promise<ScrapeResult>;
+}
+
+export async function fetchPageWithCache(
+	cache: Pick<TtlCache, 'get' | 'peekStale' | 'set'>,
+	url: string,
+	options: FetchPageOptions = {},
+): Promise<ScrapeResult> {
+	const key = cacheKey(['fetch', 'v3', normalizeUrl(url)]);
+	const cached = cache.get(key) as ScrapeResult | undefined;
+	if (cached) return cached;
+
+	options.onCacheMiss?.();
+	const stale = cache.peekStale(key) as { value: ScrapeResult; ageHours: number } | undefined;
+	const scrapePage = options.scrapePage ?? scrape;
+	const result = await scrapePage(url, {
+		allowPrivate: options.allowPrivate,
+		signal: options.signal,
+		validators: stale?.value.validators,
+	});
+	if (options.signal?.aborted) throw new Error(ABORT_ERROR);
+
+	if (result.error === 'not-modified' && stale?.value) {
+		cache.set(key, stale.value, CACHE_TTL_HOURS * 3600_000);
+		return stale.value;
+	}
+	if (!result.error) {
+		cache.set(key, result, CACHE_TTL_HOURS * 3600_000);
+		return result;
+	}
+	if (stale?.value && !stale.value.error) {
+		return {
+			...stale.value,
+			title: `${stale.value.title} [STALE — ~${Math.round(stale.ageHours)}h old, live fetch failed]`,
+		};
+	}
+	return result;
 }
 
 function fetchErrorResult(details: FetchDetails): FetchResult {
