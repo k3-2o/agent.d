@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { fuse, diversifyByHost, queryTermCoverage, coverageLow, type FusedHit } from '../src/fuse';
+import { fuse, diversifyByHost, queryTermCoverage, coverageLow, selectSearchResults, type FusedHit } from '../src/fuse';
 import { isJunk, normalizeUrl } from '../src/urls';
 
 function mkHit(url: string, engine: string, title = url, snippet = 's'): FusedHit {
@@ -189,6 +189,51 @@ describe('fuse', () => {
 		expect(fused[0].snippet).toBe('a much longer and more useful snippet');
 		expect(fused[0].title).toBe('Real Title');
 	});
+	test('selectSearchResults filters junk and diversifies before applying the result limit', () => {
+		const hits = [
+			{ ...mkHit('https://junk.com/x', 'a'), junk: true },
+			mkHit('https://same.com/a', 'a'),
+			mkHit('https://same.com/b', 'a'),
+			mkHit('https://same.com/c', 'a'),
+			mkHit('https://other.com/d', 'a'),
+		];
+
+		const result = selectSearchResults(hits, 'same other', 3);
+
+		expect(result.hits.map((hit) => hit.url)).toEqual([
+			'https://same.com/a',
+			'https://same.com/b',
+			'https://other.com/d',
+		]);
+		expect(result.coverageLow).toEqual([false, false, false]);
+	});
+
+	test('selectSearchResults limits results and aligns coverage flags with them', () => {
+		const hits = [
+			mkHit('https://relevant.com/a', 'a', 'pgvector halfvec indexing guide'),
+			mkHit('https://unrelated.com/b', 'a', 'A general database guide'),
+			mkHit('https://third.com/c', 'a', 'Another general database guide'),
+		];
+
+		const result = selectSearchResults(hits, 'pgvector halfvec indexing', 2);
+
+		expect(result.hits.map((hit) => hit.url)).toEqual(['https://relevant.com/a', 'https://unrelated.com/b']);
+		expect(result.coverageLow).toEqual([false, true]);
+	});
+
+	test('selectSearchResults preserves empty coverage flags without a query', () => {
+		const result = selectSearchResults([mkHit('https://example.com/', 'a')], '', 5);
+
+		expect(result.hits).toHaveLength(1);
+		expect(result.coverageLow).toEqual([]);
+	});
+
+	test('selectSearchResults returns no hits when every result is junk', () => {
+		const hits = [{ ...mkHit('https://junk.com/x', 'a'), junk: true }];
+
+		expect(selectSearchResults(hits, 'pgvector', 5).hits).toEqual([]);
+	});
+
 	test('diversifyByHost caps results per host', () => {
 		const hits = ['a', 'b', 'c', 'd'].map((p, i) => ({
 			...mkHit(`https://same.com/${p}`, 'a'),

@@ -326,3 +326,12 @@ export function diversifyByHost(hits: FusedHit[], maxPerHost = 2): FusedHit[] {
 	}
 	return out;
 }
+
+export function selectSearchResults(
+	hits: FusedHit[],
+	query: string,
+	maxResults: number,
+): { hits: FusedHit[]; coverageLow: boolean[] } {
+	const visible = diversifyByHost(hits.filter((hit) => !hit.junk)).slice(0, maxResults);
+	return { hits: visible, coverageLow: coverageLow(visible, query) };
+}

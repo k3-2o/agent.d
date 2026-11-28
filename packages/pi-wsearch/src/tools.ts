@@ -11,7 +11,7 @@ import { getConfig, PROVIDERS, disabledFlagPath, wsearchDir } from './config';
 import { ABORT_ERROR, DEFAULT_MAX_RESULTS } from './config';
 import { cacheKey, openCache, CACHE_TTL_HOURS } from './cache';
 import { runEngines, type EngineOutcome } from './engines';
-import { fuse, diversifyByHost, queryTermCoverage, coverageLow } from './fuse';
+import { fuse, queryTermCoverage, selectSearchResults } from './fuse';
 import { normalizeUrl } from './urls';
 import { buildSearchText } from './view';
 import { scrape } from './scrape';
@@ -136,13 +136,6 @@ function relaxQuery(query: string): string {
 	return stripped && stripped !== query ? stripped : dropRarestTerm(query);
 }
 
-function candidatePool(fused: ReturnType<typeof fuse>, maxResults: number) {
-	return diversifyByHost(
-		fused.filter((r) => !r.junk),
-		2,
-	).slice(0, Math.max(maxResults * 2, DEFAULT_MAX_RESULTS));
-}
-
 export function registerWebTools(pi: ExtensionAPI) {
 	const cache = openCache(getConfig().cacheDir + '/cache.json');
 	const exposure = existsSync(disabledFlagPath()) ? 'hidden' : 'direct';
@@ -187,23 +180,22 @@ export function registerWebTools(pi: ExtensionAPI) {
 			// signal may have fired mid-round: still an abort, never a results payload
 			if (signal?.aborted) throw new Error(ABORT_ERROR);
 			let fused = fuse(outcomes, params.query);
-			let candidates = candidatePool(fused, maxResults);
+			let selection = selectSearchResults(fused, params.query, maxResults);
 			let retryNote = '';
-			if (!candidates.length && !signal?.aborted) {
+			if (!selection.hits.length && !signal?.aborted) {
 				const relaxed = relaxQuery(params.query);
 				if (relaxed && relaxed !== params.query) {
 					const retryOutcomes = await runEngines({ query: relaxed, maxResults, signal });
 					if (!signal?.aborted) {
 						fused = fuse(retryOutcomes, relaxed);
-						candidates = candidatePool(fused, maxResults);
-						if (candidates.length) retryNote = `retried as "${relaxed}"`;
+						selection = selectSearchResults(fused, params.query, maxResults);
+						if (selection.hits.length) retryNote = `retried as "${relaxed}"`;
 					}
 				}
 			}
-			const visible = candidates.slice(0, params.max_results ?? DEFAULT_MAX_RESULTS);
+			const visible = selection.hits;
 			const enginesUsed = [...new Set(fused.flatMap((r) => r.engines))];
 			const offtopic = visible.length > 0 && queryTermCoverage(visible, params.query) < 0.5;
-			const lowCoverage = coverageLow(visible, params.query);
 			visible.forEach((r, i) => {
 				lastSearch.urlRank.set(normalizeUrl(r.url), {
 					rank: i + 1,
@@ -238,7 +230,7 @@ export function registerWebTools(pi: ExtensionAPI) {
 						engines: r.engines,
 						ranks: r.engineRanks,
 						score: r.finalScore,
-						...(lowCoverage[i] ? { coverage_low: true } : {}),
+						...(selection.coverageLow[i] ? { coverage_low: true } : {}),
 					})),
 				},
 			};
