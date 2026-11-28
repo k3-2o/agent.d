@@ -1,7 +1,5 @@
 /**
- * Rendering contract for the collapse-dimming feature (spec: .agents/specs/collapse-dimming).
- * When a tool call is COLLAPSED every tool-output content line renders dim; EXPANDED output
- * keeps its existing per-line coloring. Truncation geometry and hint behavior are untouched.
+ * Tool result renderers preserve full expanded formatting in both Pi expansion states.
  */
 import { describe, expect, test, beforeAll } from 'bun:test';
 import { initTheme } from '@earendil-works/pi-coding-agent';
@@ -13,8 +11,6 @@ beforeAll(() => initTheme());
 // Real SGR so the markers survive pi-tui Text's ANSI-aware re-wrapping.
 const DIM = '\u001b[2m';
 const ACCENT = '\u001b[31m';
-const WARNING = '\u001b[33m';
-const TOOLOUTPUT = '\u001b[96m';
 const reset = '\u001b[0m';
 const esc = (n: number, s: string) => `\u001b[${n}m${s}${reset}`;
 /** Fake theme: distinct real SGR per style key. */
@@ -60,17 +56,14 @@ function contentLines(lines: string[]): string[] {
 function isHint(l: string): boolean {
 	return l.includes('more lines');
 }
-function allDim(lines: string[]): boolean {
-	return lines.every((l) => l.includes(DIM));
-}
 function anyContain(lines: string[], token: string): boolean {
 	return lines.some((l) => l.includes(token));
 }
 
-describe('collapse-dimming: WebSearch', () => {
+describe('WebSearch result rendering', () => {
 	const { WebSearch } = tools();
 
-	test('collapsed truncated output renders every shown line dim, no accent/warning/default', () => {
+	test('collapsed output is empty and expansion shows full formatted output', () => {
 		const raw = buildSearchText(
 			{
 				hits: Array.from({ length: 6 }, (_, i) => ({
@@ -92,50 +85,11 @@ describe('collapse-dimming: WebSearch', () => {
 			},
 			60,
 		);
-		const lines = render(WebSearch, raw, false);
-		const content = contentLines(lines);
-		expect(content.length).toBeGreaterThan(0);
-		// Truncated: there is a hint, and every content line shown is dim.
-		expect(lines.some(isHint)).toBe(true);
-		expect(allDim(content)).toBe(true);
-		expect(anyContain(content, ACCENT)).toBe(false);
-		expect(anyContain(content, WARNING)).toBe(false);
-	});
-
-	test('collapsed output that already fits the preview window is still all dim', () => {
-		const raw = buildSearchText(
-			{
-				hits: [
-					{
-						title: 'T1',
-						url: 'https://ex.com/1',
-						snippet: 'short',
-						engines: ['serper'],
-						engineRanks: [{ engine: 'serper', rank: 1 }],
-						rrfScore: 0,
-						finalScore: 1,
-						junk: false,
-					},
-				],
-				enginesUsed: ['serper'],
-				errored: [],
-				fatal: undefined,
-			},
-			200,
-		);
-		const lines = render(WebSearch, raw, false, 200);
-		const content = contentLines(lines); // auto-fills to full content, still folded
-		expect(allDim(content)).toBe(true);
-		expect(anyContain(content, ACCENT)).toBe(false);
-	});
-
-	test('collapsed output dims the truncation marker line, not warning', () => {
-		const raw = `# Title\n## 1. A chapter\nsome body\n\n…[truncated]\n\n## 2. Next\nmore body`;
-		const lines = render(WebSearch, raw, false, 40);
-		const marker = contentLines(lines).find((l) => l.includes('…[truncated]'));
-		expect(marker).toBeDefined();
-		expect(marker!.includes(DIM)).toBe(true);
-		expect(marker!.includes(WARNING)).toBe(false);
+		const collapsed = render(WebSearch, raw, false);
+		const expanded = render(WebSearch, raw, true);
+		expect(collapsed.map(strip).join('').trim()).toBe('');
+		expect(expanded.some(isHint)).toBe(false);
+		expect(expanded.length).toBeGreaterThan(7);
 	});
 
 	test('expanded output keeps full per-line coloring (chapter accent, tag bold, index dim, meta default)', () => {
@@ -178,15 +132,14 @@ describe('collapse-dimming: WebSearch', () => {
 		expect(content.some((l) => strip(l).startsWith('## ') && l.includes(ACCENT))).toBe(true);
 		// a TOC index row renders dim (existing behavior, preserved)
 		expect(content.some((l) => /^\s*\d+\. /.test(strip(l)) && !l.startsWith('##') && l.includes(DIM))).toBe(true);
-		// NOT all dim: an accent chapter line is genuinely full color, not the collapsed preview
 		expect(content.some((l) => !l.includes(DIM))).toBe(true);
 	});
 });
 
-describe('collapse-dimming: WebFetch', () => {
+describe('WebFetch result rendering', () => {
 	const { WebFetch } = tools();
 
-	test('collapsed output renders every shown content line dim, no toolOutput/accent', () => {
+	test('collapsed output is empty and expansion shows full formatted output', () => {
 		const raw = [
 			'# Page Title',
 			'indices - 0 - 4 sections',
@@ -197,11 +150,11 @@ describe('collapse-dimming: WebFetch', () => {
 			'## [1] Another heading',
 			'more body content for the second section to fill preview space',
 		].join('\n');
-		const lines = render(WebFetch, raw, false, 60);
-		const content = contentLines(lines);
-		expect(anyContain(content, TOOLOUTPUT)).toBe(false);
-		expect(anyContain(content, ACCENT)).toBe(false);
-		expect(allDim(content)).toBe(true);
+		const collapsed = render(WebFetch, raw, false, 60);
+		const expanded = render(WebFetch, raw, true, 60);
+		expect(collapsed.map(strip).join('').trim()).toBe('');
+		expect(expanded.some(isHint)).toBe(false);
+		expect(expanded.length).toBeGreaterThan(7);
 	});
 
 	test('expanded output keeps colorizedResult styling (accent headings, italic outline indices)', () => {

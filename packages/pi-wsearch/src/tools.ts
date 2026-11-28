@@ -15,14 +15,7 @@ import { fuse, queryTermCoverage, selectSearchResults } from './fuse';
 import { normalizeUrl } from './urls';
 import { buildSearchText } from './view';
 
-import {
-	colorizedResult,
-	italicizeIndices,
-	previewWithHint,
-	resultText,
-	terminalWrapWidth,
-	WrappedSearchText,
-} from './render';
+import { colorizedResult, italicizeIndices, resultText, terminalWrapWidth, WrappedSearchText } from './render';
 import { fetchPageWithCache, makeFetchResult } from './fetch';
 import { handleLogin, handleLogout, websearchStatusLine } from './login';
 
@@ -236,7 +229,8 @@ export function registerWebTools(pi: ExtensionAPI) {
 			};
 		},
 		renderResult(result, options, theme) {
-			return new WrappedSearchText(resultText(result), theme, options.expanded);
+			if (!options.expanded) return new Text('', 0, 0);
+			return new WrappedSearchText(resultText(result), theme);
 		},
 	});
 
@@ -275,9 +269,8 @@ export function registerWebTools(pi: ExtensionAPI) {
 			return makeFetchResult(res, params.sections);
 		},
 		renderResult(result, options, theme) {
+			if (!options.expanded) return new Text('', 0, 0);
 			const raw = italicizeIndices(resultText(result), theme);
-			const lines = raw.split('\n');
-			if (!options.expanded) return new Text(previewWithHint(lines, theme), 0, 0);
 			return new Text(colorizedResult(raw, theme), 0, 0);
 		},
 	});
