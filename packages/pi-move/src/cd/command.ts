@@ -1,6 +1,6 @@
 import type { ExtensionCommandContext, ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { shortenPath } from '../fs/path.ts';
-import { notifyBestEffort, switchToFreshSession } from '../session/switch.ts';
+import { notifyBestEffort, waitWhenStreaming, switchToFreshSession } from '../session/switch.ts';
 import { pickTarget } from '../ui/overlay.ts';
 import { resolveTarget, targetContext } from './executor.ts';
 
@@ -11,7 +11,6 @@ export function registerCdCommand(pi: ExtensionAPI): void {
 			return null;
 		},
 		handler: async (args, ctx) => {
-			await ctx.waitForIdle();
 			const rawTarget = await pickTarget(args, ctx, 'Move to directory');
 			if (rawTarget === undefined) return;
 			await cdTo(rawTarget, ctx, ctx.sessionManager.getSessionFile());
@@ -24,6 +23,8 @@ export async function cdTo(
 	ctx: ExtensionCommandContext,
 	parentSessionFile: string | undefined,
 ): Promise<void> {
+	ctx.ui.notify('Switching directory…', 'info');
+	await waitWhenStreaming(ctx, 'Switching when done');
 	const target = await resolveTarget(rawTarget, targetContext(ctx));
 	if (target === null) return;
 	const outcome = await switchToFreshSession(

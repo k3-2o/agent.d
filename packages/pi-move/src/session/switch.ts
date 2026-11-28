@@ -1,3 +1,4 @@
+import { getKeybindings } from '@earendil-works/pi-tui';
 import type { ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 import { createSessionInDir, type CreateSessionOptions } from './factory.ts';
 
@@ -11,6 +12,49 @@ export function notifyBestEffort(
 	try {
 		ctx.ui.notify(message, level);
 	} catch {}
+}
+
+const KEY_DISPLAY: Record<string, string> = {
+	escape: 'Esc',
+	esc: 'Esc',
+	enter: 'Enter',
+	return: 'Enter',
+	tab: 'Tab',
+	space: 'Space',
+	backspace: 'Backspace',
+	delete: 'Delete',
+	insert: 'Insert',
+	home: 'Home',
+	end: 'End',
+	pageUp: 'PgUp',
+	pageDown: 'PgDn',
+	up: 'Up',
+	down: 'Down',
+	left: 'Left',
+	right: 'Right',
+};
+
+function displayKey(part: string): string {
+	const known = KEY_DISPLAY[part];
+	if (known) return known;
+	if (part.length === 1) return part.toUpperCase();
+	return part.charAt(0).toUpperCase() + part.slice(1);
+}
+
+function interruptKey(): string {
+	try {
+		const keys = getKeybindings().getKeys('app.interrupt');
+		if (keys.length === 0) return 'Esc';
+		return keys.map((k) => k.split('+').map(displayKey).join('+')).join('/');
+	} catch {
+		return 'Esc';
+	}
+}
+
+export async function waitWhenStreaming(ctx: ExtensionCommandContext, action: string): Promise<void> {
+	if (ctx.isIdle()) return;
+	notifyBestEffort(ctx, `${action} (${interruptKey()} to interrupt)`, 'warning');
+	await ctx.waitForIdle();
 }
 
 export async function switchToFreshSession(

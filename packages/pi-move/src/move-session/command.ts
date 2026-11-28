@@ -7,7 +7,7 @@ import { resolveTarget, targetContext } from '../cd/executor.ts';
 import { removeFileBestEffort } from '../fs/cache.ts';
 import { shortenPath } from '../fs/path.ts';
 import { hasRealMessages } from '../session/cleanup.ts';
-import { notifyBestEffort } from '../session/switch.ts';
+import { notifyBestEffort, waitWhenStreaming } from '../session/switch.ts';
 import { pickTarget } from '../ui/overlay.ts';
 
 export function registerMoveCommand(pi: ExtensionAPI): void {
@@ -17,8 +17,6 @@ export function registerMoveCommand(pi: ExtensionAPI): void {
 			return null;
 		},
 		handler: async (args, ctx) => {
-			await ctx.waitForIdle();
-
 			const sm = ctx.sessionManager;
 			const sourceFile = sm.getSessionFile();
 			const header = sm.getHeader();
@@ -57,6 +55,9 @@ export function registerMoveCommand(pi: ExtensionAPI): void {
 			}
 
 			ctx.ui.notify(`Relocating session to ${shortenPath(target)}…`, 'info');
+
+			await waitWhenStreaming(ctx, 'Moving when done');
+
 			try {
 				relocateSession({ sourceFile, targetFile: destFile, targetCwd: target, header, currentLeafId: sm.getLeafId() });
 			} catch (err) {

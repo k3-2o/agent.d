@@ -1,0 +1,80 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { SessionManager, type ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import { registerMoveCommand } from '../src/move-session/command.ts';
+
+let root: string | undefined;
+let destinationFile: string | undefined;
+let previousAgentDir: string | undefined;
+
+afterEach(() => {
+	if (root) fs.rmSync(root, { recursive: true, force: true });
+	if (destinationFile) fs.rmSync(destinationFile, { force: true });
+	root = undefined;
+	destinationFile = undefined;
+	if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+	else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+	previousAgentDir = undefined;
+});
+
+describe('/move while streaming', () => {
+	test('waits before creating a destination copy and moves the final session contents', async () => {
+		root = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-move-command-'));
+		previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+		process.env.PI_CODING_AGENT_DIR = path.join(root, 'agent');
+		const sourceCwd = path.join(root, 'source');
+		const sourceBucket = path.join(root, 'source-sessions');
+		const targetCwd = path.join(root, 'target');
+		fs.mkdirSync(sourceCwd);
+		fs.mkdirSync(sourceBucket);
+		fs.mkdirSync(targetCwd);
+
+		const manager = SessionManager.create(sourceCwd, sourceBucket);
+		const header = manager.getHeader();
+		const sourceFile = manager.getSessionFile();
+		if (!header || !sourceFile) throw new Error('Failed to allocate source session');
+		fs.writeFileSync(sourceFile, `${JSON.stringify(header)}\nsource contents\n`);
+		const destinationDir = path.dirname(SessionManager.create(targetCwd).getSessionFile() as string);
+		fs.mkdirSync(destinationDir, { recursive: true });
+
+		let command: { handler(args: string, ctx: unknown): Promise<void> } | undefined;
+		const pi = {
+			registerCommand: (_name: string, definition: typeof command) => {
+				command = definition;
+			},
+		} as unknown as ExtensionAPI;
+		registerMoveCommand(pi);
+		if (!command) throw new Error('Move command was not registered');
+
+		let destinationExistedWhileWaiting: boolean | undefined;
+		const ui = { notify: () => {}, confirm: async () => true };
+		const ctx = {
+			cwd: sourceCwd,
+			sessionManager: {
+				getSessionFile: () => sourceFile,
+				getHeader: () => header,
+				getLeafId: () => 'leaf-id',
+				getEntries: () => [{ type: 'message', message: { role: 'user' } }],
+			},
+			ui,
+			isIdle: () => false,
+			waitForIdle: async () => {
+				destinationExistedWhileWaiting = fs.readdirSync(destinationDir).some((name) => name.includes(header.id));
+				fs.appendFileSync(sourceFile, 'final streaming contents\n');
+			},
+			switchSession: async (file: string, options: { withSession(ctx: { ui: typeof ui }): Promise<void> }) => {
+				destinationFile = file;
+				await options.withSession({ ui });
+				return { cancelled: false };
+			},
+		};
+
+		await command.handler(targetCwd, ctx);
+
+		expect(destinationExistedWhileWaiting).toBe(false);
+		expect(fs.readFileSync(destinationFile, 'utf8')).toContain('final streaming contents');
+		expect(fs.existsSync(sourceFile)).toBe(false);
+	});
+});
