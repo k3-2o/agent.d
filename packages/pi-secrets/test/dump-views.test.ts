@@ -82,6 +82,28 @@ describe("phase 10 - dump-format decode views", () => {
 		expect(out).toContain(b64);
 	});
 
+	test("ordinary URL version passwords are redacted locally but not captured globally", () => {
+		const o = obf();
+		const version = "2026.5.0-Rc1";
+		const out = scrubString(o, `postgres://user:${version}@host.example/db`);
+
+		expect(out).not.toContain(version);
+		expect(o.isKnown(version)).toBe(false);
+		expect(scrubString(o, `echo ${version}`)).toContain(version);
+	});
+
+	test("decoded dump URL version passwords are captured globally", () => {
+		const o = obf();
+		const version = "2026.5.0-Rc1";
+		const url = `postgres://user:${version}@host.example/db`;
+		const hex = [...url].map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join(" ");
+		const out = scrubString(o, hex);
+
+		expect(out).not.toContain(version);
+		expect(o.isKnown(version)).toBe(true);
+		expect(scrubString(o, `echo ${version}`)).not.toContain(version);
+	});
+
 	test("hex MAC address does not false positive", () => {
 		const o = obf([{ content: "00:11:22:33:44:55" }]);
 		const macHex = "00 11 22 33 44 55";

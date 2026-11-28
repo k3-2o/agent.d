@@ -159,10 +159,12 @@ export function hashShapes(obfuscator: SecretObfuscator, text: string): string {
 	return text;
 }
 
+type CaptureSource = "ordinary-text" | "decoded-dump";
+
 export function captureUnregistered(
 	obfuscator: SecretObfuscator,
 	text: string,
-	options: { skipValueVeto?: boolean } = {},
+	source: CaptureSource = "ordinary-text",
 ): string {
 	if (text.length === 0) return text;
 	evictContradicted(obfuscator, text);
@@ -170,7 +172,7 @@ export function captureUnregistered(
 	const tryCapture = (value: string, friendlyName?: string): void => {
 		if (value.includes("$$")) return;
 		if (isLegacyRedacted(value)) return;
-		if (!options.skipValueVeto && valueVetoesRedaction(value)) return;
+		if (source === "ordinary-text" && valueVetoesRedaction(value)) return;
 		if (obfuscator.isKnown(value)) return;
 		if (seen.has(value)) return;
 		seen.add(value);
@@ -192,9 +194,7 @@ export function captureUnregistered(
 
 export function scrubString(obfuscator: SecretObfuscator, text: string): string {
 	if (text.length === 0) return text;
-	const out = foldDumpViews(obfuscator, text, (folded) =>
-		captureUnregistered(obfuscator, folded, { skipValueVeto: true }),
-	);
+	const out = foldDumpViews(obfuscator, text, (folded) => captureUnregistered(obfuscator, folded, "decoded-dump"));
 	captureUnregistered(obfuscator, out);
 	const hashed = obfuscator.obfuscate(out);
 	return hashShapes(obfuscator, hashed);
