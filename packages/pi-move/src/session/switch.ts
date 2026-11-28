@@ -4,6 +4,13 @@ import { createSessionInDir, type CreateSessionOptions } from './factory.ts';
 
 export type CdOutcome = 'switched' | 'cancelled' | 'failed';
 
+type SessionSwitchResult = { status: 'switched' | 'cancelled' } | { status: 'failed'; error: unknown };
+
+interface SessionSwitchOptions {
+	onSwitched?: (freshCtx: ExtensionCommandContext) => void | Promise<void>;
+	onDiscarded(): void;
+}
+
 export function notifyBestEffort(
 	ctx: ExtensionCommandContext,
 	message: string,
@@ -57,6 +64,30 @@ export async function waitWhenStreaming(ctx: ExtensionCommandContext, action: st
 	await ctx.waitForIdle();
 }
 
+export async function switchSessionFile(
+	file: string,
+	ctx: ExtensionCommandContext,
+	options: SessionSwitchOptions,
+): Promise<SessionSwitchResult> {
+	try {
+		const result = await ctx.switchSession(file, {
+			withSession: async (freshCtx) => {
+				try {
+					await options.onSwitched?.(freshCtx);
+				} catch {}
+			},
+		});
+		if (result.cancelled) {
+			options.onDiscarded();
+			return { status: 'cancelled' };
+		}
+		return { status: 'switched' };
+	} catch (error) {
+		options.onDiscarded();
+		return { status: 'failed', error };
+	}
+}
+
 export async function switchToFreshSession(
 	targetDir: string,
 	ctx: ExtensionCommandContext,
@@ -70,22 +101,16 @@ export async function switchToFreshSession(
 		ctx.ui.notify(`Failed to create session: ${err instanceof Error ? err.message : String(err)}`, 'error');
 		return 'failed';
 	}
-	try {
-		const result = await ctx.switchSession(created.file, {
-			withSession: async (freshCtx) => {
-				try {
-					await onSwitched?.(freshCtx);
-				} catch {}
-			},
-		});
-		if (result.cancelled) {
-			created.abandon();
-			return 'cancelled';
-		}
-		return 'switched';
-	} catch (err) {
-		created.abandon();
-		notifyBestEffort(ctx, `Failed to switch: ${err instanceof Error ? err.message : String(err)}`, 'error');
-		return 'failed';
+	const result = await switchSessionFile(created.file, ctx, {
+		onSwitched,
+		onDiscarded: created.abandon,
+	});
+	if (result.status === 'failed') {
+		notifyBestEffort(
+			ctx,
+			`Failed to switch: ${result.error instanceof Error ? result.error.message : String(result.error)}`,
+			'error',
+		);
 	}
+	return result.status;
 }

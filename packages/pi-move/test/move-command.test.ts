@@ -6,75 +6,94 @@ import { SessionManager, type ExtensionAPI } from '@earendil-works/pi-coding-age
 import { registerMoveCommand } from '../src/move-session/command.ts';
 
 let root: string | undefined;
-let destinationFile: string | undefined;
 let previousAgentDir: string | undefined;
 
 afterEach(() => {
 	if (root) fs.rmSync(root, { recursive: true, force: true });
-	if (destinationFile) fs.rmSync(destinationFile, { force: true });
 	root = undefined;
-	destinationFile = undefined;
 	if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
 	else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
 	previousAgentDir = undefined;
 });
 
-describe('/move while streaming', () => {
-	test('waits before creating a destination copy and moves the final session contents', async () => {
-		root = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-move-command-'));
-		previousAgentDir = process.env.PI_CODING_AGENT_DIR;
-		process.env.PI_CODING_AGENT_DIR = path.join(root, 'agent');
-		const sourceCwd = path.join(root, 'source');
-		const sourceBucket = path.join(root, 'source-sessions');
-		const targetCwd = path.join(root, 'target');
-		fs.mkdirSync(sourceCwd);
-		fs.mkdirSync(sourceBucket);
-		fs.mkdirSync(targetCwd);
+async function invokeMove(switchBehavior: 'success' | 'cancel' | 'fail') {
+	root = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-move-command-'));
+	previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+	process.env.PI_CODING_AGENT_DIR = path.join(root, 'agent');
+	const sourceCwd = path.join(root, 'source');
+	const sourceBucket = path.join(root, 'source-sessions');
+	const targetCwd = path.join(root, 'target');
+	fs.mkdirSync(sourceCwd);
+	fs.mkdirSync(sourceBucket);
+	fs.mkdirSync(targetCwd);
 
-		const manager = SessionManager.create(sourceCwd, sourceBucket);
-		const header = manager.getHeader();
-		const sourceFile = manager.getSessionFile();
-		if (!header || !sourceFile) throw new Error('Failed to allocate source session');
-		fs.writeFileSync(sourceFile, `${JSON.stringify(header)}\nsource contents\n`);
-		const destinationDir = path.dirname(SessionManager.create(targetCwd).getSessionFile() as string);
-		fs.mkdirSync(destinationDir, { recursive: true });
+	const manager = SessionManager.create(sourceCwd, sourceBucket);
+	const header = manager.getHeader();
+	const sourceFile = manager.getSessionFile();
+	if (!header || !sourceFile) throw new Error('Failed to allocate source session');
+	fs.writeFileSync(sourceFile, `${JSON.stringify(header)}\nsource contents\n`);
+	const destinationDir = path.dirname(SessionManager.create(targetCwd).getSessionFile() as string);
+	fs.mkdirSync(destinationDir, { recursive: true });
 
-		let command: { handler(args: string, ctx: unknown): Promise<void> } | undefined;
-		const pi = {
-			registerCommand: (_name: string, definition: typeof command) => {
-				command = definition;
-			},
-		} as unknown as ExtensionAPI;
-		registerMoveCommand(pi);
-		if (!command) throw new Error('Move command was not registered');
+	let destinationFile: string | undefined;
+	let destinationExistedWhileWaiting: boolean | undefined;
+	const notifications: string[] = [];
+	let command: { handler(args: string, ctx: unknown): Promise<void> } | undefined;
+	const pi = {
+		registerCommand: (_name: string, definition: typeof command) => {
+			command = definition;
+		},
+	} as unknown as ExtensionAPI;
+	registerMoveCommand(pi);
+	if (!command) throw new Error('Move command was not registered');
 
-		let destinationExistedWhileWaiting: boolean | undefined;
-		const ui = { notify: () => {}, confirm: async () => true };
-		const ctx = {
-			cwd: sourceCwd,
-			sessionManager: {
-				getSessionFile: () => sourceFile,
-				getHeader: () => header,
-				getLeafId: () => 'leaf-id',
-				getEntries: () => [{ type: 'message', message: { role: 'user' } }],
-			},
-			ui,
-			isIdle: () => false,
-			waitForIdle: async () => {
-				destinationExistedWhileWaiting = fs.readdirSync(destinationDir).some((name) => name.includes(header.id));
-				fs.appendFileSync(sourceFile, 'final streaming contents\n');
-			},
-			switchSession: async (file: string, options: { withSession(ctx: { ui: typeof ui }): Promise<void> }) => {
-				destinationFile = file;
-				await options.withSession({ ui });
-				return { cancelled: false };
-			},
-		};
+	const ui = { notify: (message: string) => notifications.push(message), confirm: async () => true };
+	const ctx = {
+		cwd: sourceCwd,
+		sessionManager: {
+			getSessionFile: () => sourceFile,
+			getHeader: () => header,
+			getLeafId: () => 'leaf-id',
+			getEntries: () => [{ type: 'message', message: { role: 'user' } }],
+		},
+		ui,
+		isIdle: () => false,
+		waitForIdle: async () => {
+			destinationExistedWhileWaiting = fs.readdirSync(destinationDir).some((name) => name.includes(header.id));
+			fs.appendFileSync(sourceFile, 'final streaming contents\n');
+		},
+		switchSession: async (file: string, options: { withSession(ctx: { ui: typeof ui }): Promise<void> }) => {
+			destinationFile = file;
+			if (switchBehavior === 'fail') throw new Error('switch failed');
+			if (switchBehavior === 'cancel') return { cancelled: true };
+			await options.withSession({ ui });
+			return { cancelled: false };
+		},
+	};
 
-		await command.handler(targetCwd, ctx);
+	await command.handler(targetCwd, ctx);
+	return { destinationExistedWhileWaiting, destinationFile, notifications, sourceFile };
+}
 
-		expect(destinationExistedWhileWaiting).toBe(false);
-		expect(fs.readFileSync(destinationFile, 'utf8')).toContain('final streaming contents');
-		expect(fs.existsSync(sourceFile)).toBe(false);
+describe('/move', () => {
+	test('waits before creating a destination copy and moves final session contents', async () => {
+		const result = await invokeMove('success');
+		expect(result.destinationExistedWhileWaiting).toBe(false);
+		expect(fs.readFileSync(result.destinationFile as string, 'utf8')).toContain('final streaming contents');
+		expect(fs.existsSync(result.sourceFile)).toBe(false);
+	});
+
+	test('keeps the source and removes the destination when switching is cancelled', async () => {
+		const result = await invokeMove('cancel');
+		expect(fs.existsSync(result.sourceFile)).toBe(true);
+		expect(fs.existsSync(result.destinationFile as string)).toBe(false);
+		expect(result.notifications).toContain('Move cancelled');
+	});
+
+	test('keeps the source and removes the destination when switching fails', async () => {
+		const result = await invokeMove('fail');
+		expect(fs.existsSync(result.sourceFile)).toBe(true);
+		expect(fs.existsSync(result.destinationFile as string)).toBe(false);
+		expect(result.notifications.some((message) => message.includes('Move failed: switch failed'))).toBe(true);
 	});
 });
