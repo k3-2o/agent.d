@@ -58,7 +58,7 @@ export const FETCH_PARAMS = Type.Object(
 		url: Type.String({
 			minLength: 8,
 			maxLength: 800,
-			description: 'Absolute http(s) URL of the page to fetch.',
+			description: 'Absolute HTTP(S) URL of an HTML, plain-text, or Markdown page.',
 		}),
 		sections: Type.Array(Type.Integer({ minimum: 0 }), {
 			minItems: 1,
