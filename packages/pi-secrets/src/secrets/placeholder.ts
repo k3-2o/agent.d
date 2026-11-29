@@ -131,7 +131,7 @@ export function labelCollidesWithAnySecret(sanitizedLabel: string, values: Reado
 	return false;
 }
 
-export function secretEntryNeedsPlaceholderKey(entry: SecretEntry): boolean {
+function secretEntryNeedsPlaceholderKey(entry: SecretEntry): boolean {
 	if ((entry.mode ?? "obfuscate") === "obfuscate") {
 		if (entry.type === "regex") return true;
 		return entry.content.length >= MIN_OBFUSCATE_SECRET_LEN;

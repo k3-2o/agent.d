@@ -134,7 +134,6 @@ type RawSecretEntry = Omit<SecretEntry, "friendlyName"> & { friendlyName?: unkno
 
 export { type SecretEntry, SecretObfuscator } from "./obfuscator";
 export * from "./patterns";
-export { secretEntriesNeedPlaceholderKey, secretEntryNeedsPlaceholderKey } from "./placeholder";
 
 export async function loadSecrets(cwd: string, agentDir: string): Promise<SecretEntry[]> {
 	const projectPath = path.join(cwd, "secrets.yml");
