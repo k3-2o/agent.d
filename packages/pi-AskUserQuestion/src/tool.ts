@@ -42,9 +42,8 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
     name: "AskUserQuestion",
     label: "Ask User Question",
     description:
-      "Pause execution and ask the user a question. Ask only when the answer would change what you do next " +
-      "and guessing is costly or hard to reverse; otherwise pick a safe reversible default. " +
-      "Every question must target a real ambiguity.",
+      "Pause to ask only when a real ambiguity could change your next action and guessing would be costly or hard to reverse. " +
+      "Otherwise, choose a safe, reversible default.",
     parameters: askUserQuestionParamsSchema,
     promptSnippet: "Ask the user a question",
     executionMode: "sequential",
