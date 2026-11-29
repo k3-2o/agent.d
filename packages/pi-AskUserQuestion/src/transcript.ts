@@ -6,6 +6,7 @@ import {
 import { Text, type Component, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { CanonicalQuestion, AskUserQuestionResult } from "./types";
 import { canonicalize, displayOptionLabels, sanitizeForDisplay } from "./normalize";
+import { interpretResultItem } from "./result-interpretation";
 import { clipToCells, wordWrap } from "./text-layout";
 
 function padToWidth(line: string, width: number): string {
@@ -251,29 +252,28 @@ function answerLines(result: AgentToolResult<AskUserQuestionResult>, theme: Them
   for (const item of details.results) {
     const header = item.header ? theme.fg("muted", `[${item.header}] `) : "";
     const scope = multiple ? `${header}${theme.fg("text", item.question)} \u2192 ` : "";
+    const displayLabels = displayOptionLabels(
+      item.options.map((option) => ({
+        label: option.label,
+        value: option.value ?? option.label,
+      })),
+      item.recommended,
+    );
+    const interpretation = interpretResultItem(item, displayLabels);
 
-    if (item.customInput !== undefined) {
-      const [first, ...rest] = item.customInput.split("\n");
+    if (interpretation.kind === "custom") {
+      const [first, ...rest] = interpretation.text.split("\n");
       lines.push(
         `${scope}${theme.fg("success", "\u2713")} ${theme.fg("muted", "(custom)")} ${theme.fg("text", first ?? "")}`,
       );
       for (const line of rest) lines.push(`    ${theme.fg("text", line)}`);
-    } else if (item.selectedLabels.length > 0) {
-      const shown = displayOptionLabels(
-        item.options.map((option) => ({
-          label: option.label,
-          value: option.value ?? option.label,
-        })),
-        item.recommended,
-      );
-      const labels = item.selectedLabels.map((raw) => {
-        const index = item.options.findIndex((option) => option.label === raw);
-        return index >= 0 ? (shown[index] ?? raw) : raw;
-      });
-      const answer = item.multi ? labels.join(", ") : (labels[0] ?? item.selectedLabels[0] ?? "");
+    } else if (interpretation.kind === "selected") {
+      const answer = item.multi
+        ? interpretation.labels.join(", ")
+        : (interpretation.labels[0] ?? item.selectedLabels[0] ?? "");
       lines.push(`${scope}${theme.fg("success", "\u2713")} ${theme.fg("toolOutput", answer)}`);
     } else {
-      const reason = item.unanswered ? "skipped - no answer" : "unanswered";
+      const reason = interpretation.wasSkipped ? "skipped - no answer" : "unanswered";
       lines.push(`${scope}${theme.fg("warning", `\u2717 ${reason}`)}`);
     }
   }

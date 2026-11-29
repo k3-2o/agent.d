@@ -1,5 +1,6 @@
-import type { CanonicalQuestion, ResultItem } from "./types";
 import { displayOptionLabels } from "./normalize";
+import { interpretResultItem } from "./result-interpretation";
+import type { CanonicalQuestion, ResultItem } from "./types";
 
 export const CANCELLED_TEXT =
   "User cancelled the question. Do not proceed with assumptions - wait for the user's next instruction.";
@@ -9,27 +10,21 @@ export const CANCELLED_BEFORE_DISPLAY_TEXT =
   "assumptions - wait for the user's next instruction.";
 
 export function formatResultItem(item: ResultItem, canonical?: CanonicalQuestion): string {
-  if (item.customInput !== undefined) {
-    const input = item.customInput
+  const displayLabels = canonical
+    ? displayOptionLabels(canonical.options, canonical.recommended)
+    : (item.options?.map((option) => option.label) ?? []);
+  const interpretation = interpretResultItem(item, displayLabels);
+  if (interpretation.kind === "custom") {
+    const input = interpretation.text
       .split("\n")
       .map((line) => `  ${line}`)
       .join("\n");
-    return [`${item.id} (custom):\n${input}`].join("\n");
+    return `${item.id} (custom):\n${input}`;
   }
-  if (item.selectedLabels.length > 0) {
-    const display = canonical
-      ? displayOptionLabels(canonical.options, canonical.recommended)
-      : item.options.map((option) => option.label);
-    const shown = item.selectedLabels.map((label) => {
-      const index = item.options.findIndex((option) => option.label === label);
-      return index >= 0 ? (display[index] ?? label) : label;
-    });
-    return [`${item.id}: ${shown.join(", ")}`].join("\n");
+  if (interpretation.kind === "selected") {
+    return `${item.id}: ${interpretation.labels.join(", ")}`;
   }
-  if (item.unanswered) {
-    return `${item.id}: (skipped, no answer)`;
-  }
-  return `${item.id}: (cancelled)`;
+  return interpretation.wasSkipped ? `${item.id}: (skipped, no answer)` : `${item.id}: (cancelled)`;
 }
 
 function indented(value: string | undefined): string | undefined {
@@ -41,15 +36,16 @@ function indented(value: string | undefined): string | undefined {
 }
 
 export function buildSingleResponse(item: ResultItem): string {
-  if (item.customInput !== undefined) {
-    const input = indented(item.customInput) ?? "";
+  const interpretation = interpretResultItem(
+    item,
+    item.options?.map((option) => option.label) ?? [],
+  );
+  if (interpretation.kind === "custom") {
+    const input = indented(interpretation.text) ?? "";
     return `User provided custom input: ${input}`;
   }
-  const parts: string[] = [];
-  if (item.selectedLabels.length > 0) {
-    const selectedText = `User selected: ${item.selectedLabels.join(", ")}`;
-    parts.push(selectedText);
+  if (interpretation.kind === "selected") {
+    return `User selected: ${interpretation.labels.join(", ")}`;
   }
-  if (parts.length > 0) return parts.join("\n");
   return "User cancelled the question";
 }
