@@ -24,5 +24,5 @@ function lcsLength(a: string, b: string): number {
     curr = tmp;
     curr.fill(0);
   }
-  return Math.max(...prev, 0);
+  return prev[n];
 }
