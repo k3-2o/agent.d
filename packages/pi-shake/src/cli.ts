@@ -1,28 +1,13 @@
 import type { ExtensionAPI, ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 import { LOG_TYPE, MODES, PROFILES, SCOPE_NAMES, CHARS_PER_TOKEN } from './constants.ts';
 import type { Mode, ProfileName, ScopeName } from './constants.ts';
-import {
-	activeEditTargets,
-	describePlan,
-	planElide,
-	planImages,
-	planThinking,
-	rawContent,
-	shakeLogs,
-	shakeWall,
-} from './plans.ts';
+import { analyzeShakeState, describePlan, planScope, rawContent } from './plans.ts';
 import { resolveProfileFromFiles, writeProfileToSettings } from './settings.ts';
+import type { ShakeLog } from './plans.ts';
 import type { Entry, PlanEdit } from './types.ts';
 
 interface SessionManagerWithEdits {
 	appendContextEdit(targetId: string, replacement: { content: unknown } | null): string;
-}
-
-export interface ShakeLog {
-	action: string;
-	mode?: string;
-	targets?: string[];
-	freed?: number;
 }
 
 type ShakeCommand =
@@ -155,7 +140,7 @@ export function createShakeCommandSpec(pi: ExtensionAPI): {
 			const { mode, dryRun, allScopes } = parsed;
 
 			const branch = ctx.sessionManager.getBranch() as unknown as Entry[];
-			const editedTargets = activeEditTargets(branch);
+			const shakeState = analyzeShakeState(branch);
 			const { profile, source } = resolveProfileFromFiles();
 			const config = PROFILES[profile];
 
@@ -201,10 +186,10 @@ export function createShakeCommandSpec(pi: ExtensionAPI): {
 								contextWindow: usageRaw.contextWindow,
 								percent: usageRaw.percent,
 							};
-				const logs = shakeLogs(branch);
+				const logs = shakeState.logs;
 				ctx.ui.notify(
 					buildStatusLines({
-						wallSize: shakeWall(branch).size,
+						wallSize: shakeState.wall.size,
 						profile,
 						source,
 						usage,
@@ -216,8 +201,8 @@ export function createShakeCommandSpec(pi: ExtensionAPI): {
 			}
 
 			if (mode === 'undo') {
-				const wall = shakeWall(branch);
-				const logs = shakeLogs(branch);
+				const wall = shakeState.wall;
+				const logs = shakeState.logs;
 				const targets = new Set<string>();
 				for (const log of logs) {
 					if (log.action !== 'shake') continue;
@@ -267,24 +252,14 @@ export function createShakeCommandSpec(pi: ExtensionAPI): {
 				return;
 			}
 
-			const plan =
-				mode === 'elide'
-					? planElide(branch, editedTargets, config)
-					: mode === 'images'
-						? planImages(branch, editedTargets)
-						: planThinking(branch, editedTargets);
+			const plan = planScope(branch, mode, shakeState, config);
 
 			if (dryRun) {
 				const target = allScopes ? await pickDryRunScope(ctx) : mode;
 				if (target === undefined) return;
 
 				// Rebuild for the chosen scope (bare form's `plan` is elide's).
-				const scopedPlan =
-					target === 'elide'
-						? planElide(branch, editedTargets, config)
-						: target === 'images'
-							? planImages(branch, editedTargets)
-							: planThinking(branch, editedTargets);
+				const scopedPlan = planScope(branch, target, shakeState, config);
 
 				if (scopedPlan.length === 0) {
 					const nothing =
@@ -322,9 +297,9 @@ export function createShakeCommandSpec(pi: ExtensionAPI): {
 			}
 
 			// Wall size before this run (distinct stuck entries, not raw context_edit rows).
-			const wallBeforeSize = shakeWall(branch).size;
+			const wallBeforeSize = shakeState.wall.size;
 			const { appliedIds, skipped, logFailed } = applyEdits(ctx, plan, pi);
-			const wallAfterSize = new Set([...shakeWall(branch), ...appliedIds]).size;
+			const wallAfterSize = new Set([...analyzeShakeState(branch).wall, ...appliedIds]).size;
 
 			// Summaries count what actually applied, not what was planned.
 			const appliedSet = new Set(appliedIds);

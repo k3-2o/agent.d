@@ -2,11 +2,23 @@
 import { describe, expect, test } from 'bun:test';
 import fc from 'fast-check';
 import { CHARS_PER_TOKEN, LOG_TYPE, PROFILES } from '../src/constants.ts';
-import { planElide, planImages, planThinking, shakeWall } from '../src/plans.ts';
+import type { ScopeName } from '../src/constants.ts';
+import { analyzeShakeState, planScope } from '../src/plans.ts';
 import { entryTokens, newPlaceholder, scanTextForBlockRanges, textTokens } from '../src/scanner.ts';
-import type { Block, Entry } from '../src/types.ts';
+import type { Block, Entry, ShakeConfig } from '../src/types.ts';
 
 const PROFILE_NAMES = Object.keys(PROFILES) as Array<keyof typeof PROFILES>;
+
+function plan(branch: Entry[], scope: ScopeName, editedTargets?: Set<string>, config: ShakeConfig = PROFILES.default) {
+	const state = analyzeShakeState(branch);
+	if (editedTargets !== undefined) state.editedTargets = editedTargets;
+	return planScope(branch, scope, state, config);
+}
+
+const elidePlan = (branch: Entry[], editedTargets?: Set<string>, config?: ShakeConfig) =>
+	plan(branch, 'elide', editedTargets, config);
+const imagePlan = (branch: Entry[], editedTargets?: Set<string>) => plan(branch, 'images', editedTargets);
+const thinkingPlan = (branch: Entry[], editedTargets?: Set<string>) => plan(branch, 'thinking', editedTargets);
 
 const textChunks = [
 	'plain text',
@@ -145,7 +157,7 @@ describe('plan invariants (property)', () => {
 			fc.property(arbBranch, fc.constantFrom(...PROFILE_NAMES), (branch, profileName) => {
 				const config = PROFILES[profileName];
 				const edited = new Set<string>();
-				const edits = planElide(branch, edited, config);
+				const edits = elidePlan(branch, edited, config);
 				const tail = accumulatedAfter(branch);
 				const indexOf = new Map(branch.map((b, i) => [b.id, i]));
 				for (const edit of edits) {
@@ -161,7 +173,7 @@ describe('plan invariants (property)', () => {
 	test('planElide toolResult edits: text is elided, images survive untouched', () => {
 		fc.assert(
 			fc.property(arbBranch, (branch) => {
-				const edits = planElide(branch, new Set<string>(), PROFILES.default);
+				const edits = elidePlan(branch, new Set<string>(), PROFILES.default);
 				for (const edit of edits) {
 					if (edit.kind !== 'toolResult') continue;
 					const entry = branch.find((b) => b.id === edit.targetId) as Entry;
@@ -178,13 +190,13 @@ describe('plan invariants (property)', () => {
 	test('planImages/planThinking: only the named block kind is dropped, count > 0, freed ≥ 0', () => {
 		fc.assert(
 			fc.property(arbBranch, (branch) => {
-				for (const edit of planImages(branch, new Set<string>())) {
+				for (const edit of imagePlan(branch, new Set<string>())) {
 					expect(edit.count).toBeGreaterThan(0);
 					expect(edit.freed).toBeGreaterThanOrEqual(0);
 					const blocks = Array.isArray(edit.content) ? edit.content : [];
 					expect(blocks.some((b) => b.type === 'image')).toBe(false);
 				}
-				for (const edit of planThinking(branch, new Set<string>())) {
+				for (const edit of thinkingPlan(branch, new Set<string>())) {
 					expect(edit.count).toBeGreaterThan(0);
 					expect(edit.freed).toBeGreaterThanOrEqual(0);
 					const blocks = Array.isArray(edit.content) ? edit.content : [];
@@ -197,17 +209,17 @@ describe('plan invariants (property)', () => {
 	test('shake → undo logs: last-op-wins wall matches the planned targets exactly', () => {
 		fc.assert(
 			fc.property(arbBranch, (branch) => {
-				const ids = planElide(branch, new Set<string>(), PROFILES.default).map((e) => e.targetId);
+				const ids = elidePlan(branch, new Set<string>(), PROFILES.default).map((e) => e.targetId);
 				const shaken = branch.concat([
 					{ id: 'log-shake', type: 'custom', customType: LOG_TYPE, data: { action: 'shake', targets: ids } },
 				]);
-				const wall = shakeWall(shaken);
+				const wall = analyzeShakeState(shaken).wall;
 				expect(wall.size).toBe(ids.length);
 				for (const id of ids) expect(wall.has(id)).toBe(true);
 				const undone = shaken.concat([
 					{ id: 'log-undo', type: 'custom', customType: LOG_TYPE, data: { action: 'undo', targets: ids } },
 				]);
-				expect(shakeWall(undone).size).toBe(0);
+				expect(analyzeShakeState(undone).wall.size).toBe(0);
 			}),
 		);
 	});

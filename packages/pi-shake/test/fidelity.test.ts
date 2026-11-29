@@ -1,9 +1,15 @@
 /** Undo-fidelity: byte-identical projection after restore; raw entries never mutate. Real SessionManager. */
 import { describe, expect, test } from 'bun:test';
 import { estimateTokens, SessionManager } from '@earendil-works/pi-coding-agent';
-import { planElide, planImages } from '../src/plans.ts';
+import { analyzeShakeState, planScope } from '../src/plans.ts';
 
 const BIG = 'z'.repeat(30000);
+
+function makePlan(branch: Parameters<typeof analyzeShakeState>[0], scope: 'elide' | 'images') {
+	const state = analyzeShakeState(branch);
+	state.editedTargets.clear();
+	return planScope(branch, scope, state);
+}
 
 function sumTokens(messages: Array<{ role: string; content: unknown }>): number {
 	return messages.reduce((sum, m) => sum + estimateTokens(m as never), 0);
@@ -58,7 +64,7 @@ describe('shake → undo round-trip fidelity (real SessionManager)', () => {
 		const rawTool1 = structuredClone(sm.getEntry(tool1)!.message.content);
 
 		// shake
-		const plan = planElide(sm.getBranch() as never[], new Set());
+		const plan = makePlan(sm.getBranch() as never[], 'elide');
 		expect(plan.length).toBeGreaterThan(0);
 		for (const edit of plan) sm.appendContextEdit(edit.targetId, { content: edit.content });
 
@@ -124,7 +130,7 @@ describe('shake → undo round-trip fidelity (real SessionManager)', () => {
 		const entriesBefore = sm.getEntries().length as number;
 		const beforeShake = JSON.stringify(sm.getEntry(t1)!.message.content);
 
-		const plan = planElide(sm.getBranch() as never[], new Set());
+		const plan = makePlan(sm.getBranch() as never[], 'elide');
 		expect(plan.map((e) => e.targetId)).toContain(t1);
 		expect(plan.map((e) => e.targetId)).not.toContain(t2); // inside the protect window
 		for (const edit of plan) sm.appendContextEdit(edit.targetId, { content: edit.content });
@@ -155,7 +161,7 @@ describe('shake → undo round-trip fidelity (real SessionManager)', () => {
 		const before = JSON.stringify(sm.buildSessionProjection().messages);
 		const raw = sm.getEntry(userMsg)!.message.content as Array<{ type: string }>;
 
-		const plan = planImages(sm.getBranch() as never[], new Set());
+		const plan = makePlan(sm.getBranch() as never[], 'images');
 		expect(plan.map((e) => e.targetId)).toContain(userMsg);
 		for (const edit of plan) sm.appendContextEdit(edit.targetId, { content: edit.content });
 

@@ -1,7 +1,13 @@
 /** Real SessionManager: overlay projection shrinks, undo restores, raw entries untouched. */
 import { describe, expect, test } from 'bun:test';
 import { buildSessionProjection, SessionManager } from '@earendil-works/pi-coding-agent';
-import { planElide } from '../src/plans.ts';
+import { analyzeShakeState, planScope } from '../src/plans.ts';
+
+function elidePlan(branch: Parameters<typeof analyzeShakeState>[0], editedTargets = new Set<string>()) {
+	const state = analyzeShakeState(branch);
+	state.editedTargets = editedTargets;
+	return planScope(branch, 'elide', state);
+}
 
 function sqlText(n: number): string {
 	return "SELECT '" + 'x'.repeat(n) + "';";
@@ -61,7 +67,7 @@ describe('real SessionManager integration', () => {
 
 		// shake
 		const entries = sm.getBranch() as never[];
-		const edits = planElide(entries, new Set());
+		const edits = elidePlan(entries, new Set());
 		expect(edits.map((e) => e.targetId)).toContain(asst1);
 		expect(edits.map((e) => e.targetId)).toContain(tool1);
 		// tool2 sits inside the 4k protect window (only the tiny tail follows it).
@@ -132,7 +138,7 @@ describe('real SessionManager integration', () => {
 		// The leaf id as it was BEFORE any shake: rewinding to here must show raw.
 		const preShakeLeaf = sm.getLeafId();
 
-		const edits = planElide(sm.getBranch() as never[], new Set());
+		const edits = elidePlan(sm.getBranch() as never[], new Set());
 		expect(edits.map((e) => e.targetId)).toContain(tool1);
 		for (const edit of edits) sm.appendContextEdit(edit.targetId, { content: edit.content });
 

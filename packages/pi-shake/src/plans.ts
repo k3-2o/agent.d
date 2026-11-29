@@ -1,5 +1,6 @@
 import { getLatestCompactionEntry } from '@earendil-works/pi-coding-agent';
 import { LOG_TYPE, PROFILES } from './constants.ts';
+import type { ScopeName } from './constants.ts';
 import {
 	contentTokens,
 	entryTokens,
@@ -12,15 +13,49 @@ import {
 } from './scanner.ts';
 import type { Block, BlockRange, Entry, PlanEdit, ShakeConfig, ThinkingBlock } from './types.ts';
 
-/** Last-op-wins over our logs; pi's own recovery targets stay off-limits forever. */
-export function activeEditTargets(branch: Entry[]): Set<string> {
-	const { stuck, shook } = shakeState(branch);
+export interface ShakeLog {
+	action: string;
+	mode?: string;
+	targets?: string[];
+	freed?: number;
+}
+
+export interface ShakeState {
+	wall: Set<string>;
+	editedTargets: Set<string>;
+	logs: ShakeLog[];
+}
+
+export function analyzeShakeState(branch: Entry[]): ShakeState {
+	const wall = new Set<string>();
+	const everShaken = new Set<string>();
+	const contextEditTargets = new Set<string>();
+	const logs: ShakeLog[] = [];
+
 	for (const entry of branch) {
-		if (entry.type === 'context_edit' && entry.targetId && !shook.has(entry.targetId)) {
-			stuck.add(entry.targetId);
+		if (entry.type === 'context_edit' && entry.targetId) contextEditTargets.add(entry.targetId);
+		if (entry.type !== 'custom' || entry.customType !== LOG_TYPE || !entry.data || typeof entry.data !== 'object') {
+			continue;
+		}
+		const log = entry.data as ShakeLog;
+		logs.push(log);
+		if (!Array.isArray(log.targets)) continue;
+		for (const target of log.targets) {
+			const id = String(target);
+			if (log.action === 'shake') {
+				wall.add(id);
+				everShaken.add(id);
+			} else if (log.action === 'undo') {
+				wall.delete(id);
+			}
 		}
 	}
-	return stuck;
+
+	const editedTargets = new Set(wall);
+	for (const target of contextEditTargets) {
+		if (!everShaken.has(target)) editedTargets.add(target);
+	}
+	return { wall, editedTargets, logs };
 }
 
 /** Roles whose content pi allows us to overlay (`appendContextEdit` rejects others). */
@@ -48,11 +83,7 @@ export function compactionBoundaryIndex(branch: Entry[]): number {
 	return compIndex >= 0 ? compIndex + 1 : 0;
 }
 
-export function planElide(
-	branch: Entry[],
-	editedTargets: Set<string>,
-	config: ShakeConfig = PROFILES.default,
-): PlanEdit[] {
+function planElide(branch: Entry[], editedTargets: Set<string>, config: ShakeConfig = PROFILES.default): PlanEdit[] {
 	const n = branch.length;
 	if (n === 0) return [];
 	const accumulatedAfter = Array.from({ length: n }, () => 0);
@@ -152,7 +183,7 @@ export function planElide(
 	return edits;
 }
 
-export function planImages(branch: Entry[], editedTargets: Set<string>): PlanEdit[] {
+function planImages(branch: Entry[], editedTargets: Set<string>): PlanEdit[] {
 	const edits: PlanEdit[] = [];
 	const boundary = compactionBoundaryIndex(branch);
 	for (let i = boundary; i < branch.length; i++) {
@@ -180,7 +211,7 @@ export function planImages(branch: Entry[], editedTargets: Set<string>): PlanEdi
 	return edits;
 }
 
-export function planThinking(branch: Entry[], editedTargets: Set<string>): PlanEdit[] {
+function planThinking(branch: Entry[], editedTargets: Set<string>): PlanEdit[] {
 	const edits: PlanEdit[] = [];
 	const boundary = compactionBoundaryIndex(branch);
 	for (let i = boundary; i < branch.length; i++) {
@@ -211,6 +242,17 @@ export function planThinking(branch: Entry[], editedTargets: Set<string>): PlanE
 	return edits;
 }
 
+export function planScope(
+	branch: Entry[],
+	scope: ScopeName,
+	state: ShakeState,
+	config: ShakeConfig = PROFILES.default,
+): PlanEdit[] {
+	if (scope === 'elide') return planElide(branch, state.editedTargets, config);
+	if (scope === 'images') return planImages(branch, state.editedTargets);
+	return planThinking(branch, state.editedTargets);
+}
+
 export function describePlan(mode: string, plan: PlanEdit[]): { parts: string[]; freed: number } {
 	const freed = plan.reduce((sum, e) => sum + e.freed, 0);
 	if (mode === 'images') {
@@ -227,41 +269,4 @@ export function describePlan(mode: string, plan: PlanEdit[]): { parts: string[];
 	if (toolResults > 0) parts.push(`${toolResults} tool result${toolResults === 1 ? '' : 's'}`);
 	if (blocks > 0) parts.push(`${blocks} block${blocks === 1 ? '' : 's'}`);
 	return { parts, freed };
-}
-
-/** Targets currently stuck (shake adds, undo removes). */
-export function shakeWall(branch: Entry[]): Set<string> {
-	return shakeState(branch).stuck;
-}
-
-function shakeState(branch: Entry[]): { stuck: Set<string>; shook: Set<string> } {
-	const stuck = new Set<string>();
-	const shook = new Set<string>();
-	for (const entry of branch) {
-		if (entry.type !== 'custom' || entry.customType !== LOG_TYPE) continue;
-		const log = entry.data as { action?: string; targets?: unknown } | undefined;
-		if (!log || !Array.isArray(log.targets)) continue;
-		for (const t of log.targets) {
-			const id = String(t);
-			if (log.action === 'shake') {
-				stuck.add(id);
-				shook.add(id);
-			} else if (log.action === 'undo') {
-				stuck.delete(id);
-			}
-		}
-	}
-	return { stuck, shook };
-}
-
-export function shakeLogs(
-	branch: Entry[],
-): Array<{ action: string; mode?: string; targets?: string[]; freed?: number }> {
-	const logs: Array<{ action: string; mode?: string; targets?: string[]; freed?: number }> = [];
-	for (const entry of branch) {
-		if (entry.type === 'custom' && entry.customType === LOG_TYPE && entry.data && typeof entry.data === 'object') {
-			logs.push(entry.data as { action: string; mode?: string; targets?: string[]; freed?: number });
-		}
-	}
-	return logs;
 }
