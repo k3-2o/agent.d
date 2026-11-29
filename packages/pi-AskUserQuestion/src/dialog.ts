@@ -108,10 +108,6 @@ export function componentFor(
     return rows;
   }
 
-  function rowKey(row: DialogRow): string {
-    return row.kind === "option" ? `option:${row.index}` : row.kind;
-  }
-
   function rowChecked(state: PerQuestionState, row: DialogRow): boolean {
     if (row.kind === "other") return state.customInput !== undefined;
     if (row.kind === "option") return state.selected.has(row.value);
@@ -484,10 +480,7 @@ export function componentFor(
     const isPaste = data.includes("\u001b[200~");
     const isTypingKey =
       isPaste ||
-      (data.length === 1 &&
-        data >= " " &&
-        data !== "\u001b" &&
-        !(data === " " && question.multi));
+      (data.length === 1 && data >= " " && data !== "\u001b" && !(data === " " && question.multi));
     if (row.kind === "other" && isTypingKey) {
       openCustomInput();
       customInput.handleInput(data);

@@ -76,11 +76,9 @@ function sanitizeText(value: string): string {
   return value.slice(0, m.index).replace(/[\s"',:;]+$/, "");
 }
 
-function clean(value: string | undefined, trim: boolean): string | undefined {
+function clean(value: string | undefined): string | undefined {
   if (typeof value !== "string") return undefined;
-  const cleaned = trim
-    ? sanitizeText(sanitizeForDisplay(value).trim())
-    : sanitizeText(sanitizeForDisplay(value));
+  const cleaned = sanitizeText(sanitizeForDisplay(value).trim());
   return cleaned === "" ? undefined : cleaned;
 }
 
@@ -104,13 +102,10 @@ function toOption(value: unknown): CanonicalOption {
     throw new Error("Error: every option must be an object with a label");
   }
   const entry = value as Record<string, unknown>;
-  const label = clean(typeof entry.label === "string" ? entry.label : undefined, true);
+  const label = clean(typeof entry.label === "string" ? entry.label : undefined);
   if (!label) throw new Error("Error: every option must have a label");
   const result: CanonicalOption = { label, value: label };
-  const description = clean(
-    typeof entry.description === "string" ? entry.description : undefined,
-    true,
-  );
+  const description = clean(typeof entry.description === "string" ? entry.description : undefined);
   if (description) result.description = description;
   return result;
 }
@@ -120,15 +115,15 @@ function toQuestion(value: unknown, index: number): CanonicalQuestion {
     throw new Error(`Error: question ${index + 1} must be an object`);
   }
   const entry = value as Record<string, unknown>;
-  const question = clean(typeof entry.question === "string" ? entry.question : undefined, true);
+  const question = clean(typeof entry.question === "string" ? entry.question : undefined);
   if (!question) throw new Error(`Error: question ${index + 1} is missing a question text`);
   const rawOptions = Array.isArray(entry.options) ? entry.options : [];
   const options = rawOptions.map(toOption);
   if (options.length === 0) {
     throw new Error(`Error: question ${index + 1} must have at least one labeled option`);
   }
-  const id = clean(typeof entry.id === "string" ? entry.id : undefined, true) ?? `q${index + 1}`;
-  const header = clean(typeof entry.header === "string" ? entry.header : undefined, true);
+  const id = clean(typeof entry.id === "string" ? entry.id : undefined) ?? `q${index + 1}`;
+  const header = clean(typeof entry.header === "string" ? entry.header : undefined);
   const recommended =
     typeof entry.recommended === "number" && Number.isInteger(entry.recommended)
       ? entry.recommended

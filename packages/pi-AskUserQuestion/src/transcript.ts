@@ -300,7 +300,9 @@ export function renderResult(
       setTimeout(() => {
         try {
           invalidate();
-        } catch {}
+        } catch (error) {
+          console.warn("AskUserQuestion: transcript invalidation failed", error);
+        }
       }, 0);
     }
   }

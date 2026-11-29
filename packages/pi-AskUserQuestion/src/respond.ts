@@ -27,8 +27,7 @@ export function formatResultItem(item: ResultItem, canonical?: CanonicalQuestion
   return interpretation.wasSkipped ? `${item.id}: (skipped, no answer)` : `${item.id}: (cancelled)`;
 }
 
-function indented(value: string | undefined): string | undefined {
-  if (value === undefined) return undefined;
+function indented(value: string): string {
   return value
     .split("\n")
     .map((line) => `  ${line}`)
@@ -41,7 +40,7 @@ export function buildSingleResponse(item: ResultItem): string {
     item.options?.map((option) => option.label) ?? [],
   );
   if (interpretation.kind === "custom") {
-    const input = indented(interpretation.text) ?? "";
+    const input = indented(interpretation.text);
     return `User provided custom input: ${input}`;
   }
   if (interpretation.kind === "selected") {

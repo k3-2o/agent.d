@@ -62,9 +62,7 @@ export function clipToCells(text: string, cells: number): string {
   if (visibleWidth(text) <= cells) return text;
   let clipped = "";
   let width = 0;
-  for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(
-    stripTerminalSequences(text),
-  )) {
+  for (const { segment } of graphemeSegmenter.segment(stripTerminalSequences(text))) {
     const segmentWidth = visibleWidth(segment);
     if (width + segmentWidth > cells - 1) break;
     clipped += segment;
