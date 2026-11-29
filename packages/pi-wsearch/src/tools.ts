@@ -5,14 +5,13 @@
 import { Type } from 'typebox';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { Text } from '@earendil-works/pi-tui';
-import { appendFileSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { getConfig, PROVIDERS, disabledFlagPath, wsearchDir } from './config';
+import { mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { getConfig, PROVIDERS, disabledFlagPath } from './config';
 import { ABORT_ERROR, DEFAULT_MAX_RESULTS } from './config';
 import { openCache } from './cache';
 import { runEngines, type EngineOutcome } from './engines';
 import { fuse, queryTermCoverage, selectSearchResults } from './fuse';
-import { normalizeUrl } from './urls';
 import { buildSearchText } from './view';
 
 import { colorizedResult, italicizeIndices, resultText, terminalWrapWidth, WrappedSearchText } from './render';
@@ -90,21 +89,6 @@ const FETCH_OUTPUT = Type.Object({
 	error: Type.Optional(Type.String()),
 });
 
-function traceSearchHit(
-	tracePath: string,
-	ranked: { rank: number; engines: string[]; query: string },
-	url: string,
-): void {
-	try {
-		mkdirSync(dirname(tracePath), { recursive: true });
-		appendFileSync(
-			tracePath,
-			`${JSON.stringify({ ts: Date.now(), q: ranked.query, rank: ranked.rank, engines: ranked.engines, url })}\n`,
-			{ flag: 'a', mode: 0o600 },
-		);
-	} catch {}
-}
-
 function dropRarestTerm(query: string): string {
 	const words = query.split(/\s+/).filter((w) => w.length > 2 && !/^(?:site|inurl|intitle|filetype):/i.test(w));
 	if (words.length < 2) return '';
@@ -129,8 +113,6 @@ function relaxQuery(query: string): string {
 export function registerWebTools(pi: ExtensionAPI) {
 	const cache = openCache(getConfig().cacheDir + '/cache.json');
 	const exposure = existsSync(disabledFlagPath()) ? 'hidden' : 'direct';
-	const lastSearch = { urlRank: new Map<string, { rank: number; engines: string[]; query: string }>() };
-	const tracePath = join(wsearchDir(), 'fetchtrace.jsonl');
 
 	const namespace = {
 		name: 'web',
@@ -182,13 +164,6 @@ export function registerWebTools(pi: ExtensionAPI) {
 			const visible = selection.hits;
 			const enginesUsed = [...new Set(fused.flatMap((r) => r.engines))];
 			const offtopic = visible.length > 0 && queryTermCoverage(visible, params.query) < 0.5;
-			visible.forEach((r, i) => {
-				lastSearch.urlRank.set(normalizeUrl(r.url), {
-					rank: i + 1,
-					engines: r.engines,
-					query: params.query,
-				});
-			});
 			const text = buildSearchText(
 				{
 					hits: visible,
@@ -251,12 +226,9 @@ export function registerWebTools(pi: ExtensionAPI) {
 			// mid-flight must never be masked by the stale-if-error reserve below.
 			if (signal?.aborted) throw new Error(ABORT_ERROR);
 			const cfg = getConfig();
-			const normalized = normalizeUrl(params.url);
-			const ranked = lastSearch.urlRank.get(normalized);
 			const res = await fetchPageWithCache(cache, params.url, {
 				allowPrivate: cfg.allowPrivate,
 				signal,
-				onCacheMiss: ranked ? () => traceSearchHit(tracePath, ranked, normalized) : undefined,
 			});
 			if (signal?.aborted) throw new Error(ABORT_ERROR);
 			return makeFetchResult(res, params.sections);

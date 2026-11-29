@@ -32,7 +32,6 @@ export interface FetchResult {
 export interface FetchPageOptions {
 	allowPrivate?: boolean;
 	signal?: AbortSignal;
-	onCacheMiss?: () => void;
 	scrapePage?: (url: string, options: ScrapeOptions) => Promise<ScrapeResult>;
 }
 
@@ -45,7 +44,6 @@ export async function fetchPageWithCache(
 	const cached = cache.get(key) as ScrapeResult | undefined;
 	if (cached) return cached;
 
-	options.onCacheMiss?.();
 	const stale = cache.peekStale(key) as { value: ScrapeResult; ageHours: number } | undefined;
 	const scrapePage = options.scrapePage ?? scrape;
 	const result = await scrapePage(url, {

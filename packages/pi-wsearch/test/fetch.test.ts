@@ -92,36 +92,28 @@ describe('fetch page cache policy', () => {
 		expect(cache.get(keyFor(URL))).toEqual(stale);
 	});
 
-	test('successful scrape is cached and miss notification runs once', async () => {
+	test('successful scrape is cached', async () => {
 		const fresh = page({ title: 'Fresh page' });
-		let misses = 0;
 
-		const result = await fetchPageWithCache(cache, URL, {
-			scrapePage: async () => fresh,
-			onCacheMiss: () => misses++,
-		});
+		const result = await fetchPageWithCache(cache, URL, { scrapePage: async () => fresh });
 
 		expect(result).toEqual(fresh);
 		expect(cache.get(keyFor(URL))).toEqual(fresh);
-		expect(misses).toBe(1);
 	});
 
-	test('fresh cache hit skips scraping and cache-miss notification', async () => {
+	test('fresh cache hit skips scraping', async () => {
 		const cached = page();
 		cache.set(keyFor(URL), cached, 60_000);
 		let scrapes = 0;
-		let misses = 0;
 
 		const result = await fetchPageWithCache(cache, URL, {
 			scrapePage: async () => {
 				scrapes++;
 				return page({ title: 'Fresh page' });
 			},
-			onCacheMiss: () => misses++,
 		});
 
 		expect(result).toEqual(cached);
 		expect(scrapes).toBe(0);
-		expect(misses).toBe(0);
 	});
 });
