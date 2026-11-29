@@ -244,7 +244,8 @@ async function computePreviewDiff(input: unknown, cwd: string): Promise<EditPrev
     const { text } = stripBom(rawContent);
 
     const content = normalizeNewlines(text);
-    const result = applyBlocks(content, reqs, first.path);
+    const fileEdits = reqs.filter((request) => request.path === first.path);
+    const result = applyBlocks(content, fileEdits, first.path);
     if (!result.ok || result.content === undefined) {
       return { error: result.error?.message ?? 'Edit could not be applied.' };
     }

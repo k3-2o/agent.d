@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { applyBlocks, resolveBlocks } from '../src/domain/editor';
 import { parseAiderBlocks } from '../src/domain/parser';
 
-function patch(content: string, path: string, oldText: string, newText: string) {
+function patch(path: string, oldText: string, newText: string) {
   return parseAiderBlocks(
     `${path}\n<<<<<<< SEARCH\n${oldText}\n=======\n${newText}\n>>>>>>> REPLACE`,
   );
@@ -10,7 +10,7 @@ function patch(content: string, path: string, oldText: string, newText: string) 
 
 describe('resolveBlocks', () => {
   it('resolves exact matches with unique spans', () => {
-    const blocks = patch('x', 'f.ts', 'let a = 1;', 'let a = 2;');
+    const blocks = patch('f.ts', 'let a = 1;', 'let a = 2;');
     const outcome = resolveBlocks('let a = 1;\nlet b = 2;', blocks, 'f.ts');
     expect(outcome.ok).toBe(true);
     expect(outcome.resolved).toHaveLength(1);
@@ -19,7 +19,7 @@ describe('resolveBlocks', () => {
   });
 
   it('returns not-found with closest candidate when nothing matches', () => {
-    const blocks = patch('x', 'f.ts', 'const wrong = 42;', 'const right = 1;');
+    const blocks = patch('f.ts', 'const wrong = 42;', 'const right = 1;');
     const outcome = resolveBlocks('const actual = 42;', blocks, 'f.ts');
     expect(outcome.ok).toBe(false);
     expect(outcome.error!.kind).toBe('not-found');
@@ -28,7 +28,7 @@ describe('resolveBlocks', () => {
   });
 
   it('not-found without any similar line has no candidate', () => {
-    const blocks = patch('x', 'f.ts', 'zzz qqq www', 'replacement');
+    const blocks = patch('f.ts', 'zzz qqq www', 'replacement');
     const outcome = resolveBlocks('completely different content here', blocks, 'f.ts');
     expect(outcome.ok).toBe(false);
     expect(outcome.error!.kind).toBe('not-found');
@@ -38,7 +38,7 @@ describe('resolveBlocks', () => {
   it('returns ambiguous with line positions on duplicate actual text', () => {
     const content = 'function a() {}\n\nfunction b() {}\n\nfunction c() {}';
 
-    const blocks = patch('x', 'f.ts', 'function', 'fn');
+    const blocks = patch('f.ts', 'function', 'fn');
     const outcome = resolveBlocks(content, blocks, 'f.ts');
     expect(outcome.ok).toBe(false);
     expect(outcome.error!.kind).toBe('ambiguous');
@@ -104,7 +104,7 @@ describe('resolveBlocks', () => {
   });
 
   it('rejects identical SEARCH and REPLACE', () => {
-    const blocks = patch('x', 'f.ts', 'same', 'same');
+    const blocks = patch('f.ts', 'same', 'same');
     const outcome = resolveBlocks('same here', blocks, 'f.ts');
     expect(outcome.ok).toBe(false);
     expect(outcome.error!.kind).toBe('validation');
@@ -134,7 +134,7 @@ describe('applyBlocks', () => {
   });
 
   it('reports non-simple pass in matchPasses', () => {
-    const blocks = patch('x', 'f.ts', 'let x = 1;', 'let x = 2;');
+    const blocks = patch('f.ts', 'let x = 1;', 'let x = 2;');
     const result = applyBlocks('let   x  =   1;', blocks, 'f.ts');
     expect(result.ok).toBe(true);
     expect(result.matchPasses[0]).toBe('whitespace_normalized');
@@ -150,7 +150,7 @@ describe('applyBlocks', () => {
   });
 
   it('fails on no-op edits', () => {
-    const blocks = patch('x', 'f.ts', 'same', 'same');
+    const blocks = patch('f.ts', 'same', 'same');
 
     const blocks2 = parseAiderBlocks(
       'f.ts\n<<<<<<< SEARCH\nlet  x = 1;\n=======\nlet x = 1;\n>>>>>>> REPLACE',
