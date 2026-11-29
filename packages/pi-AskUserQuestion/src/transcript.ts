@@ -18,7 +18,10 @@ function normalizeTabs(text: string): string {
 }
 
 type HangingRow = { kind: "description"; text: string };
-type AskRow = { kind: "text"; text: string } | HangingRow | { kind: "rule"; label: string };
+type AskRow =
+  | { kind: "text"; text: string }
+  | HangingRow
+  | { kind: "rule"; label: string; annotation?: string };
 
 interface HangingShape {
   marker: string;
@@ -47,8 +50,8 @@ function descriptionRow(text: string): AskRow {
   return { kind: "description", text };
 }
 
-function ruleRow(label: string): AskRow {
-  return { kind: "rule", label };
+function ruleRow(label: string, annotation?: string): AskRow {
+  return { kind: "rule", label, annotation };
 }
 
 function selectionMarker(multi: boolean, picked: boolean): string {
@@ -92,7 +95,7 @@ class AskBlock implements Component {
         continue;
       }
       if (row.kind === "rule") {
-        lines.push(...this.ruleLines(row.label, width));
+        lines.push(...this.ruleLines(row, width));
         continue;
       }
       lines.push(...this.textLines(row.text, width));
@@ -108,14 +111,35 @@ class AskBlock implements Component {
     );
   }
 
-  private ruleLines(label: string, width: number): string[] {
+  private ruleLines(
+    row: { kind: "rule"; label: string; annotation?: string },
+    width: number,
+  ): string[] {
     const rule = this.theme.fg("borderMuted", "\u2500".repeat(width));
-    if (width < RULE_LABEL_MIN_WIDTH)
-      return [rule, ...this.textLines(this.theme.fg("muted", label), width)];
-    const budget = Math.max(1, width - RULE_EDGE_CELLS - 1);
-    const shown = visibleWidth(label) <= budget ? label : clipToCells(label, budget);
-    const fill = Math.max(1, width - RULE_EDGE_CELLS - visibleWidth(shown));
+    if (width < RULE_LABEL_MIN_WIDTH) {
+      return [
+        rule,
+        ...this.textLines(this.theme.fg("muted", row.label), width),
+        ...(row.annotation ? this.textLines(this.theme.fg("dim", row.annotation), width) : []),
+      ];
+    }
     const edge = this.theme.fg("borderMuted", "\u2500");
+    if (row.annotation) {
+      const prefix = `${edge}${edge} `;
+      const suffix = ` ${this.theme.fg("dim", row.annotation)} ${edge}${edge}`;
+      const labelBudget = Math.max(1, width - visibleWidth(prefix) - visibleWidth(suffix) - 2);
+      const shown =
+        visibleWidth(row.label) <= labelBudget ? row.label : clipToCells(row.label, labelBudget);
+      const label = this.theme.fg("muted", shown);
+      const fill = Math.max(
+        1,
+        width - visibleWidth(prefix) - visibleWidth(label) - visibleWidth(suffix) - 1,
+      );
+      return [`${prefix}${label} ${edge.repeat(fill)}${suffix}`];
+    }
+    const budget = Math.max(1, width - RULE_EDGE_CELLS - 1);
+    const shown = visibleWidth(row.label) <= budget ? row.label : clipToCells(row.label, budget);
+    const fill = Math.max(1, width - RULE_EDGE_CELLS - visibleWidth(shown));
     return [`${edge}${edge} ${this.theme.fg("muted", shown)} ${edge.repeat(fill)}`];
   }
 
@@ -152,11 +176,7 @@ function barLabel(question: CanonicalQuestion, sharedHeaders: string[], named: b
   const uniqueHeader =
     question.header && !sharedHeaders.includes(question.header) ? question.header : undefined;
   const name = uniqueHeader ?? (named ? question.id : undefined);
-  const parts: string[] = [];
-  if (name) parts.push(`[${name}]`);
-  if (question.options.length > 0) parts.push(`options:${question.options.length}`);
-  if (question.multi) parts.push("multi");
-  return parts.join(" \u00b7 ");
+  return name ? `[${name}]` : "";
 }
 
 export function renderCall(args: unknown, theme: Theme, context?: RenderContext): Component {
@@ -183,6 +203,7 @@ export function renderCall(args: unknown, theme: Theme, context?: RenderContext)
     .filter(Boolean)
     .join(" \u00b7 ");
   lines.push(textRow(`${title}${meta ? ` ${theme.fg("muted", meta)}` : ""}`));
+  lines.push(textRow(""));
 
   const state = context?.state;
   const details = state?.stashed;
@@ -200,7 +221,10 @@ export function renderCall(args: unknown, theme: Theme, context?: RenderContext)
   );
   const batched = canonical.questions.length > 1;
   for (const question of canonical.questions) {
-    lines.push(ruleRow(barLabel(question, sharedHeaders, batched)));
+    lines.push(
+      ruleRow(barLabel(question, sharedHeaders, batched), question.multi ? "(multi)" : undefined),
+    );
+    lines.push(textRow(""));
     const display = displayOptionLabels(question.options, question.recommended);
     lines.push(textRow(theme.fg("text", question.question)));
 
@@ -223,6 +247,7 @@ export function renderCall(args: unknown, theme: Theme, context?: RenderContext)
       lines.push(textRow(`  ${theme.fg("success", "\u270e")} ${theme.fg("text", first ?? "")}`));
       for (const continuation of rest) lines.push(textRow(`    ${theme.fg("text", continuation)}`));
     }
+    if (batched) lines.push(textRow(""));
   }
 
   if (details) lines.push(...outcomeFootnotes(details, theme));

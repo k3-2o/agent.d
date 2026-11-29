@@ -243,6 +243,32 @@ describe("renderResult: answered results are pure and well-formed", () => {
 });
 
 describe("renderCall stays pure", () => {
+  test("adds breathing room and keeps multi-select secondary on the divider", () => {
+    const component = def.renderCall!(
+      {
+        questions: [
+          {
+            id: "features",
+            header: "Features",
+            question: "Which features should the first release include?",
+            multi: true,
+            options: [{ label: "Offline mode" }, { label: "Dark theme" }, { label: "Data export" }],
+          },
+        ],
+      },
+      plainTheme as never,
+      undefined as never,
+    ) as { render(width: number): string[] };
+    const lines = component.render(80).map((line) => line.trimEnd());
+    expect(lines[1]).toBe("");
+    expect(lines[2]).toContain("[Features]");
+    expect(lines[2]).not.toContain("options:3");
+    expect(lines[2]).toContain("(multi) ");
+    expect(lines[3]).toBe("");
+    expect(lines[4]).toBe("Which features should the first release include?");
+    for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(80);
+  });
+
   test("renders question and options with empty markers and no result state", () => {
     const component = def.renderCall!(
       {
@@ -505,7 +531,9 @@ describe("option descriptions", () => {
   test("each description renders under its own option", () => {
     expect(rows()).toEqual([
       "AskUserQuestion",
-      "\u2500\u2500 [Which DB?] \u00b7 options:3 " + "\u2500".repeat(60 - 27),
+      "",
+      "\u2500\u2500 [Which DB?] " + "\u2500".repeat(60 - 15),
+      "",
       "Which DB?",
       "  \u25cb SQLite",
       "    \u21b3 Embedded, no server",
@@ -596,8 +624,8 @@ describe("question divider bars", () => {
     const lines = rowsOf({ questions: [question("q1", "mood", 4), question("q2", "focus", 4)] });
     const bars = lines.filter((line) => line.startsWith("\u2500\u2500 ["));
     expect(bars).toEqual([
-      `\u2500\u2500 [mood] \u00b7 options:4 ${"\u2500".repeat(60 - 4 - 18)}`,
-      `\u2500\u2500 [focus] \u00b7 options:4 ${"\u2500".repeat(60 - 4 - 19)}`,
+      `\u2500\u2500 [mood] ${"\u2500".repeat(60 - 10)}`,
+      `\u2500\u2500 [focus] ${"\u2500".repeat(60 - 11)}`,
     ]);
     expect(barCount(lines)).toBe(2);
   });
@@ -606,27 +634,28 @@ describe("question divider bars", () => {
     const lines = rowsOf({
       questions: [question("q1", undefined, 2), question("q2", undefined, 2)],
     });
-    expect(lines[1]).toContain("[q1]");
+    expect(lines[2]).toContain("[q1]");
   });
 
   test("multi-select is disclosed in the label", () => {
     const lines = rowsOf({
       questions: [question("q1", "mood", 3), question("q2", "focus", 3, true)],
     });
-    expect(lines[lines.findIndex((line) => line.includes("[focus]"))]).toContain(
-      "[focus] \u00b7 options:3 \u00b7 multi",
-    );
+    expect(lines[lines.findIndex((line) => line.includes("[focus]"))]).toContain("(multi)");
+    expect(lines.join("\n")).not.toContain("options:3");
   });
 
   test("two questions sharing a header fall back to their ids", () => {
     const lines = rowsOf({ questions: [question("q1", "mood", 2), question("q2", "mood", 2)] });
-    expect(lines[1]).toContain("[q1]");
+    expect(lines[2]).toContain("[q1]");
     expect(lines[lines.findIndex((line) => line.includes("[q2]"))]).toContain("[q2]");
   });
 
   test("the bar truncates its label rather than overflowing", () => {
     const lines = rowsOf(
-      { questions: [question("q1", "mood", 4), question("q2", "focus", 4)] },
+      {
+        questions: [question("q1", "a very long feature header", 4), question("q2", "focus", 4)],
+      },
       22,
     );
     for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(22);
@@ -676,13 +705,13 @@ describe("question line scope", () => {
     ],
   };
 
-  test("a batched question line repeats neither the header nor the multi flag", () => {
+  test("a batched question line keeps the multi marker on its divider", () => {
     const lines = rowsOf(twoQuestions);
     expect(lines).toContain("How are you?");
     expect(lines).toContain("What next?");
     expect(lines.filter((line) => line.includes("[mood]"))).toHaveLength(1);
-    expect(lines.filter((line) => line.includes("(multi)"))).toHaveLength(0);
-    expect(lines.find((line) => line.startsWith("\u2500\u2500 [focus]"))).toContain("multi");
+    expect(lines.filter((line) => line.includes("(multi)"))).toHaveLength(1);
+    expect(lines.find((line) => line.startsWith("\u2500\u2500 [focus]"))).toContain("(multi)");
   });
 
   test("a lone question carries its header on the bar instead of inline", () => {
@@ -755,6 +784,17 @@ describe("render paths", () => {
     expect(bars(pending)).toBe(2);
     expect(bars(painted)).toBe(2);
     expect(options(pending)).toBe(options(painted));
+  });
+
+  test("batch questions have space after each option list, including the last", () => {
+    const rows = callRows();
+    const firstLastOption = rows.indexOf("  \u25cb B");
+    const secondLastOption = rows.indexOf("  \u25cb C");
+    expect(rows[firstLastOption + 1]).toBe("");
+    expect(rows[firstLastOption + 2]).toStartWith("\u2500\u2500 [");
+    expect(rows[secondLastOption + 1]).toContain("third");
+    expect(rows[secondLastOption + 2]).toBe("");
+    expect(rows.at(-1)).toBe("");
   });
 
   test("the answered paint is idempotent across re-renders", () => {
@@ -907,7 +947,9 @@ describe("single question uses the same design", () => {
     });
     expect(rows).toEqual([
       "AskUserQuestion",
-      "\u2500\u2500 [mood] \u00b7 options:2 " + "\u2500".repeat(60 - 4 - 18),
+      "",
+      "\u2500\u2500 [mood] " + "\u2500".repeat(60 - 10),
+      "",
       "How are you feeling?",
       "  \u25cb A",
       "    \u21b3 first",
@@ -926,9 +968,9 @@ describe("single question uses the same design", () => {
         },
       ],
     });
-    expect(rows[1]).toContain("options:2");
-    expect(rows[1]).not.toContain("[q1]");
-    expect(rows[2]).toBe("Pick one?");
+    expect(rows[2]).not.toContain("options:2");
+    expect(rows[2]).not.toContain("[q1]");
+    expect(rows[4]).toBe("Pick one?");
   });
 
   test("a lone multi question discloses multi on the bar", () => {
@@ -937,7 +979,9 @@ describe("single question uses the same design", () => {
         { id: "q1", header: "scope", question: "Which?", multi: true, options: [{ label: "A" }] },
       ],
     });
-    expect(rows[1]).toContain("[scope] \u00b7 options:1 \u00b7 multi");
-    expect(rows[2]).toBe("Which?");
+    expect(rows[2]).toContain("[scope]");
+    expect(rows[2]).toContain("(multi)");
+    expect(rows[2]).not.toContain("options:1");
+    expect(rows[4]).toBe("Which?");
   });
 });
