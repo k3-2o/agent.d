@@ -92,7 +92,7 @@ describe('WebSearch result rendering', () => {
 		expect(expanded.length).toBeGreaterThan(7);
 	});
 
-	test('expanded output keeps full per-line coloring (chapter accent, tag bold, index dim, meta default)', () => {
+	test('expanded output keeps chapter formatting and has no separate index', () => {
 		const raw = buildSearchText(
 			{
 				hits: [
@@ -130,8 +130,7 @@ describe('WebSearch result rendering', () => {
 		const content = contentLines(lines);
 		// a ## chapter header renders accent
 		expect(content.some((l) => strip(l).startsWith('## ') && l.includes(ACCENT))).toBe(true);
-		// a TOC index row renders dim (existing behavior, preserved)
-		expect(content.some((l) => /^\s*\d+\. /.test(strip(l)) && !l.startsWith('##') && l.includes(DIM))).toBe(true);
+		expect(content.some((l) => /^\s*\d+\. /.test(strip(l)))).toBe(false);
 		expect(content.some((l) => !l.includes(DIM))).toBe(true);
 	});
 });

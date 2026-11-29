@@ -17,7 +17,7 @@ function hit(url: string, title: string, over: Partial<FusedHit> = {}): FusedHit
 }
 
 describe('buildSearchText layout', () => {
-	test('lean header, TOC, then chapters — in that order', () => {
+	test('lean header followed by result chapters, without a separate index', () => {
 		const text = buildSearchText({
 			hits: [
 				hit('https://tokio.rs/', 'Tokio — An async runtime for Rust', {
@@ -39,16 +39,12 @@ describe('buildSearchText layout', () => {
 		expect(text).not.toContain('"');
 		expect(text).not.toContain('—');
 		expect(text).not.toContain('–');
-		expect(text).toContain('\n 1. Tokio: An async runtime for Rust · tokio.rs');
-		expect(text).toContain('\n 2. async-std: A robust async runtime · async-rs.github.io');
-		const toc1 = text.indexOf('\n 1. ');
-		const toc2 = text.indexOf('\n 2. ');
+		expect(text).not.toContain('\n 1. Tokio: An async runtime for Rust · tokio.rs');
+		expect(text).not.toContain('\n 2. async-std: A robust async runtime · async-rs.github.io');
 		const ch1 = text.indexOf('\n## 1. ');
 		const ch2 = text.indexOf('\n## 2. ');
-		expect(ch1).toBeGreaterThan(toc2);
+		expect(ch1).toBeGreaterThan(0);
 		expect(ch2).toBeGreaterThan(ch1);
-		expect(toc1).toBeGreaterThan(-1);
-		expect(toc1).toBeLessThan(toc2);
 		expect(text).toContain(
 			'\n## 1. Tokio: An async runtime for Rust · recommended first read\n   https://tokio.rs/ ⇐ serper#1, exa#2\n',
 		);
@@ -69,8 +65,8 @@ describe('buildSearchText layout', () => {
 	test('two-digit ranks keep the column aligned', () => {
 		const hits = Array.from({ length: 12 }, (_, i) => hit(`https://h${i}.example/p`, `Headline ${i + 1}`));
 		const text = buildSearchText({ hits, enginesUsed: ['a'], errored: [] });
-		expect(text).toContain('\n 9. Headline 9 · h8.example');
-		expect(text).toContain('\n12. Headline 12 · h11.example');
+		expect(text).toContain('\n## 9. Headline 9\n');
+		expect(text).toContain('\n## 12. Headline 12\n');
 	});
 
 	test('engine failures warn inline with an extracted status', () => {
@@ -126,7 +122,7 @@ describe('buildSearchText layout', () => {
 		expect(broad).toBe('No results. Broaden the query.\n');
 	});
 
-	test('TOC title caps tighter than chapter titles', () => {
+	test('result chapter titles retain their title cap without a separate index', () => {
 		const longTitle = 'R'.repeat(200);
 		const text = buildSearchText(
 			{
@@ -134,11 +130,10 @@ describe('buildSearchText layout', () => {
 				enginesUsed: ['a'],
 				errored: [],
 			},
-			76,
+			240,
 		);
-		const tocLine = text.split('\n').find((l) => l.startsWith(' 1. '))!;
-		expect(tocLine.length).toBeLessThan(80);
-		expect(text).toContain(`\n## 1. ${'R'.repeat(70)}\n`);
+		expect(text).not.toContain('\n 1. ');
+		expect(text).toContain(`\n## 1. ${'R'.repeat(100)}…\n`);
 	});
 
 	test('long lines wrap with a hanging indent at the given width', () => {
@@ -172,13 +167,13 @@ describe('buildSearchText layout', () => {
 		expect(text).toContain('   word long word long word long');
 	});
 
-	test('tag sits on the first chapter, not the index rows', () => {
+	test('first-read tag stays on the first chapter without index rows', () => {
 		const text = buildSearchText({
 			hits: [hit('https://a.example/', 'A'), hit('https://b.example/', 'B')],
 			enginesUsed: ['a'],
 			errored: [],
 		});
-		expect(text).toContain('\n 1. A · a.example\n');
+		expect(text).not.toContain('\n 1. A · a.example\n');
 		expect(text).toContain('\n## 1. A · recommended first read\n');
 		expect(text).toContain('\n## 2. B\n');
 		const solo = buildSearchText({
@@ -213,16 +208,14 @@ describe('buildSearchText layout', () => {
 		expect(text).not.toContain('unverified');
 	});
 
-	test('wrapped lines classify by indent: index rows dim, chapter rows accent, bodies plain', () => {
-		expect(wrappedLineKind('    wrapped index row words')).toBe('index');
-		expect(wrappedLineKind('     wrapped index row, triple-digit hit')).toBe('index');
+	test('wrapped chapter lines classify by indent, body lines remain unclassified', () => {
 		expect(wrappedLineKind('   body line at three spaces')).toBeUndefined();
 		expect(wrappedLineKind('      wrapped chapter title words')).toBe('chapter');
+		expect(wrappedLineKind('    former index indent')).toBeUndefined();
 		expect(wrappedLineKind('no indent at all')).toBeUndefined();
-		expect(wrappedLineKind('    ')).toBeUndefined();
 	});
 
-	test('overflowing index rows wrap into dim-styled continuation indents', () => {
+	test('long result titles wrap into chapter continuation indents', () => {
 		const text = buildSearchText(
 			{
 				hits: [
@@ -235,14 +228,15 @@ describe('buildSearchText layout', () => {
 			},
 			40,
 		);
-		const continuation = text.split('\n').find((l) => /^ {4,5}\S/.test(l));
+		const continuation = text.split('\n').find((l) => /^ {6,}\S/.test(l));
 		expect(continuation).toBeDefined();
-		expect(wrappedLineKind(continuation!)).toBe('index');
+		expect(wrappedLineKind(continuation!)).toBe('chapter');
 	});
 
 	test('unparseable URL: no dangling separator', () => {
 		const text = buildSearchText({ hits: [hit('not a url', 'Weird')], enginesUsed: ['a'], errored: [] });
-		expect(text).toContain('\n 1. Weird\n');
+		expect(text).toContain('\n## 1. Weird\n');
+		expect(text).toContain('\n   not a url\n');
 		expect(text).not.toContain(' · ');
 	});
 

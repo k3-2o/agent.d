@@ -53,7 +53,6 @@ function colorLine(l: string, theme: Theme): string {
 		return theme.fg('accent', l.slice(0, l.length - READ_FIRST_TAG.length)) + theme.bold(READ_FIRST_TAG);
 	if (/^\s*· recommended first read$/.test(plain)) return theme.bold(l.trimEnd());
 	const wrapped = wrappedLineKind(plain);
-	if (wrapped === 'index') return theme.fg('dim', l);
 	if (wrapped === 'chapter') return theme.fg('accent', l);
 	if (plain.startsWith('## ')) return theme.fg('accent', l);
 	if (plain.startsWith('- ')) return theme.fg('dim', l);

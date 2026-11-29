@@ -3,7 +3,6 @@ import { hostOf } from './urls';
 
 const SNIPPET_MAX = 240;
 const CHAPTER_TITLE_MAX = 100;
-const TOC_TITLE_MAX = 60;
 const ERROR_SNIP = 40;
 const DEFAULT_WRAP = 100;
 const MAX_WRAP = 240;
@@ -100,10 +99,6 @@ function cleanTitle(s: string, host: string): string {
 	return stripSiteSuffix(cleanSnippet(s), host).replace(/\s+[—–]\s+/g, ': ');
 }
 
-function tocTitle(r: FusedHit): string {
-	return fmtSnippet(cleanTitle(r.title, hostOf(r.url)), TOC_TITLE_MAX) || fmtSnippet(r.url, TOC_TITLE_MAX);
-}
-
 function chapterTitle(r: FusedHit): string {
 	return fmtSnippet(cleanTitle(r.title, hostOf(r.url)), CHAPTER_TITLE_MAX) || r.url;
 }
@@ -113,12 +108,10 @@ function compactWarn(e: ErroredEngine): string {
 	return status ? `${status}: ${e.engine}` : `${e.engine}: ${e.error.slice(0, ERROR_SNIP)}`;
 }
 
-export type WrappedKind = 'index' | 'chapter';
+export type WrappedKind = 'chapter';
 
 export function wrappedLineKind(plain: string): WrappedKind | undefined {
-	if (/^ {4,5}\S/.test(plain)) return 'index';
-	if (/^ {6,}\S/.test(plain)) return 'chapter';
-	return undefined;
+	return /^ {6,}\S/.test(plain) ? 'chapter' : undefined;
 }
 
 export function buildSearchText(v: SearchView, wrapWidth?: number): string {
@@ -133,11 +126,6 @@ export function buildSearchText(v: SearchView, wrapWidth?: number): string {
 	const warns = v.errored.map(compactWarn);
 	if (warns.length) text += ` ⚠ ${warns.join(' · ')}`;
 	text += '\n';
-	const rows = v.hits.map((r, i) => {
-		const host = hostOf(r.url);
-		return `${String(i + 1).padStart(2)}. ${tocTitle(r)}${host ? ` · ${host}` : ''}`;
-	});
-	text += `\n${rows.join('\n')}\n`;
 	v.hits.forEach((r, i) => {
 		const title = chapterTitle(r);
 		const snippet = fmtSnippet(cleanSnippet(r.snippet), SNIPPET_MAX);
