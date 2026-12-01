@@ -94,6 +94,7 @@ describe("tool lifecycle", () => {
     const res = await exec;
     expect(res.details?.cancelled).toBe(true);
     expect(textOf(res)).toContain("cancelled");
+    expect(res.isError).toBe(true);
     expect(finish).toBeDefined();
   });
 
@@ -108,6 +109,7 @@ describe("tool lifecycle", () => {
     const res = await exec;
     expect(res.content[0]?.type).toBe("text");
     expect(res.details?.cancelled).toBe(true);
+    expect(res.isError).toBe(true);
   });
 
   test("notification state: waiting on ask, answer received on completion", async () => {
@@ -121,6 +123,7 @@ describe("tool lifecycle", () => {
     finish({ results: [{ id: "a", selectedLabels: ["SQLite"] }] });
     const res = await exec;
     expect(res.details?.results).toHaveLength(1);
+    expect(res.isError).toBeUndefined();
     expect(notifications).toEqual([
       ["ask: waiting for your answer...", "info"],
       ["ask: answer received", "info"],

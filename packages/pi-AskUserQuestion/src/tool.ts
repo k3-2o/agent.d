@@ -106,6 +106,7 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
         return {
           content: [{ type: "text" as const, text: CANCELLED_BEFORE_DISPLAY_TEXT }],
           details: cancelledResult(),
+          isError: true,
         };
       }
 
@@ -121,6 +122,7 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
             return {
               content: [{ type: "text" as const, text: CANCELLED_TEXT }],
               details: cancelledResult(),
+              isError: true,
             };
           }
 
@@ -152,6 +154,7 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
             return {
               content: [{ type: "text" as const, text: CANCELLED_TEXT }],
               details: cancelledResult(),
+              isError: true,
             };
           }
           throw error;
@@ -161,6 +164,7 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
           return {
             content: [{ type: "text" as const, text: CANCELLED_BEFORE_DISPLAY_TEXT }],
             details: cancelledResult(),
+            isError: true,
           };
         }
         throw error;
