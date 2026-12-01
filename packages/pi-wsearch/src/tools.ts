@@ -14,7 +14,14 @@ import { runEngines, type EngineOutcome } from './engines';
 import { fuse, queryTermCoverage, selectSearchResults } from './fuse';
 import { buildSearchText } from './view';
 
-import { colorizedResult, italicizeIndices, resultText, terminalWrapWidth, WrappedSearchText } from './render';
+import {
+	colorizedResult,
+	italicizeIndices,
+	resultText,
+	terminalWrapWidth,
+	ToolCallText,
+	WrappedSearchText,
+} from './render';
 import { fetchPageWithCache, makeFetchResult } from './fetch';
 import { handleLogin, handleLogout, websearchStatusLine } from './login';
 
@@ -135,7 +142,7 @@ export function registerWebTools(pi: ExtensionAPI) {
 			const header = theme.fg('toolTitle', theme.bold('WebSearch'));
 			const q = typeof args.query === 'string' ? args.query : '…';
 			const tail = typeof args.max_results === 'number' ? theme.fg('muted', ` max=${args.max_results}`) : '';
-			return new Text(`${header} ${theme.fg('accent', q)}${tail}`, 0, 0);
+			return new ToolCallText(header, theme.fg('accent', q), tail);
 		},
 
 		async execute(_id, params, signal, _onUpdate, _ctx) {
@@ -218,7 +225,7 @@ export function registerWebTools(pi: ExtensionAPI) {
 			const url = typeof args.url === 'string' ? args.url : '…';
 			const s = Array.isArray(args.sections) ? args.sections.join(', ') : '…';
 			const tail = args.sections ? ` sections=[${s}]` : '';
-			return new Text(`${header} ${theme.fg('accent', url)}${theme.fg('muted', tail)}`, 0, 0);
+			return new ToolCallText(header, theme.fg('accent', url), theme.fg('muted', tail));
 		},
 
 		async execute(_id, params, signal) {

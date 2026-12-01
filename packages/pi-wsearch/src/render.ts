@@ -1,5 +1,5 @@
 import type { Theme } from '@earendil-works/pi-coding-agent';
-import { type Component } from '@earendil-works/pi-tui';
+import { type Component, visibleWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
 import { READ_FIRST_TAG, wrappedLineKind, wrapAll } from './view';
 
 export function italicizeIndices(text: string, theme: Theme): string {
@@ -16,6 +16,22 @@ const ANSI_SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const DEFAULT_WRAP_COLS = 90;
 const MAX_WRAP_COLS = 240;
+
+export class ToolCallText implements Component {
+	constructor(
+		private title: string,
+		private argument: string,
+		private tail: string,
+	) {}
+
+	invalidate(): void {}
+
+	render(width: number): string[] {
+		const inline = `${this.title} ${this.argument}${this.tail}`;
+		if (visibleWidth(inline) <= width) return wrapTextWithAnsi(inline, width);
+		return [this.title, ...wrapTextWithAnsi(`${this.argument}${this.tail}`, width)];
+	}
+}
 
 export function terminalWrapWidth(): number {
 	const cols = process.stdout.columns ?? DEFAULT_WRAP_COLS;

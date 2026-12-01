@@ -24,6 +24,7 @@ const theme = {
 
 type CompiledTool = {
 	name: string;
+	renderCall: (args: unknown, th: never) => { render(width: number): string[] };
 	renderResult: (
 		result: { content: { type: string; text?: string }[] },
 		options: { expanded: boolean },
@@ -59,6 +60,27 @@ function isHint(l: string): boolean {
 function anyContain(lines: string[], token: string): boolean {
 	return lines.some((l) => l.includes(token));
 }
+
+describe('WebSearch call rendering', () => {
+	const { WebSearch } = tools();
+
+	test('moves an overflowing query wholly below the tool name', () => {
+		const lines = WebSearch.renderCall({ query: 'one two three four five' }, theme).render(24).map(strip);
+		expect(lines[0]).toBe('WebSearch');
+		expect(lines[1]).toBe('one two three four five');
+	});
+
+	test('keeps a short query inline', () => {
+		const lines = WebSearch.renderCall({ query: 'cats' }, theme).render(24).map(strip);
+		expect(lines).toEqual(['WebSearch cats']);
+	});
+
+	test('counts max_results when deciding whether the call fits', () => {
+		const call = WebSearch.renderCall({ query: 'cats', max_results: 8 }, theme);
+		expect(call.render(20).map(strip)).toEqual(['WebSearch cats max=8']);
+		expect(call.render(19).map(strip)[0]).toBe('WebSearch');
+	});
+});
 
 describe('WebSearch result rendering', () => {
 	const { WebSearch } = tools();
@@ -132,6 +154,31 @@ describe('WebSearch result rendering', () => {
 		expect(content.some((l) => strip(l).startsWith('## ') && l.includes(ACCENT))).toBe(true);
 		expect(content.some((l) => /^\s*\d+\. /.test(strip(l)))).toBe(false);
 		expect(content.some((l) => !l.includes(DIM))).toBe(true);
+	});
+});
+
+describe('WebFetch call rendering', () => {
+	const { WebFetch } = tools();
+
+	test('moves an overflowing URL and sections below the tool name', () => {
+		const lines = WebFetch.renderCall({ url: 'https://example.com/a-long', sections: [0, 1] }, theme)
+			.render(24)
+			.map(strip);
+		expect(lines[0]).toBe('WebFetch');
+		expect(lines.slice(1).join('').trim()).toContain('https://example.com/a-long sections=[0, 1]');
+	});
+
+	test('keeps a short URL inline and counts sections when deciding fit', () => {
+		const call = WebFetch.renderCall({ url: 'https://a.co', sections: [0] }, theme);
+		expect(call.render(34).map(strip)).toEqual(['WebFetch https://a.co sections=[0]']);
+		expect(call.render(33).map(strip)[0]).toBe('WebFetch');
+	});
+
+	test('wraps a moved URL and its options within the available width', () => {
+		const lines = WebFetch.renderCall({ url: 'https://example.com/a-long', sections: [0, 1] }, theme)
+			.render(24)
+			.map(strip);
+		expect(lines.slice(1).every((line) => line.length <= 24)).toBe(true);
 	});
 });
 
