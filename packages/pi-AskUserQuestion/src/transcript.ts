@@ -188,7 +188,7 @@ export function renderCall(args: unknown, theme: Theme, context?: RenderContext)
     }
   })();
   const lines: AskRow[] = [];
-  const title = theme.fg("toolTitle", theme.bold("AskUserQuestion"));
+  const title = theme.fg("toolTitle", theme.bold("ask"));
 
   if (!canonical || canonical.questions.length === 0) {
     return new AskBlock(
@@ -326,7 +326,7 @@ export function renderResult(
         try {
           invalidate();
         } catch (error) {
-          console.warn("AskUserQuestion: transcript invalidation failed", error);
+          console.warn("ask: transcript invalidation failed", error);
         }
       }, 0);
     }

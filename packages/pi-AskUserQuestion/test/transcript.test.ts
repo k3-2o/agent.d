@@ -530,7 +530,7 @@ describe("option descriptions", () => {
 
   test("each description renders under its own option", () => {
     expect(rows()).toEqual([
-      "AskUserQuestion",
+      "ask",
       "",
       "\u2500\u2500 [Which DB?] " + "\u2500".repeat(60 - 15),
       "",
@@ -678,7 +678,7 @@ describe("question divider bars", () => {
     const lines = rowsOf({
       questions: [question("q1", "mood", 2), question("q2", "focus", 2)],
     });
-    expect(lines[0]).toBe("AskUserQuestion 2 questions");
+    expect(lines[0]).toBe("ask 2 questions");
   });
 });
 
@@ -807,7 +807,7 @@ describe("render paths", () => {
 
   test("partially streamed args degrade without throwing", () => {
     const rows = callRows(undefined, { questions: [] });
-    expect(rows[0]).toBe("AskUserQuestion");
+    expect(rows[0]).toBe("ask");
     expect(rows[1]).toBe("  (no question details)");
     expect(callRows(undefined, {})).toEqual(rows);
   });
@@ -946,7 +946,7 @@ describe("single question uses the same design", () => {
       ],
     });
     expect(rows).toEqual([
-      "AskUserQuestion",
+      "ask",
       "",
       "\u2500\u2500 [mood] " + "\u2500".repeat(60 - 10),
       "",

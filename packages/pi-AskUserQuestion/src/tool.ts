@@ -16,8 +16,8 @@ function cancelledResult(): AskUserQuestionResult {
   return { results: [], cancelled: true };
 }
 
-const ASK_WAITING_NOTIFY = "AskUserQuestion: waiting for your answer...";
-const ANSWER_RECEIVED_NOTIFY = "AskUserQuestion: answer received";
+const ASK_WAITING_NOTIFY = "ask: waiting for your answer...";
+const ANSWER_RECEIVED_NOTIFY = "ask: answer received";
 
 function notifyBestEffort(
   ctx: {
@@ -29,7 +29,7 @@ function notifyBestEffort(
     ctx.ui.notify(message, "info");
   } catch (error) {
     // Boundary: the dialog is the source of truth; a failed toast must not fail the answer.
-    console.warn("AskUserQuestion: notify failed", message, error);
+    console.warn("ask: notify failed", message, error);
   }
 }
 
@@ -39,8 +39,8 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
   AskRendererState
 > {
   return {
-    name: "AskUserQuestion",
-    label: "Ask User Question",
+    name: "ask",
+    label: "Ask",
     description:
       "Pause to ask only when a real ambiguity could change your next action and guessing would be costly or hard to reverse. " +
       "Otherwise, choose a safe, reversible default.",
@@ -75,7 +75,7 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
         canonical = canonicalize(params);
       } catch (error) {
         const message =
-          error instanceof Error ? error.message : "Error: malformed AskUserQuestion parameters";
+          error instanceof Error ? error.message : "Error: malformed ask parameters";
         return {
           content: [{ type: "text" as const, text: message }],
           details: { results: [], error: message },

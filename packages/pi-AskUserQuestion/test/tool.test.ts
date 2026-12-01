@@ -4,6 +4,11 @@ import { textOf } from "./helpers";
 
 const def = createAskUserQuestionDefinition();
 
+test("registers under the short tool name", () => {
+  expect(def.name).toBe("ask");
+  expect(def.label).toBe("Ask");
+});
+
 const validParams = {
   questions: [
     {
@@ -112,13 +117,13 @@ describe("tool lifecycle", () => {
       ui,
     } as never);
     for (let i = 0; i < 5 && !isMounted(); i++) await sleep(2);
-    expect(notifications).toEqual([["AskUserQuestion: waiting for your answer...", "info"]]);
+    expect(notifications).toEqual([["ask: waiting for your answer...", "info"]]);
     finish({ results: [{ id: "a", selectedLabels: ["SQLite"] }] });
     const res = await exec;
     expect(res.details?.results).toHaveLength(1);
     expect(notifications).toEqual([
-      ["AskUserQuestion: waiting for your answer...", "info"],
-      ["AskUserQuestion: answer received", "info"],
+      ["ask: waiting for your answer...", "info"],
+      ["ask: answer received", "info"],
     ]);
   });
 });
