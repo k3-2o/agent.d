@@ -35,7 +35,7 @@ beforeEach(() => {
 
 describe('createSessionInDir', () => {
 	test('writes the header with the target cwd into the bucket', () => {
-		const created = createSessionInDir(dirB, { sessionDir: bucket });
+		const created = createSessionInDir(dirB, { sessionDir: bucket }, SessionManager);
 		expect(fs.existsSync(created.file)).toBe(true);
 		expect(created.header.cwd).toBe(dirB);
 		expect(created.header.type).toBe('session');
@@ -47,13 +47,13 @@ describe('createSessionInDir', () => {
 	test('parent session link lands in the header', () => {
 		const parent = path.join(root, 'parent.jsonl');
 		fs.writeFileSync(parent, JSON.stringify({ type: 'session', id: 'p1', timestamp: 't', cwd: dirA }) + '\n');
-		const created = createSessionInDir(dirB, { sessionDir: bucket, parentSessionFile: parent });
+		const created = createSessionInDir(dirB, { sessionDir: bucket, parentSessionFile: parent }, SessionManager);
 		const header = JSON.parse(fs.readFileSync(created.file, 'utf8').split('\n')[0] ?? '{}');
 		expect(header.parentSession).toBe(parent);
 	});
 
 	test('abandon removes the file best-effort (idempotent)', () => {
-		const created = createSessionInDir(dirB, { sessionDir: bucket });
+		const created = createSessionInDir(dirB, { sessionDir: bucket }, SessionManager);
 		created.abandon();
 		expect(fs.existsSync(created.file)).toBe(false);
 		created.abandon();
@@ -62,12 +62,12 @@ describe('createSessionInDir', () => {
 
 describe('isDeadSession', () => {
 	test('empty session is dead', () => {
-		const created = createSessionInDir(dirB, { sessionDir: bucket });
+		const created = createSessionInDir(dirB, { sessionDir: bucket }, SessionManager);
 		expect(isDeadSession(managerFor(created.file))).toBe(true);
 	});
 
 	test('session that received a message is alive', () => {
-		const created = createSessionInDir(dirB, { sessionDir: bucket });
+		const created = createSessionInDir(dirB, { sessionDir: bucket }, SessionManager);
 		const entry = {
 			type: 'message',
 			id: 'm1',
@@ -80,7 +80,7 @@ describe('isDeadSession', () => {
 	});
 
 	test('moved session (pi-move marker) is untouchable even when empty', () => {
-		const created = createSessionInDir(dirB, { sessionDir: bucket });
+		const created = createSessionInDir(dirB, { sessionDir: bucket }, SessionManager);
 		const marker = {
 			type: 'custom',
 			customType: 'pi-move',

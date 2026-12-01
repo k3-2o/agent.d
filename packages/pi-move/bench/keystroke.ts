@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { findDirectories } from '../src/search/suggest.ts';
 import { relocateSession } from '../src/move-session/relocate.ts';
 import { createSessionInDir } from '../src/session/factory.ts';
@@ -37,14 +38,13 @@ try {
 		fs.mkdirSync(targetDir, { recursive: true });
 		const samples: number[] = [];
 		for (let i = 0; i < 5; i++) {
-			const created = createSessionInDir(path.join(sampleRoot, `src-${i}`), {
-				sessionDir: path.join(sampleRoot, `src-${i}`),
-			});
+			const sourceDir = path.join(sampleRoot, `src-${i}`);
+			const created = createSessionInDir(sourceDir, { sessionDir: sourceDir }, SessionManager);
 			const filler = JSON.stringify({
 				type: 'message',
 				id: 'warm-x',
-				parentId: null,
 				timestamp: 't',
+				parentId: null,
 				message: { role: 'user', content: 'x'.repeat(80) },
 			});
 			const needed = size * 1024 * 1024;

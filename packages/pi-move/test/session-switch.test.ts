@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import type { ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
+import { SessionManager, type ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 import { switchToFreshSession } from '../src/session/switch.ts';
 
 let root: string | undefined;
@@ -21,6 +21,7 @@ async function switchFreshSession(outcome: 'success' | 'cancel' | 'fail') {
 	let switchedFile: string | undefined;
 	let callbackCount = 0;
 	const ctx = {
+		sessionManager: { constructor: SessionManager },
 		ui: { notify: () => {} },
 		switchSession: async (file: string, options: { withSession(ctx: unknown): Promise<void> }) => {
 			switchedFile = file;

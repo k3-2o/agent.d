@@ -42,7 +42,13 @@ function makeSession(cwd: string, bucket: string) {
 describe('computeMoveDestination', () => {
 	test('target file lives in the target bucket and keeps the session id', () => {
 		const { header, file } = makeSession(cwdA, bucketA);
-		const dest = computeMoveDestination(cwdB, file, header.id, bucketB);
+		const dest = computeMoveDestination({
+			targetDir: cwdB,
+			currentFile: file,
+			currentId: header.id,
+			sessionManagerFactory: SessionManager,
+			sessionDir: bucketB,
+		});
 		expect(path.dirname(dest.file)).toBe(bucketB);
 		expect(path.basename(dest.file)).toContain(header.id);
 		expect(dest.noop).toBe(false);
@@ -50,19 +56,36 @@ describe('computeMoveDestination', () => {
 
 	test('same bucket + same id is a no-op', () => {
 		const { header, file } = makeSession(cwdA, bucketA);
-		const dest = computeMoveDestination(cwdA, file, header.id, bucketA);
+		const dest = computeMoveDestination({
+			targetDir: cwdA,
+			currentFile: file,
+			currentId: header.id,
+			sessionManagerFactory: SessionManager,
+			sessionDir: bucketA,
+		});
 		expect(dest.noop).toBe(true);
 	});
 
 	test('cross-bucket move is flagged (not a no-op)', () => {
 		const { header, file } = makeSession(cwdA, bucketA);
-		const dest = computeMoveDestination(cwdA, file, header.id, bucketB);
+		const dest = computeMoveDestination({
+			targetDir: cwdA,
+			currentFile: file,
+			currentId: header.id,
+			sessionManagerFactory: SessionManager,
+			sessionDir: bucketB,
+		});
 		expect(dest.noop).toBe(false);
 	});
 
 	test('production path (omitted sessionDir) still yields an absolute file', () => {
 		const { header, file } = makeSession(cwdA, bucketA);
-		const dest = computeMoveDestination(cwdB, file, header.id);
+		const dest = computeMoveDestination({
+			targetDir: cwdB,
+			currentFile: file,
+			currentId: header.id,
+			sessionManagerFactory: SessionManager,
+		});
 		expect(path.isAbsolute(dest.file)).toBe(true);
 	});
 });

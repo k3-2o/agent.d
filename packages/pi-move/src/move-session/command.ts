@@ -7,6 +7,7 @@ import { resolveTarget, targetContext } from '../cd/executor.ts';
 import { removeFileBestEffort } from '../fs/cache.ts';
 import { shortenPath } from '../fs/path.ts';
 import { hasRealMessages } from '../session/cleanup.ts';
+import { sessionManagerFactoryFor } from '../session/factory.ts';
 import { notifyBestEffort, switchSessionFile, waitWhenStreaming } from '../session/switch.ts';
 import { pickTarget } from '../ui/overlay.ts';
 
@@ -46,7 +47,12 @@ async function moveToDirectory(rawTarget: string, ctx: ExtensionCommandContext):
 	const target = await resolveTarget(rawTarget, targetContext(ctx));
 	if (target === null) return;
 
-	const dest = computeMoveDestination(target, sourceFile, header.id);
+	const dest = computeMoveDestination({
+		targetDir: target,
+		currentFile: sourceFile,
+		currentId: header.id,
+		sessionManagerFactory: sessionManagerFactoryFor(sm),
+	});
 	if (dest.noop) {
 		ctx.ui.notify(`Session already in ${shortenPath(target)}`, 'info');
 		return;

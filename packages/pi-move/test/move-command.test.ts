@@ -51,6 +51,7 @@ async function invokeMove(switchBehavior: 'success' | 'cancel' | 'fail') {
 	const ctx = {
 		cwd: sourceCwd,
 		sessionManager: {
+			constructor: SessionManager,
 			getSessionFile: () => sourceFile,
 			getHeader: () => header,
 			getLeafId: () => 'leaf-id',

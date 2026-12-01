@@ -1,19 +1,23 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { SessionManager } from '@earendil-works/pi-coding-agent';
+import type { SessionManagerFactory } from '../session/factory.ts';
 
 export interface MoveDestination {
 	file: string;
 	noop: boolean;
 }
 
-export function computeMoveDestination(
-	targetDir: string,
-	currentFile: string,
-	currentId: string,
-	sessionDir?: string,
-): MoveDestination {
-	const manager = SessionManager.create(targetDir, sessionDir, { id: currentId });
+export interface ComputeMoveDestinationOptions {
+	targetDir: string;
+	currentFile: string;
+	currentId: string;
+	sessionManagerFactory: SessionManagerFactory;
+	sessionDir?: string;
+}
+
+export function computeMoveDestination(options: ComputeMoveDestinationOptions): MoveDestination {
+	const { targetDir, currentFile, currentId, sessionManagerFactory, sessionDir } = options;
+	const manager = sessionManagerFactory.create(targetDir, sessionDir, { id: currentId });
 	const file = manager.getSessionFile();
 	if (!file) throw new Error('Pi failed to allocate a destination session file');
 	const sameBucket = path.resolve(path.dirname(file)) === path.resolve(path.dirname(currentFile));

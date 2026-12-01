@@ -1,5 +1,5 @@
 import * as fs from 'node:fs';
-import { SessionManager, type SessionHeader } from '@earendil-works/pi-coding-agent';
+import type { SessionHeader, SessionManager } from '@earendil-works/pi-coding-agent';
 import { removeFileBestEffort } from '../fs/cache.ts';
 
 export interface CreatedSession {
@@ -13,9 +13,19 @@ export interface CreateSessionOptions {
 	sessionDir?: string;
 }
 
-export function createSessionInDir(targetDir: string, options: CreateSessionOptions = {}): CreatedSession {
+export type SessionManagerFactory = Pick<typeof SessionManager, 'create'>;
+
+export function sessionManagerFactoryFor(manager: { constructor: Function }): SessionManagerFactory {
+	return manager.constructor as unknown as SessionManagerFactory;
+}
+
+export function createSessionInDir(
+	targetDir: string,
+	options: CreateSessionOptions,
+	managerFactory: SessionManagerFactory,
+): CreatedSession {
 	const parent = options.parentSessionFile;
-	const manager = SessionManager.create(
+	const manager = managerFactory.create(
 		targetDir,
 		options.sessionDir,
 		parent === undefined ? undefined : { parentSession: parent },
