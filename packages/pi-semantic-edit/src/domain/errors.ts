@@ -16,7 +16,7 @@ export function notFoundError(path: string, closest?: ClosestCandidate): EditErr
 	if (!closest) {
 		return {
 			kind: 'not-found',
-			message: `${base}\n` + 'Nothing close found. Re-read the file and retry against its current text.',
+			message: `${base}\nNothing close found. Re-read the file and retry against its current text.`,
 		};
 	}
 	const pct = Math.round(closest.similarity * 100);

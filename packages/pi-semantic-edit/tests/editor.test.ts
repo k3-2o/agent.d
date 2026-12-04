@@ -133,13 +133,12 @@ describe('applyBlocks', () => {
 	});
 
 	it('fails on no-op edits', () => {
-		const blocks = patch('f.ts', 'same', 'same');
+		void patch('f.ts', 'same', 'same');
 
 		const blocks2 = parseAiderBlocks('f.ts\n<<<<<<< SEARCH\nlet  x = 1;\n=======\nlet x = 1;\n>>>>>>> REPLACE');
 		const result = applyBlocks('let x = 1;', blocks2, 'f.ts');
 		expect(result.ok).toBe(false);
 		expect(result.error!.kind).toBe('no-op');
-		void blocks;
 	});
 
 	it('applyBlocks replaceAll replaces all occurrences and counts replacements', () => {

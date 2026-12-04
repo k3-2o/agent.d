@@ -9,7 +9,7 @@ export function applyEdits(content: string, resolved: ResolvedEdit[]): ApplyResu
 		return { content, applied, failed };
 	}
 
-	const sorted = [...resolved].sort((a, b) => a.start - b.start);
+	const sorted = resolved.toSorted((a, b) => a.start - b.start);
 	for (let i = 1; i < sorted.length; i++) {
 		const prev = sorted[i - 1];
 		const curr = sorted[i];

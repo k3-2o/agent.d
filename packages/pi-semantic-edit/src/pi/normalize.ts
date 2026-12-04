@@ -7,9 +7,15 @@ export interface EditRequestLike {
 	replaceAll?: boolean;
 }
 
+export function asRecord(v: unknown): Record<string, unknown> | null {
+	if (typeof v !== 'object' || v === null) return null;
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- object boundary: keys checked at access sites
+	return v as Record<string, unknown>;
+}
+
 function toEditRequest(raw: unknown, path: string): EditRequestLike | null {
-	if (typeof raw !== 'object' || raw === null) return null;
-	const e = raw as Record<string, unknown>;
+	const e = asRecord(raw);
+	if (!e) return null;
 	if (typeof e.oldText !== 'string' || typeof e.newText !== 'string') return null;
 	return {
 		path,
@@ -40,8 +46,8 @@ function editsFromPatch(patch: string, defaultPath: string): EditRequestLike[] {
 }
 
 export function normalizeEditArgs(input: unknown): EditRequestLike[] | null {
-	if (typeof input !== 'object' || input === null) return null;
-	const args = input as Record<string, unknown>;
+	const args = asRecord(input);
+	if (!args) return null;
 
 	if (typeof args.patch === 'string') {
 		const fallbackPath = typeof args.path === 'string' ? args.path : '';

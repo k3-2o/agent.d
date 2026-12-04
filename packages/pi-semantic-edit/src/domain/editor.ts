@@ -56,25 +56,8 @@ export function resolveBlocks(content: string, blocks: EditRequest[], path: stri
 		}
 
 		if (block.replaceAll) {
-			const spans = findAllSpans(content, match.actual);
-			if (spans.length === 0) {
-				return {
-					ok: false,
-					error: validationError('internal invariant violated: matched text not found in content'),
-				};
-			}
-			for (const span of spans) {
-				const actual = content.slice(span.start, span.end);
-				if (isDisproportionateMatch(actual, block.oldText)) {
-					return { ok: false, error: disproportionateError(path) };
-				}
-				resolved.push({
-					edit: { path, oldText: block.oldText, newText: block.newText },
-					match: { ...match, passName: spans.length > 1 ? 'replace_all' : match.passName },
-					start: span.start,
-					end: span.end,
-				});
-			}
+			const failure = resolveReplaceAllSpans(content, block, match, path, resolved);
+			if (failure) return failure;
 			continue;
 		}
 
@@ -144,6 +127,32 @@ export function applyBlocks(content: string, blocks: EditRequest[], path: string
 	};
 }
 
+function resolveReplaceAllSpans(
+	content: string,
+	block: EditRequest,
+	match: MatchResult,
+	path: string,
+	resolved: ResolvedEdit[],
+): { ok: false; error: ReturnType<typeof validationError> } | null {
+	const spans = findAllSpans(content, match.actual);
+	if (spans.length === 0) {
+		return { ok: false, error: validationError('internal invariant violated: matched text not found in content') };
+	}
+	for (const span of spans) {
+		const actual = content.slice(span.start, span.end);
+		if (isDisproportionateMatch(actual, block.oldText)) {
+			return { ok: false, error: disproportionateError(path) };
+		}
+		resolved.push({
+			edit: { path, oldText: block.oldText, newText: block.newText },
+			match: { ...match, passName: spans.length > 1 ? 'replace_all' : match.passName },
+			start: span.start,
+			end: span.end,
+		});
+	}
+	return null;
+}
+
 function failureToError(f: FailedEdit): EditError {
 	switch (f.kind) {
 		case 'overlap':
@@ -153,6 +162,7 @@ function failureToError(f: FailedEdit): EditError {
 		case 'invariant':
 			return validationError(f.reason);
 	}
+	throw new Error(`unhandled edit failure kind: ${String(f.kind)}`);
 }
 
 function tryAutoExpand(content: string, block: EditRequest, path: string, actual: string): ResolvedEdit | null {

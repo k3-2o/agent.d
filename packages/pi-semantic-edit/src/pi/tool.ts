@@ -23,7 +23,7 @@ import {
 import { MalformedPatchError } from '../domain/parser';
 import { detectLineEnding, normalizeNewlines, resolveToCwd, restoreLineEndings, stripBom } from '../domain/utils';
 import { editToolSchema, type EditToolInput } from './schema';
-import { normalizeEditArgs, type EditRequestLike } from './normalize';
+import { asRecord, normalizeEditArgs, type EditRequestLike } from './normalize';
 import { createEditRenderers } from './render';
 import { checkStaleGuard, MAX_SNAPSHOT_CHARS, normalizeSnapshot, ReadTracker } from './staleness';
 
@@ -52,9 +52,10 @@ function groupByPath(blocks: EditRequestLike[]): FileGroup[] {
 }
 
 function subscribeToToolResults(pi: ExtensionAPI, baseCwd: string, tracker: ReadTracker): void {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- probing the optional pi event surface
 	const anyPi = pi as unknown as {
-		on?: (ev: string, h: (e: unknown, ctx: unknown) => void) => unknown;
-		events?: { on?: (ev: string, h: (e: unknown, ctx: unknown) => void) => unknown };
+		on?: (ev: string, h: (e: unknown, ctx: unknown) => unknown) => unknown;
+		events?: { on?: (ev: string, h: (e: unknown, ctx: unknown) => unknown) => unknown };
 	};
 	const register =
 		(typeof anyPi?.on === 'function' && anyPi.on.bind(anyPi)) ||
@@ -63,18 +64,19 @@ function subscribeToToolResults(pi: ExtensionAPI, baseCwd: string, tracker: Read
 
 	register('tool_result', async (event: unknown, ctx: unknown) => {
 		try {
-			const payload = (event ?? {}) as Record<string, unknown>;
+			const payload = asRecord(event) ?? {};
 			if (payload.isError === true) return;
-			const input = (payload.input ?? {}) as Record<string, unknown>;
+			const input = asRecord(payload.input) ?? {};
 			const toolName = typeof payload.toolName === 'string' ? payload.toolName : '';
-			const cwd = (ctx as { cwd?: string } | undefined)?.cwd ?? baseCwd;
+			const cwd =
+				typeof ctx === 'object' && ctx !== null && 'cwd' in ctx && typeof ctx.cwd === 'string' ? ctx.cwd : baseCwd;
 			const pathArg = pickPathArg(input);
 			if (!pathArg) return;
 			const absolute = resolveToCwd(pathArg, cwd);
 			if (toolName === 'write' && typeof input.content === 'string') {
 				tracker.record(absolute, {
 					content: normalizeSnapshot(input.content),
-					size: Buffer.byteLength(String(input.content)),
+					size: Buffer.byteLength(input.content),
 					mtimeMs: Date.now(),
 				});
 				return;
@@ -186,7 +188,7 @@ export function createRobustEditTool(cwd: string, pi: ExtensionAPI) {
 				throw err;
 			}
 			if (!blocks || blocks.length === 0) {
-				const raw = input as unknown as Record<string, unknown>;
+				const raw = asRecord(input) ?? {};
 				const stringEdits = typeof raw.edits === 'string';
 				throw toolError(
 					validationError(
@@ -206,17 +208,19 @@ export function createRobustEditTool(cwd: string, pi: ExtensionAPI) {
 			let primaryPatch = '';
 			let primaryFirstChangedLine = 0;
 
+			// edits apply in declared order; parallel writes would race
 			for (const group of groupByPath(blocks)) {
 				const absolutePath = resolveToCwd(group.path, baseCwd);
 				throwIfAborted();
 
+				// oxlint-disable-next-line eslint/no-await-in-loop -- sequential by contract
 				const fileResult = await withFileMutationQueue(absolutePath, async () => {
 					throwIfAborted();
 					try {
 						await fsAccess(absolutePath, constants.R_OK | constants.W_OK);
 					} catch (err) {
 						const code =
-							err && typeof err === 'object' && 'code' in err ? `${(err as { code?: unknown }).code}` : String(err);
+							err && typeof err === 'object' && 'code' in err && typeof err.code === 'string' ? err.code : String(err);
 						throw toolError(fileNotFoundError(`${group.path} (${code})`));
 					}
 
@@ -234,11 +238,9 @@ export function createRobustEditTool(cwd: string, pi: ExtensionAPI) {
 						buffer = await readFile(absolutePath);
 					} catch (err) {
 						const code =
-							err && typeof err === 'object' && 'code' in err ? `${(err as { code?: unknown }).code}` : String(err);
+							err && typeof err === 'object' && 'code' in err && typeof err.code === 'string' ? err.code : String(err);
 						throw toolError(
-							validationError(
-								`Could not read ${group.path} (${code}) — file changed or removed. ` + 'Re-read and retry.',
-							),
+							validationError(`Could not read ${group.path} (${code}) — file changed or removed. Re-read and retry.`),
 						);
 					}
 					const rawContent = buffer.toString('utf-8');

@@ -21,7 +21,7 @@ export function findClosestCandidate(
 	const origLines = orig.split('\n');
 
 	const simCache = new Map<string, number>();
-	const lineSim = (fi: number, oi: number): number => {
+	const cachedLineSim = (fi: number, oi: number): number => {
 		const key = `${fi}:${oi}`;
 		let s = simCache.get(key);
 		if (s === undefined) {
@@ -37,14 +37,14 @@ export function findClosestCandidate(
 	const strongAnchors: number[] = [];
 	const weakAnchors: number[] = [];
 	for (let i = 0; i < origLines.length && strongAnchors.length < maxCandidates; i++) {
-		const firstSim = lineSim(0, i);
-		if (firstSim >= STRONG_ANCHOR_FLOOR || lineSim(oldLines.length - 1, i) >= STRONG_ANCHOR_FLOOR) {
+		const firstSim = cachedLineSim(0, i);
+		if (firstSim >= STRONG_ANCHOR_FLOOR || cachedLineSim(oldLines.length - 1, i) >= STRONG_ANCHOR_FLOOR) {
 			strongAnchors.push(i);
 			continue;
 		}
 		let midBest = 0;
 		for (let k = 1; k < oldLines.length - 1 && midBest < MID_ANCHOR_FLOOR; k++) {
-			midBest = Math.max(midBest, lineSim(k, i));
+			midBest = Math.max(midBest, cachedLineSim(k, i));
 		}
 		if (midBest >= MID_ANCHOR_FLOOR) {
 			strongAnchors.push(i);
@@ -52,7 +52,7 @@ export function findClosestCandidate(
 		}
 		if (
 			weakAnchors.length < maxCandidates &&
-			(firstSim >= WEAK_ANCHOR_FLOOR || lineSim(oldLines.length - 1, i) >= WEAK_ANCHOR_FLOOR)
+			(firstSim >= WEAK_ANCHOR_FLOOR || cachedLineSim(oldLines.length - 1, i) >= WEAK_ANCHOR_FLOOR)
 		) {
 			weakAnchors.push(i);
 		}
@@ -72,7 +72,7 @@ export function findClosestCandidate(
 		let curr = Array.from({ length: height + 1 }, () => 0);
 		for (let i = 1; i <= m; i++) {
 			for (let j = 1; j <= height; j++) {
-				const match = prev[j - 1] + lineSim(i - 1, start + j - 1);
+				const match = prev[j - 1] + cachedLineSim(i - 1, start + j - 1);
 				curr[j] = Math.max(prev[j], curr[j - 1], match);
 			}
 			[prev, curr] = [curr, prev];
@@ -156,7 +156,7 @@ function computeLineDiffs(
 
 	return pairs
 		.filter((p) => p.sim < 1)
-		.sort((a, b) => b.sim - a.sim)
+		.toSorted((a, b) => b.sim - a.sim)
 		.slice(0, MAX_DIFF_HINTS)
 		.map((p) => ({
 			lineNumber: p.oi + 1,

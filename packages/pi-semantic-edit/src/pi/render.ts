@@ -8,7 +8,7 @@ import { Box, Container, getCapabilities, hyperlink, Spacer, Text } from '@earen
 import { renderDiff, generateDiffString } from '@earendil-works/pi-coding-agent';
 import { applyBlocks } from '../domain/editor';
 import { resolveToCwd, normalizeNewlines, stripBom } from '../domain/utils';
-import { normalizeEditArgs } from './normalize';
+import { asRecord, normalizeEditArgs } from './normalize';
 
 export interface EditPreview {
 	diff?: string;
@@ -36,8 +36,8 @@ function linkPath(styledText: string, rawPath: string | null, cwd: string): stri
 }
 
 function firstPatchPath(input: unknown): string | null {
-	if (typeof input !== 'object' || input === null) return null;
-	const args = input as Record<string, unknown>;
+	const args = asRecord(input);
+	if (!args) return null;
 	if (typeof args.patch === 'string') {
 		const reqs = normalizeEditArgs(args);
 		return reqs?.[0]?.path || null;

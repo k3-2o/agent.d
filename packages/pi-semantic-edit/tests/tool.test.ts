@@ -4,6 +4,11 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { createRobustEditTool } from '../src/pi/tool';
 
+function errMsg(e: unknown): string {
+	if (e instanceof Error) return e.message;
+	throw new Error('expected an Error rejection');
+}
+
 let dir: string;
 let cwd: string;
 let tool: ReturnType<typeof createRobustEditTool>;
@@ -11,7 +16,8 @@ let tool: ReturnType<typeof createRobustEditTool>;
 beforeAll(async () => {
 	dir = await mkdtemp(join(tmpdir(), 'pi-robust-edit-'));
 	cwd = dir;
-	tool = createRobustEditTool(cwd, {} as never);
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- partial pi test double
+	tool = createRobustEditTool(cwd, emptyPi);
 });
 
 afterAll(async () => {
@@ -27,6 +33,8 @@ async function writeFixture(name: string, content: string): Promise<string> {
 function editsFor(path: string, edits: { oldText: string; newText: string; replaceAll?: boolean }[]) {
 	return { path, edits };
 }
+
+const emptyPi = {} as never;
 
 describe('edit tool execute (primary contract)', () => {
 	it('applies a simple edit and writes atomically', async () => {
@@ -139,7 +147,7 @@ describe('edit tool execute (primary contract)', () => {
 			.then(() => null)
 			.catch((e) => e);
 		expect(err).not.toBeNull();
-		expect((err as Error).message).toContain('File not found');
+		expect(errMsg(err)).toContain('File not found');
 		expect(err.editError.kind).toBe('file-not-found');
 	});
 
@@ -149,9 +157,9 @@ describe('edit tool execute (primary contract)', () => {
 			.execute('1', editsFor('dup.ts', [{ oldText: 'foo', newText: 'baz' }]), undefined, undefined, {})
 			.then(() => null)
 			.catch((e) => e);
-		expect((err as Error).message).toContain('found 2 times');
-		expect((err as Error).message).toContain('line 1, line 1');
-		expect((err as Error).message).toContain('replaceAll');
+		expect(errMsg(err)).toContain('found 2 times');
+		expect(errMsg(err)).toContain('line 1, line 1');
+		expect(errMsg(err)).toContain('replaceAll');
 		expect(err.editError.kind).toBe('ambiguous');
 	});
 
@@ -167,8 +175,8 @@ describe('edit tool execute (primary contract)', () => {
 			)
 			.then(() => null)
 			.catch((e) => e);
-		expect((err as Error).message).toContain('not found');
-		expect((err as Error).message).toContain('Closest match');
+		expect(errMsg(err)).toContain('not found');
+		expect(errMsg(err)).toContain('Closest match');
 		expect(err.editError.kind).toBe('not-found');
 		expect(err.editError.closestCandidate.candidate).toContain('const actual = 42;');
 	});
@@ -178,13 +186,17 @@ describe('edit tool execute (primary contract)', () => {
 			.execute('1', { path: 'x.ts', edits: [] }, undefined, undefined, {})
 			.then(() => null)
 			.catch((e) => e);
-		expect((err as Error).message).toContain('No edits found');
+		expect(errMsg(err)).toContain('No edits found');
 		expect(err.editError.kind).toBe('validation');
 	});
 
 	it('resolves paths against the SESSION cwd, not the load cwd', async () => {
 		const realDir = dir;
-		const bogusTool = createRobustEditTool('/nonexistent-launch-dir', {} as never);
+		const bogusTool = createRobustEditTool(
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- partial pi test double
+			'/nonexistent-launch-dir',
+			emptyPi,
+		);
 		await writeFixture('session-cwd.ts', 'let a = 1;\n');
 		const result = await bogusTool.execute(
 			'1',
@@ -268,6 +280,7 @@ describe('prepareArguments normalization', () => {
 		await writeFixture('resume.ts', 'hello\n');
 		const result = await tool.execute(
 			'1',
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- partial params double
 			{ patch: 'resume.ts\n<<<<<<< SEARCH\nhello\n=======\ngoodbye\n>>>>>>> REPLACE' } as never,
 			undefined,
 			undefined,
@@ -284,7 +297,7 @@ describe('prepareArguments normalization', () => {
 			.catch((e) => e);
 		expect(err).not.toBeNull();
 		expect(err.editError.kind).toBe('malformed-patch');
-		expect((err as Error).message).toContain('SEARCH block with no content');
+		expect(errMsg(err)).toContain('SEARCH block with no content');
 	});
 
 	it('reports a missing path as a typed missing-path error (A-2)', async () => {
@@ -326,7 +339,9 @@ function fakePi(): FakeHarness {
 			},
 		},
 		async emit(event: string, payload: unknown, ctx?: unknown) {
-			for (const h of handlers[event] ?? []) await h(payload, ctx);
+			// ordered dispatch is the contract under test
+			for (const h of handlers[event] ?? [])
+				/* oxlint-disable-next-line eslint/no-await-in-loop */ await h(payload, ctx);
 		},
 	};
 }
@@ -600,7 +615,7 @@ describe('legacy edit shapes survive pi argument validation (dogfood)', () => {
 			.execute('1', prepared, undefined, undefined, {})
 			.then(() => null)
 			.catch((e) => e);
-		expect((err as Error).message).toContain('JSON string that did not parse');
+		expect(errMsg(err)).toContain('JSON string that did not parse');
 	});
 });
 

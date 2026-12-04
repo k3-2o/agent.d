@@ -173,10 +173,7 @@ export function contextAwareFind(original: string, oldContent: string): string |
 	if (oldLines.length < 2) return null;
 
 	const firstCtx = oldLines.find((l) => l.trim().length > 0)?.trim();
-	const lastCtx = [...oldLines]
-		.reverse()
-		.find((l) => l.trim().length > 0)
-		?.trim();
+	const lastCtx = oldLines.findLast((l) => l.trim().length > 0)?.trim();
 	if (!firstCtx || !lastCtx) return null;
 
 	const originalLines = original.split('\n');
@@ -193,16 +190,14 @@ export function contextAwareFind(original: string, oldContent: string): string |
 
 	for (const start of starts) {
 		const searchEnd = Math.min(start + oldLines.length * 2, originalLines.length);
-		for (let end = start + 1; end < searchEnd; end++) {
-			if (originalLines[end].trim().includes(lastCtx)) {
-				const candidate = originalLines.slice(start, end + 1).join('\n');
-				const sim = similarity(oldContent.trim(), candidate.trim());
-				if (sim > bestSim && sim > 0.5) {
-					bestSim = sim;
-					bestMatch = candidate;
-				}
-				break;
-			}
+		const relEnd = originalLines.slice(start + 1, searchEnd).findIndex((l) => l.trim().includes(lastCtx));
+		if (relEnd === -1) continue;
+		const end = start + 1 + relEnd;
+		const candidate = originalLines.slice(start, end + 1).join('\n');
+		const sim = similarity(oldContent.trim(), candidate.trim());
+		if (sim > bestSim && sim > 0.5) {
+			bestSim = sim;
+			bestMatch = candidate;
 		}
 	}
 
