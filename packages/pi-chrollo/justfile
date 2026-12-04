@@ -25,5 +25,5 @@ test:
 ci: check test
 
 clean:
-    rm -rf node_modules/.cache .vitest
+    rm -rf node_modules/.cache
     find . -type d -name 'test-results' -prune -exec rm -rf {} +
