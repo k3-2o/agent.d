@@ -9,7 +9,7 @@
 //   2. agent calls read_memory(path, offset, limit?) → readable window
 // `offset` is REQUIRED on read — there is no whole-file dump path.
 
-import type { ExtensionAPI, Theme, ToolDefinition } from '@earendil-works/pi-coding-agent';
+import type { AgentToolResult, ExtensionAPI, Theme, ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import { Text } from '@earendil-works/pi-tui';
 import { search } from './src/search.js';
@@ -188,16 +188,17 @@ export function createReadMemoryTool(): ToolDefinition<typeof readParams> {
 			return new Text(theme.fg('toolTitle', theme.bold('read_memory ')) + theme.fg('dim', `${short}:${off}`), 0, 0);
 		},
 		renderResult(
-			result: { details?: { lines?: number; error?: string; truncated?: boolean } },
+			result: AgentToolResult<unknown>,
 			{ isPartial }: { expanded: boolean; isPartial: boolean },
 			theme: Theme,
 		): Text {
 			if (isPartial) return new Text(theme.fg('warning', 'Reading…'), 0, 0);
-			if (result.details?.error) {
-				return new Text(theme.fg('error', `✗ ${result.details.error.slice(0, 80)}`), 0, 0);
+			const details = result.details as { lines?: number; error?: string; truncated?: boolean } | undefined;
+			if (details?.error) {
+				return new Text(theme.fg('error', `✗ ${details.error.slice(0, 80)}`), 0, 0);
 			}
-			const lines = result.details?.lines ?? 0;
-			const note = result.details?.truncated ? ' (truncated)' : '';
+			const lines = details?.lines ?? 0;
+			const note = details?.truncated ? ' (truncated)' : '';
 			return new Text(theme.fg('success', `✓ ${lines} line${lines === 1 ? '' : 's'}${note}`), 0, 0);
 		},
 	};
