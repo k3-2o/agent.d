@@ -1,9 +1,10 @@
-BIN := "node_modules/.bin"
+FMT := "bunx oxfmt"
+LINT := "bunx oxlint"
 
 check: typecheck test lint format-check
 
 typecheck:
-	{{BIN}}/tsc -p tsconfig.json
+	bunx tsc -p tsconfig.json
 
 test:
 	bun test
@@ -12,16 +13,16 @@ coverage:
 	bun test --coverage
 
 lint:
-	{{BIN}}/oxlint
+	{{LINT}}
 
 format:
-	{{BIN}}/oxfmt index.ts src test bench
+	{{FMT}} index.ts src test bench
 
 format-check:
-	{{BIN}}/oxfmt --check index.ts src test bench
+	{{FMT}} --check index.ts src test bench
 
 publint:
-	{{BIN}}/publint
+	bunx publint
 
 bench:
 	bun bench/keystroke.ts
@@ -30,7 +31,7 @@ smoke:
 	bun -e "import('./index.ts').then(() => console.log('[smoke] ok')).catch((e) => { console.error(e); process.exit(1); })"
 
 security:
-	npm audit --audit-level=high
+	bun audit --audit-level=high
 
 clean:
 	rm -rf node_modules dist
