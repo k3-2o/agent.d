@@ -1,14 +1,11 @@
-# TS files that exist right now (src/ appears in Phase 1)
-FILES := `find src tests -name '*.ts' 2>/dev/null | tr '\n' ' '; true`
-
 fmt:
-    @if [ -n "{{FILES}}" ]; then bunx prettier --write {{FILES}}; fi
+	bunx oxfmt --write index.ts src tests
 
 lint:
-    @if [ -n "{{FILES}}" ]; then bunx eslint {{FILES}}; fi
+	bunx oxlint
 
 types:
-    bunx tsc --noEmit
+	bunx tsc --noEmit
 
 audit:
     #!/usr/bin/env bash
@@ -17,9 +14,9 @@ audit:
 check: fmt lint types audit
 
 test:
-    bun test
+	bun test
 
 ci: check test
 
 audit-deps:
-    bun audit
+	bun audit
