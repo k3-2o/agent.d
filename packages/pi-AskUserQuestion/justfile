@@ -19,9 +19,9 @@ knip:
 types:
     bunx tsc --noEmit
 
-check: lint fmt-check knip types
-
 test:
     bun test
 
-ci: check test
+check: fmt-check lint knip types test
+
+ci: check

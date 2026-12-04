@@ -1,14 +1,23 @@
+# pi-secrets — justfile
+# Pipeline: fmt (writes) · check (read-only) · types · test
 
 FMT := "bunx oxfmt"
 LINT := "bunx oxlint"
-KNIP := "bunx knip"
+
+default:
+    @just --list
 
 fmt:
 	{{FMT}} --write .
 
+fmt-check:
+	{{FMT}} --check .
+
 lint:
 	{{LINT}}
-	{{KNIP}}
+
+knip:
+	bunx knip
 
 types:
 	bunx tsc --noEmit
@@ -16,4 +25,6 @@ types:
 test:
 	bun test
 
-check: fmt lint types test
+check: fmt-check lint knip types test
+
+ci: check

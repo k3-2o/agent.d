@@ -1,5 +1,14 @@
+# pi-semantic-edit — justfile
+# Pipeline: fmt (writes) · check (read-only) · types · deps-audit · test
+
+default:
+    @just --list
+
 fmt:
 	bunx oxfmt --write index.ts src tests
+
+fmt-check:
+	bunx oxfmt --check index.ts src tests
 
 lint:
 	bunx oxlint
@@ -7,16 +16,17 @@ lint:
 types:
 	bunx tsc --noEmit
 
+# zero-runtime-deps guard: this package must never declare runtime dependencies
 audit:
-    #!/usr/bin/env bash
-    node -e 'const p=require("./package.json"); if (Object.keys(p.dependencies || {}).length || Object.keys(p.optionalDependencies || {}).length) { console.error("Error: runtime dependencies found."); process.exit(1); } console.log("Audit OK: zero runtime dependencies.");'
+	#!/usr/bin/env bash
+	bun -e 'const p=require("./package.json"); if (Object.keys(p.dependencies || {}).length || Object.keys(p.optionalDependencies || {}).length) { console.error("Error: runtime dependencies found."); process.exit(1); } console.log("Audit OK: zero runtime dependencies.");'
 
-check: fmt lint types audit
+audit-deps:
+	bun audit
 
 test:
 	bun test
 
-ci: check test
+check: fmt-check lint types audit test
 
-audit-deps:
-	bun audit
+ci: check

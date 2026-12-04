@@ -1,9 +1,22 @@
+# pi-move — justfile
+# Pipeline: fmt (writes) · check (read-only) · types · test · publint · smoke · bench
+
 FMT := "bunx oxfmt"
 LINT := "bunx oxlint"
 
-check: typecheck test lint format-check
+default:
+    @just --list
 
-typecheck:
+fmt:
+	{{FMT}} index.ts src test bench
+
+fmt-check:
+	{{FMT}} --check index.ts src test bench
+
+lint:
+	{{LINT}}
+
+types:
 	bunx tsc -p tsconfig.json
 
 test:
@@ -11,15 +24,6 @@ test:
 
 coverage:
 	bun test --coverage
-
-lint:
-	{{LINT}}
-
-format:
-	{{FMT}} index.ts src test bench
-
-format-check:
-	{{FMT}} --check index.ts src test bench
 
 publint:
 	bunx publint
@@ -33,5 +37,9 @@ smoke:
 security:
 	bun audit --audit-level=high
 
+check: fmt-check lint types test
+
+ci: check
+
 clean:
-	rm -rf node_modules dist
+	rm -rf dist

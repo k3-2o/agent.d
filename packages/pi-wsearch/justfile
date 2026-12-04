@@ -1,33 +1,37 @@
+# pi-wsearch — justfile
+# Pipeline: prepare (install) · fmt (writes) · check (read-only) · knip (guarded) · test
 
-default: check
+default:
+    @just --list
 
 prepare:
 	bun install --frozen-lockfile
 
-check: prepare lint format-check typecheck knip test
+fmt:
+	bunx oxfmt
 
-check-lite: check
+fmt-check:
+	bunx oxfmt --check
 
 lint:
 	bunx oxlint
 
-format:
-	bunx oxfmt
-
-format-check:
-	bunx oxfmt --check
-
-typecheck:
-	bunx tsc --noEmit
-
+# knip via wrapper: skips gracefully on machines where knip's native bindings crash
 knip:
 	bun scripts/knip.mjs
+
+types:
+	bunx tsc --noEmit
 
 test:
 	bun test --jobs 1 test/
 
 coverage:
 	bun test --jobs 1 test/ --coverage
+
+check: fmt-check lint types knip test
+
+ci: check
 
 install:
 	pi install {{justfile_directory()}}

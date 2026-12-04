@@ -1,5 +1,5 @@
-# Chrollo — justfile
-# Pipeline: fmt (writes) · check (read-only) · types · test · ci
+# pi-chrollo — justfile
+# Pipeline: fmt (writes) · check (read-only) · types · smoke · test
 # Pi runs index.ts directly via bun — there is NO compile/build step.
 
 default:
@@ -7,6 +7,9 @@ default:
 
 fmt:
     bunx oxfmt --write index.ts src test
+
+fmt-check:
+    bunx oxfmt --check index.ts src test
 
 lint:
     bunx oxlint
@@ -17,13 +20,9 @@ smoke:
 types:
     bunx tsc --noEmit
 
-check: lint types smoke
-
 test:
     bun test test/
 
-ci: check test
+check: fmt-check lint types smoke test
 
-clean:
-    rm -rf node_modules/.cache
-    find . -type d -name 'test-results' -prune -exec rm -rf {} +
+ci: check

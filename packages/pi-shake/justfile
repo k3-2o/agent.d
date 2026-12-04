@@ -1,0 +1,45 @@
+# pi-shake — justfile
+# Pipeline: fmt (writes) · check (read-only) · types · test · publint
+
+FMT := "bunx oxfmt"
+LINT := "bunx oxlint"
+EXTDIR := "$HOME/.pi/agent/extensions/shake"
+
+default:
+    @just --list
+
+fmt:
+	{{FMT}} index.ts src test
+
+fmt-check:
+	{{FMT}} --check index.ts src test
+
+lint:
+	{{LINT}}
+
+types:
+	bunx tsc -p tsconfig.json
+
+test:
+	bun test
+
+coverage:
+	bun test --coverage
+
+package-check:
+	bunx publint
+
+check: fmt-check lint types test package-check
+
+ci: check
+
+install:
+	rm -f ~/.pi/agent/extensions/shake.ts
+	rm -rf {{EXTDIR}}
+	mkdir -p {{EXTDIR}}/src
+	cp index.ts package.json {{EXTDIR}}/
+	cp src/*.ts {{EXTDIR}}/src/
+
+uninstall:
+	rm -rf {{EXTDIR}}
+	rm -f ~/.pi/agent/extensions/shake.ts
