@@ -30,7 +30,7 @@
 	],
 	"type": "module",
 	"scripts": {
-		"typecheck": "bunx tsc --noEmit",
+		"typecheck": "bunx tsrs --noEmit",
 		"format": "oxfmt --write .",
 		"lint": "bunx oxlint",
 		"knip": "bunx knip",

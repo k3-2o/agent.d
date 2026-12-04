@@ -17,7 +17,7 @@ lint:
 	{{LINT}}
 
 types:
-	bunx tsc -p tsconfig.json
+	bunx tsrs --noEmit -p tsconfig.json
 
 test:
 	bun test

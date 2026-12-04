@@ -18,7 +18,7 @@ smoke:
     bun -e "import('./index').then(() => console.log('OK')).catch((e) => { console.error(e); process.exit(1); })"
 
 types:
-    bunx tsc --noEmit
+    bunx tsrs --noEmit
 
 test:
     bun test test/

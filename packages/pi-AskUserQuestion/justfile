@@ -17,7 +17,7 @@ knip:
     bunx knip
 
 types:
-    bunx tsc --noEmit
+    bunx tsrs --noEmit
 
 test:
     bun test

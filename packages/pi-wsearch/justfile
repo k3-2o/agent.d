@@ -21,7 +21,7 @@ knip:
 	bun scripts/knip.mjs
 
 types:
-	bunx tsc --noEmit
+	bunx tsrs --noEmit
 
 test:
 	bun test --jobs 1 test/

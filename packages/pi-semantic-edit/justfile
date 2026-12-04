@@ -14,7 +14,7 @@ lint:
 	bunx oxlint
 
 types:
-	bunx tsc --noEmit
+	bunx tsrs --noEmit
 
 # this package must never declare runtime dependencies
 no-deps:

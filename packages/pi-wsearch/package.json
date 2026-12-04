@@ -45,9 +45,9 @@
 		"lint": "bunx oxlint",
 		"format": "bunx oxfmt",
 		"format:check": "bunx oxfmt --check",
-		"check": "bunx oxlint && bunx oxfmt --check && bunx tsc --noEmit && bun run knip && bun test --jobs 1 test/",
+		"check": "bunx oxlint && bunx oxfmt --check && bunx tsrs --noEmit && bun run knip && bun test --jobs 1 test/",
 		"test": "bun test --jobs 1 test/",
-		"typecheck": "bunx tsc --noEmit",
+		"typecheck": "bunx tsrs --noEmit",
 		"knip": "bun scripts/knip.mjs",
 		"coverage": "bun test --jobs 1 test/ --coverage"
 	},

@@ -24,7 +24,7 @@
   },
   "scripts": {
     "test": "bun test",
-    "typecheck": "bunx tsc --noEmit",
+    "typecheck": "bunx tsrs --noEmit",
     "lint": "bunx oxlint",
     "fmt": "bunx oxfmt --write",
     "fmt:check": "bunx oxfmt --check",

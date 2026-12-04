@@ -20,7 +20,7 @@
   },
   "scripts": {
     "smoke": "bun -e \"import('./index').then(() => console.log('OK')).catch((e) => { console.error(e); process.exit(1); })\"",
-    "typecheck": "bunx tsc --noEmit"
+    "typecheck": "bunx tsrs --noEmit"
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "^0.84.4",
