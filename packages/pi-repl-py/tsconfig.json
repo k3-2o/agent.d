@@ -1,14 +1,10 @@
 {
 	"compilerOptions": {
 		"target": "ESNext",
-		"lib": [
-			"ESNext"
-		],
+		"lib": ["ESNext"],
 		"module": "Preserve",
 		"moduleResolution": "bundler",
-		"types": [
-			"node"
-		],
+		"types": ["node"],
 		"strict": true,
 		"noEmit": true,
 		"skipLibCheck": true,
@@ -19,8 +15,5 @@
 		"noUnusedParameters": true,
 		"noFallthroughCasesInSwitch": true
 	},
-	"include": [
-		"index.ts",
-		"src/**/*.ts"
-	]
+	"include": ["index.ts", "src/**/*.ts"]
 }

@@ -1,16 +1,17 @@
 # pi-repl — TypeScript host driving a real ipykernel over the Jupyter protocol.
-# Host tooling (bun test, bunx biome) is driven by Bun; there is no Python guest anymore.
+# Host tooling (bun test, bunx oxfmt/oxlint) is driven by Bun; there is no Python guest anymore.
 
-BIOME := "bunx biome"
+FMT := "bunx oxfmt"
+LINT := "bunx oxlint"
 KNIP := "bunx knip"
 
 # ── format ────────────────────────────────────────────────────────────────
 fmt:
-	{{BIOME}} format --write .
+	{{FMT}} --write .
 
-# ── lint (biome) + dead-code (knip) ────────────────────────────────────────
+# ── lint (oxlint) + dead-code (knip) ────────────────────────────────────────
 lint:
-	{{BIOME}} check .
+	{{LINT}}
 	{{KNIP}}
 
 # ── typecheck: the entry file is the one file the runtime actually executes — the gate checks it

@@ -1,7 +1,9 @@
+/* oxlint-disable eslint/no-control-regex -- renderer intentionally matches terminal control sequences */
+
 /** Pure layout, free of pi imports so unit tests drive it directly. */
 
 export interface ExecuteDetails {
-	status?: "ok" | "error" | "aborted" | string;
+	status?: 'ok' | 'error' | 'aborted' | string;
 	durationMs?: number;
 	errorName?: string;
 	stdout?: string;
@@ -23,10 +25,10 @@ export interface ExecuteRenderState {
 	version?: number;
 }
 
-import { previewCell } from "./preview/index.js";
+import { previewCell } from './preview/index.js';
 
-export type StatusKind = "error" | "aborted" | "running" | "queued" | "done";
-export type BgKind = "toolPendingBg" | "toolSuccessBg" | "toolErrorBg";
+export type StatusKind = 'error' | 'aborted' | 'running' | 'queued' | 'done';
+export type BgKind = 'toolPendingBg' | 'toolSuccessBg' | 'toolErrorBg';
 
 export interface RenderDeps {
 	fg(color: string, text: string): string;
@@ -40,8 +42,8 @@ export interface RenderDeps {
 	now?(): number;
 }
 
-const OUTPUT_INDENT = "  ";
-const SPINNER_FRAMES = [">..", ".>.", "..>", ".>."];
+const OUTPUT_INDENT = '  ';
+const SPINNER_FRAMES = ['>..', '.>.', '..>', '.>.'];
 
 export function formatDuration(durationMs: number | undefined): string | undefined {
 	if (durationMs === undefined) return undefined;
@@ -56,7 +58,7 @@ export function closeOpenSgr(line: string): string {
 	let fgOpen = false;
 	let bgOpen = false;
 	for (const match of line.matchAll(SGR_PATTERN)) {
-		const params = match[1] === "" ? ["0"] : (match[1] ?? "").split(";");
+		const params = match[1] === '' ? ['0'] : (match[1] ?? '').split(';');
 		for (let i = 0; i < params.length; i++) {
 			const code = Number(params[i]);
 			if (code === 0) {
@@ -84,41 +86,41 @@ export function closeOpenSgr(line: string): string {
 
 export function statusKind(state: ExecuteRenderState): StatusKind {
 	const status = state.details?.status;
-	if (state.isError || status === "error") return "error";
-	if (status === "aborted") return "aborted";
-	if (!state.isPartial && (status !== undefined || state.hasResult)) return "done";
-	if (state.isPartial || state.executionStarted) return "running";
-	return "queued";
+	if (state.isError || status === 'error') return 'error';
+	if (status === 'aborted') return 'aborted';
+	if (!state.isPartial && (status !== undefined || state.hasResult)) return 'done';
+	if (state.isPartial || state.executionStarted) return 'running';
+	return 'queued';
 }
 
 export function backgroundFor(kind: StatusKind): BgKind {
-	if (kind === "error" || kind === "aborted") return "toolErrorBg";
-	if (kind === "done") return "toolSuccessBg";
-	return "toolPendingBg";
+	if (kind === 'error' || kind === 'aborted') return 'toolErrorBg';
+	if (kind === 'done') return 'toolSuccessBg';
+	return 'toolPendingBg';
 }
 
 function marker(state: ExecuteRenderState, deps: RenderDeps): string {
 	switch (statusKind(state)) {
-		case "error":
-			return deps.fg("error", "✗");
-		case "aborted":
-			return deps.fg("warning", "✗");
-		case "done":
-			return deps.fg("success", "✓");
-		case "running": {
+		case 'error':
+			return deps.fg('error', '✗');
+		case 'aborted':
+			return deps.fg('warning', '✗');
+		case 'done':
+			return deps.fg('success', '✓');
+		case 'running': {
 			const now = deps.now?.() ?? Date.now();
-			return deps.fg("accent", SPINNER_FRAMES[Math.floor(now / 120) % SPINNER_FRAMES.length]);
+			return deps.fg('accent', SPINNER_FRAMES[Math.floor(now / 120) % SPINNER_FRAMES.length]);
 		}
 		default:
-			return deps.fg("muted", "◇");
+			return deps.fg('muted', '◇');
 	}
 }
 
 /** highlight.js emits no scope for bare Python identifiers — re-color only raw runs outside colored spans. */
 function colorBareIdentifiers(line: string, paint: (id: string) => string): string {
-	if (!line.includes("\x1b") && !/[a-zA-Z_]/.test(line)) return line;
+	if (!line.includes('\x1b') && !/[a-zA-Z_]/.test(line)) return line;
 	const out: string[] = [];
-	let pending = "";
+	let pending = '';
 	let colored = false;
 	const pushRaw = (s: string) => {
 		let last = 0;
@@ -132,17 +134,17 @@ function colorBareIdentifiers(line: string, paint: (id: string) => string): stri
 	let i = 0;
 	const isFgColor = (seq: string) => /\x1b\[(?:38|9?[0-7])/.test(seq);
 	while (i < line.length) {
-		if (line[i] === "\x1b") {
-			const end = line.indexOf("m", i) + 1;
+		if (line[i] === '\x1b') {
+			const end = line.indexOf('m', i) + 1;
 			const seq = line.slice(i, end);
 			if (isFgColor(seq)) {
 				if (pending) {
 					pushRaw(pending);
-					pending = "";
+					pending = '';
 				}
 				out.push(seq);
 				colored = true;
-			} else if (seq.includes("39") || seq.includes("0m")) {
+			} else if (seq.includes('39') || seq.includes('0m')) {
 				if (colored) {
 					out.push(seq);
 					colored = false;
@@ -160,7 +162,7 @@ function colorBareIdentifiers(line: string, paint: (id: string) => string): stri
 		i++;
 	}
 	if (pending) pushRaw(pending);
-	return out.join("");
+	return out.join('');
 }
 
 function highlightLines(code: string, deps: RenderDeps): string[] {
@@ -172,16 +174,16 @@ function outputText(state: ExecuteRenderState): string {
 	const details = state.details;
 	if (details && (details.stdout || details.stderr || details.result)) {
 		return [details.stdout, details.stderr, details.result]
-			.filter((value): value is string => typeof value === "string" && value.trim().length > 0)
-			.join("\n");
+			.filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
+			.join('\n');
 	}
-	return state.contentText?.trim() ?? "";
+	return state.contentText?.trim() ?? '';
 }
 
 function topLine(state: ExecuteRenderState, width: number, deps: RenderDeps): string {
 	const code = state.code.trimEnd();
 	const preview = previewCell(code);
-	const prefix = `${marker(state, deps)} ${deps.fg("muted", "repl")}`;
+	const prefix = `${marker(state, deps)} ${deps.fg('muted', 'repl')}`;
 
 	// --- suffix priority: expand hint > error > duration > counts, so truncation never hides the expand key ---
 	const suffixParts: string[] = [];
@@ -190,37 +192,37 @@ function topLine(state: ExecuteRenderState, width: number, deps: RenderDeps): st
 	const errorName = !state.isPartial ? state.details?.errorName : undefined;
 	if (errorName) {
 		// --- the error message usually beats a bare name when it fits ---
-		const summary = sanitizeTuiOutput(state.details?.errorStack?.[0] ?? "");
-		suffixParts.push(deps.fg("error", summary && deps.visibleWidth(summary) <= 48 ? summary : errorName));
+		const summary = sanitizeTuiOutput(state.details?.errorStack?.[0] ?? '');
+		suffixParts.push(deps.fg('error', summary && deps.visibleWidth(summary) <= 48 ? summary : errorName));
 	}
 
 	const duration = formatDuration(state.details?.durationMs);
-	if (duration) suffixParts.push(deps.fg("muted", duration));
+	if (duration) suffixParts.push(deps.fg('muted', duration));
 
 	// --- counts settle-only: live-updating them mid-stream jitters the header ---
-	if (!state.isPartial && statusKind(state) !== "running") {
-		const inputLines = code.split("\n").filter((line) => line.trim().length > 0).length;
+	if (!state.isPartial && statusKind(state) !== 'running') {
+		const inputLines = code.split('\n').filter((line) => line.trim().length > 0).length;
 		const output = outputText(state);
-		const outputLines = output ? output.split("\n").length : 0;
+		const outputLines = output ? output.split('\n').length : 0;
 		const counts: string[] = [];
 		if (inputLines > 0) counts.push(`↑ ${inputLines}`);
 		if (outputLines > 0) counts.push(`↓ ${outputLines}`);
-		if (counts.length > 0) suffixParts.push(deps.fg("muted", `${counts.join(" ")} lines`));
+		if (counts.length > 0) suffixParts.push(deps.fg('muted', `${counts.join(' ')} lines`));
 	}
 
-	const separator = deps.fg("dim", " · ");
+	const separator = deps.fg('dim', ' · ');
 	const separatorWidth = deps.visibleWidth(separator);
 	const suffix = suffixParts.join(separator);
 	// --- budget: width minus leading space, prefix, suffix, and separators ---
 	const fixed = 1 + deps.visibleWidth(prefix) + separatorWidth + deps.visibleWidth(suffix);
 	const previewBudget = Math.max(8, width - fixed - separatorWidth);
 	// --- a semantic preview is a one-line summary; highlight Python code, accent shell intent ---
-	let middle = "";
+	let middle = '';
 	if (preview.text) {
-		const previewText = deps.highlight(preview.text)[0] ?? deps.fg("accent", preview.text);
-		middle = deps.truncateToWidth(previewText, previewBudget, "…");
+		const previewText = deps.highlight(preview.text)[0] ?? deps.fg('accent', preview.text);
+		middle = deps.truncateToWidth(previewText, previewBudget, '…');
 	} else if (!state.executionStarted) {
-		middle = deps.fg("muted", "waiting for code");
+		middle = deps.fg('muted', 'waiting for code');
 	}
 
 	return [prefix, ...(middle ? [middle] : []), suffix].join(separator);
@@ -229,11 +231,11 @@ function topLine(state: ExecuteRenderState, width: number, deps: RenderDeps): st
 function sanitizeTuiOutput(text: string): string {
 	// --- strip ANSI SGR/CSI and escape control chars for a readable TUI; tabs expand, CR becomes ␍ ---
 	return text
-		.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
-		.replace(/\x1b/g, "␛")
-		.replace(/\r/g, "␍")
-		.replace(/\t/g, "    ")
-		.replace(/[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f-\x9f]/g, "�");
+		.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
+		.replace(/\x1b/g, '␛')
+		.replace(/\r/g, '␍')
+		.replace(/\t/g, '    ')
+		.replace(/[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f-\x9f]/g, '�');
 }
 
 /** Wrap a colored span: first row takes the prefix, continuations the indent; truncate to width and close open SGR colors. */
@@ -247,10 +249,10 @@ function pushWrappedLines(
 ): void {
 	const available = Math.max(1, width - 1 - deps.visibleWidth(prefix));
 	const wrapped = deps.wrapTextWithAnsi(coloredText, available);
-	for (const [index, line] of (wrapped.length > 0 ? wrapped : [""]).entries()) {
-		const linePrefix = index === 0 ? prefix : " ".repeat(deps.visibleWidth(prefix));
-		const continuationIndent = index > 0 && indentAfter ? " ".repeat(indentAfter) : "";
-		lines.push(deps.truncateToWidth(` ${linePrefix}${continuationIndent}${closeOpenSgr(line)}`, width, ""));
+	for (const [index, line] of (wrapped.length > 0 ? wrapped : ['']).entries()) {
+		const linePrefix = index === 0 ? prefix : ' '.repeat(deps.visibleWidth(prefix));
+		const continuationIndent = index > 0 && indentAfter ? ' '.repeat(indentAfter) : '';
+		lines.push(deps.truncateToWidth(` ${linePrefix}${continuationIndent}${closeOpenSgr(line)}`, width, ''));
 	}
 }
 
@@ -269,7 +271,7 @@ function addWrapped(
 function renderCode(state: ExecuteRenderState, lines: string[], width: number, deps: RenderDeps): boolean {
 	const code = state.code.trimEnd();
 	if (!code) return false;
-	lines.push("");
+	lines.push('');
 	let perWidth = codeWrapCache.get(state);
 	if (!perWidth) {
 		perWidth = new Map();
@@ -282,11 +284,11 @@ function renderCode(state: ExecuteRenderState, lines: string[], width: number, d
 	}
 	const fresh: string[] = [];
 	const highlighted = highlightLines(code, deps);
-	for (const [index, rawLine] of code.split("\n").entries()) {
-		const prefix = index === 0 ? deps.fg("dim", "› ") : deps.fg("dim", "  ");
-		const paint = (id: string) => deps.fg("syntaxVariable", id);
+	for (const [index, rawLine] of code.split('\n').entries()) {
+		const prefix = index === 0 ? deps.fg('dim', '› ') : deps.fg('dim', '  ');
+		const paint = (id: string) => deps.fg('syntaxVariable', id);
 		const hlLine = colorBareIdentifiers(highlighted[index] ?? rawLine, paint);
-		const indent = /^[ \t]*/.exec(rawLine)?.[0] ?? "";
+		const indent = /^[ \t]*/.exec(rawLine)?.[0] ?? '';
 		addWrapped(fresh, prefix, hlLine, width, deps, {
 			sanitize: false,
 			indentAfter: deps.visibleWidth(indent),
@@ -353,7 +355,7 @@ function wrapPlainText(text: string, width: number): string[] {
 				rows.push(text.slice(i));
 				break;
 			}
-			const brk = text.lastIndexOf(" ", end);
+			const brk = text.lastIndexOf(' ', end);
 			if (brk > i) {
 				rows.push(text.slice(i, brk));
 				i = brk + 1;
@@ -365,7 +367,7 @@ function wrapPlainText(text: string, width: number): string[] {
 		return rows;
 	}
 	// --- wide characters: accumulate visible width, track a last-space break ---
-	let row = "";
+	let row = '';
 	let rowVis = 0;
 	let lastSpace = -1;
 	let lastSpaceVis = 0;
@@ -384,7 +386,7 @@ function wrapPlainText(text: string, width: number): string[] {
 		visRaw[rowVis] = row.length;
 		row += ch;
 		rowVis += w;
-		if (ch === " ") {
+		if (ch === ' ') {
 			lastSpace = row.length;
 			lastSpaceVis = rowVis;
 		}
@@ -412,12 +414,12 @@ function wrapPlainText(text: string, width: number): string[] {
 /** Sanitize → fast wrap → colorize rows, so an SGR span never bleeds across rows. */
 function wrapRawOutputLine(lines: string[], raw: string, color: string, width: number, deps: RenderDeps): string[] {
 	const before = lines.length;
-	const safe = sanitizeTuiOutput(raw || " ");
+	const safe = sanitizeTuiOutput(raw || ' ');
 	const available = Math.max(1, width - 1 - deps.visibleWidth(OUTPUT_INDENT));
 	const rows = wrapPlainText(safe, available);
-	for (const [index, row] of (rows.length > 0 ? rows : [""]).entries()) {
-		const linePrefix = index === 0 ? OUTPUT_INDENT : " ".repeat(deps.visibleWidth(OUTPUT_INDENT));
-		lines.push(deps.truncateToWidth(` ${linePrefix}${closeOpenSgr(deps.fg(color, row))}`, width, ""));
+	for (const [index, row] of (rows.length > 0 ? rows : ['']).entries()) {
+		const linePrefix = index === 0 ? OUTPUT_INDENT : ' '.repeat(deps.visibleWidth(OUTPUT_INDENT));
+		lines.push(deps.truncateToWidth(` ${linePrefix}${closeOpenSgr(deps.fg(color, row))}`, width, ''));
 	}
 	return lines.slice(before);
 }
@@ -431,10 +433,10 @@ function wrapBlob(state: ExecuteRenderState, width: number, text: string, color:
 	const fresh = (): BlobWrapEntry => {
 		const lines: string[] = [];
 		let partial: { raw: string; wrapped: string[] } | undefined;
-		const parts = text.split("\n");
+		const parts = text.split('\n');
 		for (let i = 0; i < parts.length; i++) {
 			const wrapped = wrapRawOutputLine(lines, parts[i], color, width, deps);
-			if (i === parts.length - 1 && !text.endsWith("\n")) {
+			if (i === parts.length - 1 && !text.endsWith('\n')) {
 				partial = { raw: parts[i], wrapped };
 			}
 		}
@@ -451,11 +453,11 @@ function wrapBlob(state: ExecuteRenderState, width: number, text: string, color:
 		const delta = text.slice(entry.text.length);
 		const combined = entry.partial ? entry.partial.raw + delta : delta;
 		if (entry.partial) entry.lines.length -= entry.partial.wrapped.length;
-		const parts = combined.split("\n");
+		const parts = combined.split('\n');
 		for (let i = 0; i < parts.length; i++) {
 			const wrapped = wrapRawOutputLine(entry.lines, parts[i], color, width, deps);
 			if (i === parts.length - 1) {
-				entry.partial = combined.endsWith("\n") ? undefined : { raw: parts[i], wrapped };
+				entry.partial = combined.endsWith('\n') ? undefined : { raw: parts[i], wrapped };
 			}
 		}
 		entry.text = text;
@@ -476,58 +478,58 @@ function renderOutput(
 
 	// --- stdout/stderr/result are color-coded; sanitize before section color so our ANSI isn't escaped ---
 	const sections: Array<{ text: string | undefined; color: string; label: string }> = [
-		{ text: details?.stdout, color: "toolOutput", label: "stdout" },
-		{ text: details?.stderr, color: "warning", label: "stderr" },
-		{ text: details?.result, color: "accent", label: "result" },
+		{ text: details?.stdout, color: 'toolOutput', label: 'stdout' },
+		{ text: details?.stderr, color: 'warning', label: 'stderr' },
+		{ text: details?.result, color: 'accent', label: 'result' },
 	];
 	let renderedText = false;
 	for (const { text, color, label } of sections) {
 		if (!text?.trim()) continue;
 		renderedText = true;
-		output.push(` ${OUTPUT_INDENT}${deps.fg("dim", `${label}:`)}`);
+		output.push(` ${OUTPUT_INDENT}${deps.fg('dim', `${label}:`)}`);
 		output.push(...wrapBlob(state, width, text, color, deps));
 	}
 
 	if (!renderedText && !details && state.contentText?.trim()) {
 		renderedText = true;
-		const color = state.isError ? "error" : "toolOutput";
+		const color = state.isError ? 'error' : 'toolOutput';
 		output.push(...wrapBlob(state, width, state.contentText.trim(), color, deps));
 	}
 
 	if (details?.errorStack && details.errorStack.length > 0) {
 		// --- a traceback IS output: without this, a pure-traceback error cell also rendered "no output" below it ---
 		renderedText = true;
-		output.push(` ${OUTPUT_INDENT}${deps.fg("dim", "traceback:")}`);
+		output.push(` ${OUTPUT_INDENT}${deps.fg('dim', 'traceback:')}`);
 		for (const line of details.errorStack) {
-			const safe = sanitizeTuiOutput(line || " ");
-			addWrapped(output, OUTPUT_INDENT, deps.fg("error", safe), width, deps, { sanitize: false });
+			const safe = sanitizeTuiOutput(line || ' ');
+			addWrapped(output, OUTPUT_INDENT, deps.fg('error', safe), width, deps, { sanitize: false });
 		}
 	}
 
 	if (!renderedText) {
-		const message = state.isPartial || statusKind(state) === "running" ? "waiting for output..." : "no output";
-		addWrapped(output, OUTPUT_INDENT, deps.fg("muted", message), width, deps, { sanitize: false });
+		const message = state.isPartial || statusKind(state) === 'running' ? 'waiting for output...' : 'no output';
+		addWrapped(output, OUTPUT_INDENT, deps.fg('muted', message), width, deps, { sanitize: false });
 	}
 
 	// --- the panel always ends with one blank row: streams end with a newline, tracebacks and placeholders don't ---
 	const lastRow = output[output.length - 1];
-	if (lastRow !== undefined && lastRow.replace(SGR_PATTERN, "").trim() !== "") output.push("");
+	if (lastRow !== undefined && lastRow.replace(SGR_PATTERN, '').trim() !== '') output.push('');
 
 	// --- expanded cells render the whole output: the data cap bounds it ---
-	if (output.length > 0 && hasCode) lines.push("");
+	if (output.length > 0 && hasCode) lines.push('');
 	lines.push(...output);
 }
 
 export function paintBackground(line: string, width: number, kind: StatusKind, deps: RenderDeps): string {
 	const bgAnsi = deps.getBgAnsi(backgroundFor(kind));
-	const padded = line + " ".repeat(Math.max(0, width - deps.visibleWidth(line)));
-	const rearmed = padded.replaceAll("\x1b[0m", `\x1b[0m${bgAnsi}`);
+	const padded = line + ' '.repeat(Math.max(0, width - deps.visibleWidth(line)));
+	const rearmed = padded.replaceAll('\x1b[0m', `\x1b[0m${bgAnsi}`);
 	return `${bgAnsi}${rearmed}\x1b[0m`;
 }
 
 export function renderExecuteHeader(state: ExecuteRenderState, width: number, deps: RenderDeps): string[] {
 	const safeWidth = Math.max(1, width);
-	const line = deps.truncateToWidth(` ${topLine(state, safeWidth, deps)}`, safeWidth, "");
+	const line = deps.truncateToWidth(` ${topLine(state, safeWidth, deps)}`, safeWidth, '');
 	const kind = statusKind(state);
 	return [paintBackground(line, safeWidth, kind, deps)];
 }

@@ -1,21 +1,21 @@
 // --- EngineManager: venv resolution, spawn, queue, snapshots, abort grace, teardown; the wire lives in kernel.ts ---
 
-import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
-import { type HelperLoadResult, KernelClient } from "./kernel.js";
+import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { type HelperLoadResult, KernelClient } from './kernel.js';
 
-export type { HelperLoadResult } from "./kernel.js";
+export type { HelperLoadResult } from './kernel.js';
 
 function installVenvPython(): string {
-	return join(homedir(), ".pi", "agent", "pi-repl", "venv", "bin", "python3");
+	return join(homedir(), '.pi', 'agent', 'pi-repl', 'venv', 'bin', 'python3');
 }
 
 function resolvePythonPath(_cwd: string | undefined): string {
 	// --- only the install venv: a repo `.venv` may lack ipykernel and would shadow the good one ---
 	const installVenv = installVenvPython();
 	if (existsSync(installVenv)) return installVenv;
-	return process.env.PYTHON ?? "python3";
+	return process.env.PYTHON ?? 'python3';
 }
 
 export const DEFAULT_MAX_OUTPUT_CHARS = 46080;
@@ -38,7 +38,7 @@ export interface ExecuteResult {
 	stdout: string;
 	stderr: string;
 	result?: string;
-	status: "ok" | "error" | "aborted";
+	status: 'ok' | 'error' | 'aborted';
 	error?: EngineExecuteError;
 	durationMs: number;
 }
@@ -46,7 +46,7 @@ export interface ExecuteResult {
 export interface ExecuteOptions {
 	/** Aborting cancels the cell via kernel interrupt; the namespace is preserved. */
 	signal?: AbortSignal;
-	onStream?: (chunk: string, name: "stdout" | "stderr") => void;
+	onStream?: (chunk: string, name: 'stdout' | 'stderr') => void;
 	maxOutputChars?: number;
 }
 
@@ -87,7 +87,7 @@ let cleanupHandlersInstalled = false;
 function installProcessCleanupOnce(): void {
 	if (cleanupHandlersInstalled) return;
 	cleanupHandlersInstalled = true;
-	process.on("exit", () => {
+	process.on('exit', () => {
 		for (const engine of liveEngines) engine.killSync();
 	});
 }
@@ -98,14 +98,14 @@ function truncateWithMarker(text: string, maxChars: number, wasTruncated: boolea
 }
 
 export function capLinesForContext(text: string): { text: string; trimmed: boolean } {
-	const lines = text.split("\n");
+	const lines = text.split('\n');
 	let trimmed = false;
 	const mapped = lines.map((line) => {
 		if (line.length <= MAX_OUTPUT_LINE_CHARS) return line;
 		trimmed = true;
 		return line.slice(0, MAX_OUTPUT_LINE_CHARS);
 	});
-	return { text: mapped.join("\n"), trimmed };
+	return { text: mapped.join('\n'), trimmed };
 }
 
 const DEFAULT_KEEP_SNAPSHOTS = 25;
@@ -117,7 +117,7 @@ export function pruneSnapshotDirs(stateRoot: string, keep: number = DEFAULT_KEEP
 		for (const name of readdirSync(stateRoot, { withFileTypes: true })) {
 			if (!name.isDirectory() || name.name === currentDir) continue;
 			try {
-				const manifest = join(stateRoot, name.name, "namespace.snapshot");
+				const manifest = join(stateRoot, name.name, 'namespace.snapshot');
 				if (!existsSync(manifest)) continue;
 				entries.push({ dir: join(stateRoot, name.name), mtimeMs: statSync(manifest).mtimeMs });
 			} catch {}
@@ -145,8 +145,8 @@ export function pruneOrphanedSnapshotDirs(
 		for (const proj of readdirSync(sessionsRoot, { withFileTypes: true })) {
 			if (!proj.isDirectory()) continue;
 			for (const f of readdirSync(join(sessionsRoot, proj.name))) {
-				if (!f.endsWith(".jsonl")) continue;
-				const name = f.slice(0, -".jsonl".length);
+				if (!f.endsWith('.jsonl')) continue;
+				const name = f.slice(0, -'.jsonl'.length);
 				// --- both dir formats (legacy bare-name and slug-keyed) are live while their conversation lives ---
 				liveNames.add(name);
 				liveNames.add(`${proj.name}__${name}`);
@@ -158,9 +158,9 @@ export function pruneOrphanedSnapshotDirs(
 	let removed = 0;
 	try {
 		for (const entry of readdirSync(stateRoot, { withFileTypes: true })) {
-			if (!entry.isDirectory() || entry.name === currentDir || entry.name === "ephemeral") continue;
+			if (!entry.isDirectory() || entry.name === currentDir || entry.name === 'ephemeral') continue;
 			if (liveNames.has(entry.name)) continue;
-			if (!existsSync(join(stateRoot, entry.name, "namespace.snapshot"))) continue;
+			if (!existsSync(join(stateRoot, entry.name, 'namespace.snapshot'))) continue;
 			rmSync(join(stateRoot, entry.name), { recursive: true, force: true });
 			removed++;
 		}
@@ -173,7 +173,7 @@ export function pruneOrphanedSnapshotDirs(
 export class EngineManager {
 	private readonly options: EngineOptions;
 	private kernel?: KernelClient;
-	private state: "idle" | "starting" | "running" | "shutdown" = "idle";
+	private state: 'idle' | 'starting' | 'running' | 'shutdown' = 'idle';
 	private startPromise?: Promise<void>;
 	private executionQueue: Promise<unknown> = Promise.resolve();
 	private pythonPath?: string;
@@ -197,7 +197,7 @@ export class EngineManager {
 	}
 
 	get isRunning(): boolean {
-		return this.state === "running" && (this.kernel?.isRunning ?? false);
+		return this.state === 'running' && (this.kernel?.isRunning ?? false);
 	}
 
 	/** True when this engine is a fork that inherited its parent's namespace (drives the fork toast). */
@@ -214,11 +214,11 @@ export class EngineManager {
 
 	// --- state can flip to shutdown at any time; read it via a method so TS can't narrow the union away ---
 	private isShutdown(): boolean {
-		return this.state === "shutdown";
+		return this.state === 'shutdown';
 	}
 
 	async start(): Promise<void> {
-		if (this.state === "shutdown") throw new Error("Engine has been shut down");
+		if (this.state === 'shutdown') throw new Error('Engine has been shut down');
 		if (!this.startPromise) {
 			const startup = this.doStart().catch((error) => {
 				this.startPromise = undefined;
@@ -232,7 +232,7 @@ export class EngineManager {
 	}
 
 	private async doStart(): Promise<void> {
-		this.state = "starting";
+		this.state = 'starting';
 		installProcessCleanupOnce();
 		liveEngines.add(this);
 		this.pythonPath = resolvePythonPath(this.options.cwd);
@@ -263,7 +263,7 @@ export class EngineManager {
 				this.helperReport = null;
 			});
 		} catch (error) {
-			if (this.state === "starting") this.state = "idle";
+			if (this.state === 'starting') this.state = 'idle';
 			liveEngines.delete(this);
 			throw error;
 		}
@@ -271,16 +271,16 @@ export class EngineManager {
 		if (this.isShutdown()) {
 			this.kernel?.kill();
 			this.kernel = undefined;
-			throw new Error("Engine has been shut down");
+			throw new Error('Engine has been shut down');
 		}
-		this.state = "running";
+		this.state = 'running';
 		// --- recovery runs in the bridge's first quiet gap — never ahead of a user cell ---
 		this.restoreInBackground();
 	}
 
 	/** Abrupt teardown: SIGKILL the kernel; safe from process.on("exit"). */
 	killSync(): void {
-		this.state = "shutdown";
+		this.state = 'shutdown';
 		liveEngines.delete(this);
 		this.kernel?.kill();
 		this.kernel = undefined;
@@ -291,7 +291,7 @@ export class EngineManager {
 	}
 
 	async dispose(): Promise<void> {
-		if (this.state === "running") {
+		if (this.state === 'running') {
 			await this.snapshotState().catch(() => null);
 		}
 		await this.kernel?.shutdown();
@@ -309,10 +309,10 @@ export class EngineManager {
 
 		try {
 			if (opts.signal?.aborted) {
-				return { stdout: "", stderr: "", status: "aborted", durationMs: 0 };
+				return { stdout: '', stderr: '', status: 'aborted', durationMs: 0 };
 			}
 			if (this.isShutdown()) {
-				throw new Error("Engine has been shut down");
+				throw new Error('Engine has been shut down');
 			}
 			await this.start();
 			// --- the kernel may have died after boot resolved but before its exit event; drop the zombie and rebuild ---
@@ -330,7 +330,7 @@ export class EngineManager {
 				}
 			}
 			if (this.isShutdown()) {
-				throw new Error("Engine has been shut down");
+				throw new Error('Engine has been shut down');
 			}
 
 			const started = Date.now();
@@ -342,15 +342,15 @@ export class EngineManager {
 				this.kernel?.interrupt();
 				// --- interrupt is a real KeyboardInterrupt, but a C-wedged cell ignores it; then kill+rebuild ---
 				graceTimer = setTimeout(() => {
-					if (this.state === "running" && this.kernel) {
-						this.state = "shutdown";
+					if (this.state === 'running' && this.kernel) {
+						this.state = 'shutdown';
 						this.kernel.kill();
 						this.kernel = undefined;
 					}
 				}, ABORT_GRACE_MS);
 				graceTimer.unref?.();
 			};
-			opts.signal?.addEventListener("abort", onAbort, { once: true });
+			opts.signal?.addEventListener('abort', onAbort, { once: true });
 
 			try {
 				const r = await this.kernel!.executeCell(code, {
@@ -358,7 +358,7 @@ export class EngineManager {
 					onStream: opts.onStream,
 					maxOutputChars: maxChars,
 				});
-				const status: ExecuteResult["status"] = opts.signal?.aborted ? "aborted" : r.status;
+				const status: ExecuteResult['status'] = opts.signal?.aborted ? 'aborted' : r.status;
 				// Channel cap (truncateWithMarker), then per-line cap; both append a marker so truncation is explicit.
 				const finalize = (text: string, channelTruncated: boolean): string => {
 					let out = truncateWithMarker(text, maxChars, channelTruncated);
@@ -377,11 +377,11 @@ export class EngineManager {
 				};
 			} catch (error) {
 				if (aborted) {
-					return { stdout: "", stderr: "", status: "aborted", durationMs: Date.now() - started };
+					return { stdout: '', stderr: '', status: 'aborted', durationMs: Date.now() - started };
 				}
 				throw error;
 			} finally {
-				opts.signal?.removeEventListener("abort", onAbort);
+				opts.signal?.removeEventListener('abort', onAbort);
 				if (graceTimer) clearTimeout(graceTimer);
 			}
 		} finally {
@@ -391,7 +391,7 @@ export class EngineManager {
 
 	async snapshotState(): Promise<SnapshotResult | null> {
 		const config = this.options.snapshot;
-		if (!config || this.state !== "running" || !this.kernel) return null;
+		if (!config || this.state !== 'running' || !this.kernel) return null;
 		try {
 			const reply = await this.kernel.snapshot(config.path, config.maxBytes ?? DEFAULT_SNAPSHOT_MAX_BYTES);
 			// --- an incomplete snapshot must not overwrite the last good file ---
@@ -531,7 +531,7 @@ export class EngineManager {
 	}
 
 	async listNamespaceNames(): Promise<string[] | null> {
-		if (this.state !== "running" || !this.kernel) return null;
+		if (this.state !== 'running' || !this.kernel) return null;
 		try {
 			return await this.kernel.listNames();
 		} catch {

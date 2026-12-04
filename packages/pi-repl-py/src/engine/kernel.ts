@@ -1,15 +1,15 @@
 // --- KernelClient over one stdio pipe: bridge.py owns ipykernel and the Jupyter protocol;
 // --- this side spawns it, speaks one JSON line at a time, and applies the output caps. ---
 
-import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { resolveHelperDirs } from "./helpers-locate.js";
+import { type ChildProcess, spawn } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { resolveHelperDirs } from './helpers-locate.js';
 
 const SILENCE_KILL_GRACE_MS = 2000;
 /** The bridge ships at the package root, next to index.ts; src/engine is two levels deep. */
-const BRIDGE_PATH = fileURLToPath(new URL("../../bridge.py", import.meta.url));
+const BRIDGE_PATH = fileURLToPath(new URL('../../bridge.py', import.meta.url));
 
 export interface KernelOptions {
 	cwd?: string;
@@ -25,13 +25,13 @@ export interface CellResult {
 	stderr: string;
 	result?: string;
 	error?: { name: string; message: string; stack: string[] };
-	status: "ok" | "error" | "aborted";
+	status: 'ok' | 'error' | 'aborted';
 	truncated?: { stdout: boolean; stderr: boolean };
 }
 
 export interface CellOptions {
 	signal?: AbortSignal;
-	onStream?: (chunk: string, name: "stdout" | "stderr") => void;
+	onStream?: (chunk: string, name: 'stdout' | 'stderr') => void;
 	/** The engine owns cap policy (DEFAULT_MAX_OUTPUT_CHARS); the kernel is transport and must not default its own. */
 	maxOutputChars: number;
 }
@@ -40,7 +40,7 @@ export interface SnapshotReply {
 	/** Names persisted; payloads never cross the pipe — the bridge wrote the file itself. */
 	saved?: string[];
 	/** Only present for tests that fake the kernel; the real bridge replies with counts only. */
-	entries?: { name: string; kind: "value" | "def"; payload: string }[];
+	entries?: { name: string; kind: 'value' | 'def'; payload: string }[];
 	failed: { name: string; reason: string }[];
 	complete: boolean;
 	/** Payload bytes written; drives the periodic-refresh stand-down. */
@@ -69,13 +69,13 @@ interface ActiveCell {
 	maxChars: number;
 	result?: string;
 	error?: { name: string; message: string; stack: string[] };
-	status: CellResult["status"];
+	status: CellResult['status'];
 	lastActivity: number;
 	timedOut: boolean;
 	stdoutTruncated: boolean;
 	stderrTruncated: boolean;
 	signal?: AbortSignal;
-	onStream?: (chunk: string, name: "stdout" | "stderr") => void;
+	onStream?: (chunk: string, name: 'stdout' | 'stderr') => void;
 	resolve(result: CellResult): void;
 	reject(error: Error): void;
 	settled: boolean;
@@ -101,13 +101,13 @@ function readHelperSources(dirs: string[]): { name: string; source: string }[] {
 	for (const d of dirs) {
 		if (!existsSync(d)) continue;
 		for (const file of readdirSync(d).sort()) {
-			if (!file.endsWith(".py")) continue;
+			if (!file.endsWith('.py')) continue;
 			const name = file.slice(0, -3);
-			if (!/^[A-Za-z_]\w*$/.test(name) || name.startsWith("_")) continue;
+			if (!/^[A-Za-z_]\w*$/.test(name) || name.startsWith('_')) continue;
 			if (seen.has(name)) continue;
 			seen.add(name);
 			try {
-				out.push({ name, source: readFileSync(join(d, file), "utf8") });
+				out.push({ name, source: readFileSync(join(d, file), 'utf8') });
 			} catch {}
 		}
 	}
@@ -122,7 +122,7 @@ export class KernelClient {
 	private queue: Promise<unknown> = Promise.resolve();
 	private pending = new Map<string, PendingRequest>();
 	private activeCell?: ActiveCell;
-	private inputBuffer = "";
+	private inputBuffer = '';
 	private readyWaiters: { resolve(msg: BridgeMessage): void; reject(error: Error): void }[] = [];
 	private helperBootReport: HelperLoadResult[] = [];
 	private nextId = 0;
@@ -137,26 +137,26 @@ export class KernelClient {
 	static async start(pythonPath: string, opts: KernelOptions = {}): Promise<KernelClient> {
 		const child = spawn(pythonPath, [BRIDGE_PATH], {
 			cwd: resolveCwd(opts.cwd),
-			env: { ...process.env, ...(opts.env ?? {}) },
-			stdio: ["pipe", "pipe", "pipe"],
+			env: { ...process.env, ...opts.env },
+			stdio: ['pipe', 'pipe', 'pipe'],
 			// its own process group: kill(-pid) reaches the kernel the bridge spawns too
 			detached: true,
 		});
 		// keep stderr for post-mortems (ipykernel warnings, bridge tracebacks)
-		let stderrTail = "";
-		child.stderr?.on("data", (b: Buffer) => {
+		let stderrTail = '';
+		child.stderr?.on('data', (b: Buffer) => {
 			stderrTail = (stderrTail + b.toString()).slice(-4000);
 		});
 
 		const kc = new KernelClient(opts);
 		kc.child = child;
-		child.stdout?.on("data", (chunk) => kc.onData(chunk));
-		child.on("exit", () => {
+		child.stdout?.on('data', (chunk) => kc.onData(chunk));
+		child.on('exit', () => {
 			// --- bridge exit IS kernel death: settle the running cell and drop the zombie ---
-			kc.settleActive(new Error("kernel process exited"));
+			kc.settleActive(new Error('kernel process exited'));
 			kc.ready = false;
 			kc.child = undefined;
-			kc.rejectBootWaiters(new Error("bridge exited before it was ready"));
+			kc.rejectBootWaiters(new Error('bridge exited before it was ready'));
 			kc._onUnexpectedExit?.();
 		});
 
@@ -166,14 +166,14 @@ export class KernelClient {
 				? readHelperSources([opts.env.PI_HELPERS_DIR])
 				: readHelperSources(resolveHelperDirs(opts.cwd, opts.env?.PI_HELPERS_GLOBAL_DIR))
 		).map((h) => ({ name: h.name, source: h.source }));
-		kc.send({ op: "boot", helpers, snapshot: opts.snapshot });
+		kc.send({ op: 'boot', helpers, snapshot: opts.snapshot });
 
 		try {
 			await kc.waitReady();
 		} catch (error) {
 			kc.kill();
 			throw error instanceof Error
-				? new Error(`${error.message}${stderrTail ? `\nbridge stderr:\n${stderrTail}` : ""}`)
+				? new Error(`${error.message}${stderrTail ? `\nbridge stderr:\n${stderrTail}` : ''}`)
 				: error;
 		}
 		kc.ready = true;
@@ -181,13 +181,13 @@ export class KernelClient {
 	}
 
 	private onData(chunk: Uint8Array): void {
-		this.inputBuffer += Buffer.from(chunk).toString("utf8");
-		let idx = this.inputBuffer.indexOf("\n");
+		this.inputBuffer += Buffer.from(chunk).toString('utf8');
+		let idx = this.inputBuffer.indexOf('\n');
 		while (idx >= 0) {
 			const line = this.inputBuffer.slice(0, idx).trim();
 			this.inputBuffer = this.inputBuffer.slice(idx + 1);
 			if (line) this.handleLine(line);
-			idx = this.inputBuffer.indexOf("\n");
+			idx = this.inputBuffer.indexOf('\n');
 		}
 	}
 
@@ -197,30 +197,30 @@ export class KernelClient {
 		try {
 			msg = JSON.parse(line) as BridgeMessage;
 		} catch {
-			console.error("[pi-repl] unparseable bridge line:", line.slice(0, 200));
+			console.error('[pi-repl] unparseable bridge line:', line.slice(0, 200));
 			return;
 		}
 		switch (msg.type) {
-			case "ready": {
+			case 'ready': {
 				const helpers = Array.isArray(msg.helpers) ? (msg.helpers as HelperLoadResult[]) : [];
 				this.helperBootReport = helpers;
 				this.readyWaiters.shift()?.resolve(msg);
 				break;
 			}
-			case "stream": {
+			case 'stream': {
 				const active = this.activeCell;
 				if (active && msg.id === active.id) {
 					active.lastActivity = Date.now();
-					this.accumulate(active, msg.name === "stderr" ? "stderr" : "stdout", String(msg.text ?? ""));
+					this.accumulate(active, msg.name === 'stderr' ? 'stderr' : 'stdout', String(msg.text ?? ''));
 				}
 				break;
 			}
-			case "result": {
+			case 'result': {
 				const active = this.activeCell;
 				if (active && msg.id === active.id) this.settleFromResult(active, msg);
 				break;
 			}
-			case "reply": {
+			case 'reply': {
 				const id = msg.id;
 				if (id !== undefined) {
 					const pending = this.pending.get(id);
@@ -232,8 +232,8 @@ export class KernelClient {
 				}
 				break;
 			}
-			case "error": {
-				const error = new Error(String(msg.message ?? "bridge error"));
+			case 'error': {
+				const error = new Error(String(msg.message ?? 'bridge error'));
 				const id = msg.id;
 				if (id !== undefined && this.pending.has(id)) {
 					const pending = this.pending.get(id)!;
@@ -243,17 +243,17 @@ export class KernelClient {
 				} else if (this.readyWaiters.length > 0) {
 					this.readyWaiters.shift()!.reject(error); // boot failure
 				} else {
-					console.error("[pi-repl] bridge error:", error.message);
+					console.error('[pi-repl] bridge error:', error.message);
 				}
 				break;
 			}
 			default:
-				console.error("[pi-repl] unknown bridge event:", JSON.stringify(msg).slice(0, 200));
+				console.error('[pi-repl] unknown bridge event:', JSON.stringify(msg).slice(0, 200));
 		}
 	}
 
 	private send(msg: object): void {
-		this.child?.stdin?.write(JSON.stringify(msg) + "\n");
+		this.child?.stdin?.write(JSON.stringify(msg) + '\n');
 	}
 
 	/** Resolves on the bridge's ready event; rejects on a boot error or a bridge exit.
@@ -314,16 +314,16 @@ export class KernelClient {
 			stderrTruncated: false,
 			signal: opts.signal,
 			onStream: opts.onStream,
-			status: "ok",
+			status: 'ok',
 			settled: false,
 			resolve: () => {},
 			reject: () => {},
 		};
 		this.activeCell = active;
 		const onAbort = () => this.interrupt();
-		opts.signal?.addEventListener("abort", onAbort, { once: true });
+		opts.signal?.addEventListener('abort', onAbort, { once: true });
 
-		this.send({ op: "exec", id, code });
+		this.send({ op: 'exec', id, code });
 		this.startWatchdog(active);
 
 		return new Promise<CellResult>((resolve, reject) => {
@@ -333,7 +333,7 @@ export class KernelClient {
 		}).finally(() => {
 			if (this.activeCell === active) this.activeCell = undefined;
 			this.stopWatchdog();
-			opts.signal?.removeEventListener("abort", onAbort);
+			opts.signal?.removeEventListener('abort', onAbort);
 		});
 	}
 
@@ -356,28 +356,28 @@ export class KernelClient {
 		if (content.result !== undefined) active.result = content.result;
 		if (content.error) {
 			active.error = {
-				name: content.error.name ?? "Error",
-				message: content.error.message ?? "",
+				name: content.error.name ?? 'Error',
+				message: content.error.message ?? '',
 				stack: content.error.stack ?? [],
 			};
 		}
-		let status: CellResult["status"] = content.status === "aborted" ? "aborted" : active.error ? "error" : "ok";
+		let status: CellResult['status'] = content.status === 'aborted' ? 'aborted' : active.error ? 'error' : 'ok';
 		if (active.signal?.aborted) {
 			// the caller withdrew; report aborted even if the cell raised
-			status = "aborted";
+			status = 'aborted';
 		} else if (active.timedOut) {
 			// silence watchdog tripped: the cell was still running, not done
-			status = "error";
+			status = 'error';
 			active.error = {
-				name: "Timeout",
-				message: "cell did not finish within the silence window and may still be running",
-				stack: ["[cell timed out]"],
+				name: 'Timeout',
+				message: 'cell did not finish within the silence window and may still be running',
+				stack: ['[cell timed out]'],
 			};
 		}
 		active.status = status;
 		active.resolve({
-			stdout: active.stdout.join(""),
-			stderr: active.stderr.join(""),
+			stdout: active.stdout.join(''),
+			stderr: active.stderr.join(''),
 			result: active.result,
 			error: active.error,
 			status,
@@ -385,19 +385,19 @@ export class KernelClient {
 		});
 	}
 
-	private accumulate(active: ActiveCell, name: "stdout" | "stderr", text: string): void {
-		const arr = name === "stdout" ? active.stdout : active.stderr;
-		const len = name === "stdout" ? active.outLen : active.errLen;
+	private accumulate(active: ActiveCell, name: 'stdout' | 'stderr', text: string): void {
+		const arr = name === 'stdout' ? active.stdout : active.stderr;
+		const len = name === 'stdout' ? active.outLen : active.errLen;
 		const room = active.maxChars - len;
 		const keep = Math.min(text.length, Math.max(0, room));
 		if (keep > 0) {
 			arr.push(text.slice(0, keep));
-			if (name === "stdout") active.outLen += keep;
+			if (name === 'stdout') active.outLen += keep;
 			else active.errLen += keep;
 		}
 		// one oversized stream frame (10 MB print) overflows the cap within this call
 		if (text.length > keep) {
-			if (name === "stdout") active.stdoutTruncated = true;
+			if (name === 'stdout') active.stdoutTruncated = true;
 			else active.stderrTruncated = true;
 		}
 		// beyond the cap we drop text but keep draining
@@ -438,21 +438,21 @@ export class KernelClient {
 
 	/** Genuine KeyboardInterrupt via the bridge's control channel; the kernel survives. */
 	interrupt(): void {
-		this.send({ op: "interrupt" });
+		this.send({ op: 'interrupt' });
 	}
 
 	snapshot(path: string, maxBytes: number): Promise<SnapshotReply> {
-		return this.request({ op: "snapshot", path, max_bytes: maxBytes }).then((msg) => {
+		return this.request({ op: 'snapshot', path, max_bytes: maxBytes }).then((msg) => {
 			const m = msg as {
 				saved?: string[];
-				entries?: { name: string; kind: "value" | "def"; payload: string }[];
+				entries?: { name: string; kind: 'value' | 'def'; payload: string }[];
 				failed?: { name: string; reason: string }[];
 				complete?: boolean;
 				bytes?: number;
 				error?: string;
 			};
 			if (m.error !== undefined || m.complete === undefined) {
-				throw new Error(String(m.error ?? "snapshot failed"));
+				throw new Error(String(m.error ?? 'snapshot failed'));
 			}
 			return { saved: m.saved, entries: m.entries, failed: m.failed ?? [], complete: m.complete, bytes: m.bytes };
 		});
@@ -465,14 +465,14 @@ export class KernelClient {
 			const id = `r${this.nextId++}`;
 			return new Promise<BridgeMessage>((resolve, reject) => {
 				this.pending.set(id, { resolve, reject });
-				this.send({ op: "restore", path, defer: true, id });
+				this.send({ op: 'restore', path, defer: true, id });
 			}).then((msg) => {
 				const m = msg as { restored?: string[]; failed?: { name: string; reason: string }[]; error?: string };
 				if (m.error !== undefined) throw new Error(m.error);
 				return { restored: m.restored ?? [], failed: m.failed ?? [] };
 			});
 		}
-		return this.request({ op: "restore", path }).then((msg) => {
+		return this.request({ op: 'restore', path }).then((msg) => {
 			const m = msg as { restored?: string[]; failed?: { name: string; reason: string }[]; error?: string };
 			if (m.error !== undefined) throw new Error(m.error);
 			return { restored: m.restored ?? [], failed: m.failed ?? [] };
@@ -480,7 +480,7 @@ export class KernelClient {
 	}
 
 	listNames(): Promise<string[]> {
-		return this.request({ op: "listNames" }).then((msg) => {
+		return this.request({ op: 'listNames' }).then((msg) => {
 			const names = (msg as { names?: unknown }).names;
 			return Array.isArray(names) ? (names as string[]) : [];
 		});
@@ -489,22 +489,22 @@ export class KernelClient {
 	/** Graceful stop: shutdown op, then SIGKILL the process group as backstop. */
 	async shutdown(): Promise<void> {
 		if (this.ready && this.child) {
-			await this.request({ op: "shutdown" }, 2000).catch(() => {});
+			await this.request({ op: 'shutdown' }, 2000).catch(() => {});
 		}
 		this.kill();
 	}
 
 	kill(): void {
 		this.stopWatchdog();
-		this.settleActive(new Error("kernel killed"));
+		this.settleActive(new Error('kernel killed'));
 		const pid = this.child?.pid;
 		if (pid !== undefined) {
 			// group kill: the bridge's kernel is in the same process group (detached spawn)
 			try {
-				process.kill(-pid, "SIGKILL");
+				process.kill(-pid, 'SIGKILL');
 			} catch {
 				try {
-					process.kill(pid, "SIGKILL");
+					process.kill(pid, 'SIGKILL');
 				} catch {}
 			}
 		}

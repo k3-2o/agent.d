@@ -1,18 +1,18 @@
-import { descriptor } from "./descriptor.js";
-import type { Candidate } from "./types.js";
+import { descriptor } from './descriptor.js';
+import type { Candidate } from './types.js';
 
 const PY_CHAINED_METHOD: ReadonlyArray<[string, string, number]> = [
-	["write_text", "write", 95],
-	["write_bytes", "write", 95],
-	["append_text", "append", 90],
-	["read_text", "read", 70],
-	["read_bytes", "read", 70],
-	["mkdir", "mkdir", 80],
-	["rmdir", "delete", 85],
-	["unlink", "delete", 85],
-	["touch", "touch", 80],
-	["write", "write", 95],
-	["read", "read", 70],
+	['write_text', 'write', 95],
+	['write_bytes', 'write', 95],
+	['append_text', 'append', 90],
+	['read_text', 'read', 70],
+	['read_bytes', 'read', 70],
+	['mkdir', 'mkdir', 80],
+	['rmdir', 'delete', 85],
+	['unlink', 'delete', 85],
+	['touch', 'touch', 80],
+	['write', 'write', 95],
+	['read', 'read', 70],
 ];
 
 const PY_METHOD_VERB: Record<string, [string, number]> = Object.fromEntries(
@@ -21,10 +21,10 @@ const PY_METHOD_VERB: Record<string, [string, number]> = Object.fromEntries(
 
 /** `Path("p").method(...)` / `open("p"[, "mode"]).method(...)` — mode overrides the method verb. */
 const PY_CHAINED_PATTERN = new RegExp(
-	"(?:Path|open)\\s*\\(\\s*([rf]?[\"'])([^\"']+)\\1\\s*(?:,\\s*[\"']([rawx])[\"'])?\\s*\\)\\s*\\.\\s*(" +
-		PY_CHAINED_METHOD.map(([method]) => method).join("|") +
-		")\\s*\\(",
-	"g",
+	'(?:Path|open)\\s*\\(\\s*([rf]?["\'])([^"\']+)\\1\\s*(?:,\\s*["\']([rawx])["\'])?\\s*\\)\\s*\\.\\s*(' +
+		PY_CHAINED_METHOD.map(([method]) => method).join('|') +
+		')\\s*\\(',
+	'g',
 );
 
 /** A bare `open("p", "mode")`, including `with open(...)` blocks. */
@@ -35,34 +35,34 @@ const PY_FN_PATTERN =
 	/((?:shutil|os)\.(?:copy|copytree|move|rmtree|remove|unlink|rmdir|mkdir|makedirs|rename|replace))\s*\(\s*([rf]?["'])([^"']+)\2(?:\s*,\s*([rf]?["'])([^"']+)\4)?/g;
 
 const PY_FN_VERB: Record<string, [string, number]> = {
-	"shutil.copy": ["copy", 85],
-	"shutil.copytree": ["copy", 85],
-	"shutil.move": ["move", 85],
-	"shutil.rmtree": ["delete", 90],
-	"os.remove": ["delete", 85],
-	"os.unlink": ["delete", 85],
-	"os.rmdir": ["delete", 85],
-	"os.mkdir": ["mkdir", 80],
-	"os.makedirs": ["mkdir", 80],
-	"os.rename": ["rename", 85],
-	"os.replace": ["rename", 85],
+	'shutil.copy': ['copy', 85],
+	'shutil.copytree': ['copy', 85],
+	'shutil.move': ['move', 85],
+	'shutil.rmtree': ['delete', 90],
+	'os.remove': ['delete', 85],
+	'os.unlink': ['delete', 85],
+	'os.rmdir': ['delete', 85],
+	'os.mkdir': ['mkdir', 80],
+	'os.makedirs': ['mkdir', 80],
+	'os.rename': ['rename', 85],
+	'os.replace': ['rename', 85],
 };
 
 export function pythonFileCandidates(source: string): Candidate[] {
 	const candidates: Candidate[] = [];
 	for (const match of source.matchAll(PY_CHAINED_PATTERN)) {
-		const spec = PY_METHOD_VERB[match[4] ?? ""];
+		const spec = PY_METHOD_VERB[match[4] ?? ''];
 		if (!spec) continue;
 		const mode = match[3];
-		const verb = mode === "a" ? "append" : mode === "w" || mode === "x" ? "write" : mode === "r" ? "read" : spec[0];
+		const verb = mode === 'a' ? 'append' : mode === 'w' || mode === 'x' ? 'write' : mode === 'r' ? 'read' : spec[0];
 		candidates.push({ text: descriptor(`${verb} ${match[2]}`), score: mode === undefined ? spec[1] : 95 });
 	}
 	for (const match of source.matchAll(PY_OPEN_PATTERN)) {
-		const verb = match[3] === "a" ? "append" : match[3] === "r" ? "read" : "write";
+		const verb = match[3] === 'a' ? 'append' : match[3] === 'r' ? 'read' : 'write';
 		candidates.push({ text: descriptor(`${verb} ${match[2]}`), score: 95 });
 	}
 	for (const match of source.matchAll(PY_FN_PATTERN)) {
-		const spec = PY_FN_VERB[match[1] ?? ""];
+		const spec = PY_FN_VERB[match[1] ?? ''];
 		if (!spec) continue;
 		const target = match[5];
 		const text = target ? `${spec[0]} ${match[3]} → ${target}` : `${spec[0]} ${match[3]}`;
@@ -104,7 +104,7 @@ function genericLineScore(line: string): number {
 
 export function genericCandidates(source: string): Candidate[] {
 	const candidates: Candidate[] = [];
-	for (const [index, rawLine] of source.split("\n").entries()) {
+	for (const [index, rawLine] of source.split('\n').entries()) {
 		const line = rawLine.trim();
 		const score = genericLineScore(line);
 		if (score < 0) continue;
