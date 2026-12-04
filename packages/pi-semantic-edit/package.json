@@ -15,10 +15,7 @@
     "test:watch": "bun test --watch",
     "typecheck": "bunx tsc --noEmit"
   },
-  "devDependencies": {
-    "@types/bun": "^1.1.6",
-    "@types/node": "^20.14.0"
-  },
+  "devDependencies": {},
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
     "@earendil-works/pi-ai": "*",

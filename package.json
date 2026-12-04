@@ -1,11 +1,15 @@
 {
   "name": "agent.d",
   "private": true,
-  "workspaces": ["packages/*"],
+  "workspaces": [
+    "packages/*"
+  ],
   "devDependencies": {
     "knip": "6.40.0",
     "oxfmt": "^0.72.0",
     "oxlint": "1.87.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "@types/bun": "^1.4.0",
+    "@types/node": "^22.0.0"
   }
 }
