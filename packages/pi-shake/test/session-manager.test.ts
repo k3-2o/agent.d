@@ -21,7 +21,7 @@ describe('real SessionManager integration', () => {
 			content: 'set up the schema',
 			timestamp: Date.now(),
 		});
-		void user1;
+		user1;
 
 		// Huge fenced block in an assistant reply.
 		const asst1 = sm.appendMessage({
@@ -41,7 +41,7 @@ describe('real SessionManager integration', () => {
 			stopReason: 'stop',
 			timestamp: Date.now(),
 		});
-		void asst1;
+		asst1;
 
 		// Huge tool result with an image block that must survive.
 		const tool1 = sm.appendMessage({
@@ -65,10 +65,10 @@ describe('real SessionManager integration', () => {
 			content: [{ type: 'text', text: sqlText(30000) }],
 			timestamp: Date.now(),
 		});
-		void tool2;
+		tool2;
 
 		const tail = sm.appendMessage({ role: 'user', content: 'now what?', timestamp: Date.now() });
-		void tail;
+		tail;
 
 		const before = sm.buildSessionProjection();
 
@@ -147,9 +147,9 @@ describe('real SessionManager integration', () => {
 			content: [{ type: 'text', text: 'p'.repeat(20000) }],
 			timestamp: Date.now(),
 		});
-		void tool2; // pushes tool1 outside the protect window
+		tool2; // pushes tool1 outside the protect window
 		const tail = sm.appendMessage({ role: 'user', content: 'ok', timestamp: Date.now() });
-		void tail;
+		tail;
 
 		// The leaf id as it was BEFORE any shake: rewinding to here must show raw.
 		const preShakeLeaf = sm.getLeafId();

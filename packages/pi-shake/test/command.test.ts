@@ -65,7 +65,7 @@ describe('command wiring', () => {
 		const pi = {
 			registerCommand: (name: string, opts: { handler: (a: string, c: any) => Promise<void> }) => {
 				if (name !== 'shake') throw new Error('expected /shake');
-				void opts;
+				opts;
 			},
 			appendEntry: (customType: string, data: unknown) => {
 				logs.push({ customType, data });

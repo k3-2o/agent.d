@@ -59,7 +59,7 @@ export function resolveProfileFromFiles(): { profile: ProfileName; source: strin
 		if (rawProfile === undefined) continue;
 		const p = normalizeProfile(rawProfile);
 		if (p !== undefined) return { profile: p, source: label };
-		return { profile: 'default', source: `default (invalid "${String(rawProfile)}" in ${label})` };
+		return { profile: 'default', source: `default (invalid ${JSON.stringify(rawProfile)} in ${label})` };
 	}
 	return { profile: 'default', source: 'default' };
 }

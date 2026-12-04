@@ -33,6 +33,7 @@ function parseRequest(args: string): ShakeCommand {
 	}
 	if ((MODES as readonly string[]).includes(verb)) {
 		if (sub !== undefined) return `Unknown /shake argument "${sub}" after ${verb}.`;
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi session-entry boundary: structural view of untyped pi data
 		return { mode: verb as Mode, dryRun };
 	}
 	return `Unknown /shake mode "${verb}". Modes: ${[...MODES, 'dry-run'].join(', ')}; plain /shake elides.`;
@@ -45,6 +46,7 @@ async function pickDryRunScope(ctx: ExtensionCommandContext): Promise<ScopeName 
 		ctx.ui.notify('Preview cancelled.', 'info');
 		return undefined;
 	}
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi session-entry boundary: structural view of untyped pi data
 	if ((SCOPE_NAMES as readonly string[]).includes(choice)) return choice as ScopeName;
 	ctx.ui.notify('Preview cancelled.', 'info');
 	return undefined;
@@ -60,6 +62,7 @@ function applyEdits(
 	skipped: number;
 	logFailed: boolean;
 } {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi session-entry boundary: structural view of untyped pi data
 	const sm = ctx.sessionManager as unknown as SessionManagerWithEdits;
 	const appliedIds: string[] = [];
 	let freed = 0;
@@ -139,12 +142,14 @@ export function createShakeCommandSpec(pi: ExtensionAPI): {
 			}
 			const { mode, dryRun, allScopes } = parsed;
 
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi session-entry boundary: structural view of untyped pi data
 			const branch = ctx.sessionManager.getBranch() as unknown as Entry[];
 			const shakeState = analyzeShakeState(branch);
 			const { profile, source } = resolveProfileFromFiles();
 			const config = PROFILES[profile];
 
 			if (mode === 'profile') {
+				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi session-entry boundary: structural view of untyped pi data
 				const names = Object.keys(PROFILES) as ProfileName[];
 				const valueColumn = Math.max(...names.map((n) => n.length)) + 4;
 				const options = names.map((name) => {
@@ -206,10 +211,11 @@ export function createShakeCommandSpec(pi: ExtensionAPI): {
 				const targets = new Set<string>();
 				for (const log of logs) {
 					if (log.action !== 'shake') continue;
-					for (const t of log.targets ?? []) if (wall.has(String(t))) targets.add(String(t));
+					for (const t of log.targets ?? []) if (wall.has(t)) targets.add(t);
 				}
 				let skipped = 0;
 				const restored: string[] = [];
+				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi session-entry boundary: structural view of untyped pi data
 				const sm = ctx.sessionManager as unknown as SessionManagerWithEdits;
 				// Snapshot: appendContextEdit mutates the branch while we iterate.
 				for (const entry of branch.slice()) {

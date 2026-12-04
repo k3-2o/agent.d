@@ -100,9 +100,9 @@ function toEntry(spec: EntrySpec, index: number): Entry {
 				isError: false,
 				content: spec.content,
 			},
-		} as unknown as Entry;
+		};
 	}
-	return { id, type: 'message', message: { role: spec.role, content: spec.content } } as unknown as Entry;
+	return { id, type: 'message', message: { role: spec.role, content: spec.content } };
 }
 
 function accumulatedAfter(branch: Entry[]): number[] {

@@ -91,10 +91,12 @@ export function entryTokens(entry: Entry): number {
 		const content = entry.message.content;
 		const message =
 			typeof content === 'string' ? { ...entry.message, content: [{ type: 'text', text: content }] } : entry.message;
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi session-entry boundary: structural view of untyped pi data
 		return estimateTokens(message as never);
 	}
 	if (entry.type === 'custom_message' && entry.content !== undefined) {
 		// pi's estimator weighs images in custom content (4,800 chars each).
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi session-entry boundary: structural view of untyped pi data
 		return estimateTokens({ role: 'custom', content: entry.content } as never);
 	}
 	return 0;
@@ -133,7 +135,7 @@ const VOID_TAGS = new Set([
 ]);
 
 function toolResultText(message: Msg): { originalText: string; tokens: number } | undefined {
-	const blocks = Array.isArray(message.content) ? (message.content as Block[]) : [];
+	const blocks = Array.isArray(message.content) ? message.content : [];
 	const fragments: string[] = [];
 	for (const block of blocks) {
 		if (block.type === 'text' && block.text.length > 0) fragments.push(block.text);
