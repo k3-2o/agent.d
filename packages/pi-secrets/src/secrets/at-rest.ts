@@ -1,9 +1,9 @@
-import { foldDumpViews } from "./dump-views";
-import type { JsonValue, SecretObfuscator } from "./obfuscator";
-import { mapJsonStrings } from "./placeholder-scan";
-import { isCredentialLikePassword, valueRedactionVerdict, valueVetoesRedaction } from "./value-gate";
+import { foldDumpViews } from './dump-views';
+import type { JsonValue, SecretObfuscator } from './obfuscator';
+import { mapJsonStrings } from './placeholder-scan';
+import { isCredentialLikePassword, valueRedactionVerdict, valueVetoesRedaction } from './value-gate';
 
-const BULLET_CHAR = "•";
+const BULLET_CHAR = '•';
 
 function isLegacyRedacted(value: string): boolean {
 	return value.includes(BULLET_CHAR);
@@ -17,7 +17,7 @@ function isSecretName(name: string): boolean {
 	const i = m.index;
 	if (i === 0) return true;
 	const before = name[i - 1];
-	if (before === "_") return true;
+	if (before === '_') return true;
 	return /[a-z]/.test(before) && /[A-Z]/.test(m[1][0]);
 }
 
@@ -32,7 +32,7 @@ const TRAILING_PUNCT_RE = /[;,)\]}]+$/;
 const CODE_VALUE_RE = /[()[\]{}<>|`]/;
 
 const DOTTED_REFERENCE_RE = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+$/;
-const JS_LITERAL_VALUES = new Set(["undefined", "null", "true", "false", "NaN", "Infinity"]);
+const JS_LITERAL_VALUES = new Set(['undefined', 'null', 'true', 'false', 'NaN', 'Infinity']);
 
 function refusableValueShape(value: string): boolean {
 	return CODE_VALUE_RE.test(value) || DOTTED_REFERENCE_RE.test(value) || JS_LITERAL_VALUES.has(value);
@@ -54,7 +54,7 @@ const CODE_MIN_RATIO = 0.15;
 function looksLikeCode(text: string): boolean {
 	let nonEmpty = 0;
 	let code = 0;
-	for (const line of text.split("\n")) {
+	for (const line of text.split('\n')) {
 		if (line.length === 0) continue;
 		nonEmpty++;
 		if (CODE_LINE_RE.test(line)) code++;
@@ -63,7 +63,7 @@ function looksLikeCode(text: string): boolean {
 }
 
 function acceptedUnquotedValue(raw: string): string | undefined {
-	const value = raw.replace(TRAILING_PUNCT_RE, "");
+	const value = raw.replace(TRAILING_PUNCT_RE, '');
 	if (value.length === 0 || refusableValueShape(value)) return undefined;
 	return value;
 }
@@ -76,7 +76,7 @@ function evictContradicted(obfuscator: SecretObfuscator, text: string): void {
 		const valueMatch = VALUE_RE.exec(text.slice(ASSIGNMENT_NAME_RE.lastIndex));
 		if (valueMatch === null) continue;
 		const raw = valueMatch[1] ?? valueMatch[2] ?? valueMatch[3];
-		const trimmed = raw.replace(TRAILING_PUNCT_RE, "");
+		const trimmed = raw.replace(TRAILING_PUNCT_RE, '');
 		if (!refusableValueShape(trimmed)) continue;
 		if (obfuscator.isAutoCaptured(raw)) obfuscator.removeAutoCaptured(raw);
 		if (obfuscator.isAutoCaptured(trimmed)) obfuscator.removeAutoCaptured(trimmed);
@@ -96,7 +96,7 @@ function assignmentCandidates(text: string): AssignmentCandidate[] {
 		const raw = valueMatch[1] ?? valueMatch[2] ?? valueMatch[3];
 		const quoted = valueMatch[1] !== undefined || valueMatch[2] !== undefined;
 
-		if (codeShaped && operator === ":" && !quoted) continue;
+		if (codeShaped && operator === ':' && !quoted) continue;
 
 		if (codeShaped && quoted && (raw.length < 12 || /^[A-Za-z]+$/.test(raw))) continue;
 		let value = raw;
@@ -105,7 +105,7 @@ function assignmentCandidates(text: string): AssignmentCandidate[] {
 			if (accepted === undefined) continue;
 			value = accepted;
 		}
-		if (value.includes("$$") || isLegacyRedacted(value)) continue;
+		if (value.includes('$$') || isLegacyRedacted(value)) continue;
 
 		const valueStart = ASSIGNMENT_NAME_RE.lastIndex + valueMatch.index + valueMatch[0].lastIndexOf(raw);
 		out.push({ name: match[1], value, valueStart, valueEnd: valueStart + value.length, quoted });
@@ -125,7 +125,7 @@ export function hashShapes(obfuscator: SecretObfuscator, text: string): string {
 	const spans: ShapeSpan[] = [];
 
 	for (const c of assignmentCandidates(text)) {
-		if (valueRedactionVerdict(c.name, c.value) === "keep") continue;
+		if (valueRedactionVerdict(c.name, c.value) === 'keep') continue;
 		spans.push({ start: c.valueStart, end: c.valueEnd, value: c.value, name: c.name });
 	}
 
@@ -133,7 +133,7 @@ export function hashShapes(obfuscator: SecretObfuscator, text: string): string {
 	let urlMatch: RegExpExecArray | null;
 	while ((urlMatch = CONNECTION_URL_RE.exec(text)) !== null) {
 		const password = urlMatch[1];
-		if (password.includes("$$") || isLegacyRedacted(password)) continue;
+		if (password.includes('$$') || isLegacyRedacted(password)) continue;
 		const start = urlMatch.index + urlMatch[0].lastIndexOf(password);
 		spans.push({ start, end: start + password.length, value: password, name: undefined });
 	}
@@ -159,20 +159,20 @@ export function hashShapes(obfuscator: SecretObfuscator, text: string): string {
 	return text;
 }
 
-type CaptureSource = "ordinary-text" | "decoded-dump";
+type CaptureSource = 'ordinary-text' | 'decoded-dump';
 
 export function captureUnregistered(
 	obfuscator: SecretObfuscator,
 	text: string,
-	source: CaptureSource = "ordinary-text",
+	source: CaptureSource = 'ordinary-text',
 ): string {
 	if (text.length === 0) return text;
 	evictContradicted(obfuscator, text);
 	const seen = new Set<string>();
 	const tryCapture = (value: string, friendlyName?: string): void => {
-		if (value.includes("$$")) return;
+		if (value.includes('$$')) return;
 		if (isLegacyRedacted(value)) return;
-		if (source === "ordinary-text" && valueVetoesRedaction(value)) return;
+		if (source === 'ordinary-text' && valueVetoesRedaction(value)) return;
 		if (obfuscator.isKnown(value)) return;
 		if (seen.has(value)) return;
 		seen.add(value);
@@ -180,7 +180,7 @@ export function captureUnregistered(
 	};
 
 	for (const c of assignmentCandidates(text)) {
-		if (valueRedactionVerdict(c.name, c.value) === "keep") continue;
+		if (valueRedactionVerdict(c.name, c.value) === 'keep') continue;
 		tryCapture(c.value, c.name);
 	}
 
@@ -194,13 +194,13 @@ export function captureUnregistered(
 
 export function scrubString(obfuscator: SecretObfuscator, text: string): string {
 	if (text.length === 0) return text;
-	const out = foldDumpViews(obfuscator, text, (folded) => captureUnregistered(obfuscator, folded, "decoded-dump"));
+	const out = foldDumpViews(obfuscator, text, (folded) => captureUnregistered(obfuscator, folded, 'decoded-dump'));
 	captureUnregistered(obfuscator, out);
 	const hashed = obfuscator.obfuscate(out);
 	return hashShapes(obfuscator, hashed);
 }
 
-type ScrubBlock = { type: "text"; text: string };
+type ScrubBlock = { type: 'text'; text: string };
 
 function scrubTextBlocks(
 	obfuscator: SecretObfuscator,
@@ -208,9 +208,9 @@ function scrubTextBlocks(
 ): readonly Readonly<Record<string, unknown>>[] {
 	let changed = false;
 	const result = content.map((block): Readonly<Record<string, unknown>> => {
-		if (block === null || typeof block !== "object") return block;
+		if (block === null || typeof block !== 'object') return block;
 		const candidate = block as Readonly<ScrubBlock>;
-		if (candidate.type !== "text" || typeof candidate.text !== "string") return block;
+		if (candidate.type !== 'text' || typeof candidate.text !== 'string') return block;
 		const text = scrubString(obfuscator, candidate.text);
 		if (text === candidate.text) return block;
 		changed = true;

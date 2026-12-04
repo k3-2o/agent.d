@@ -1,14 +1,14 @@
-import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import type { JsonObject } from "@earendil-works/pi-ai";
-import { captureUnregistered } from "./at-rest";
-import type { JsonValue, SecretObfuscator } from "./obfuscator";
-import { SecretValueSet } from "./placeholder";
-import { collectJsonRegexSecretValues, mapJsonStrings } from "./placeholder-scan";
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import type { JsonObject } from '@earendil-works/pi-ai';
+import { captureUnregistered } from './at-rest';
+import type { JsonValue, SecretObfuscator } from './obfuscator';
+import { SecretValueSet } from './placeholder';
+import { collectJsonRegexSecretValues, mapJsonStrings } from './placeholder-scan';
 
-type AssistantContent = Extract<AgentMessage, { role: "assistant" }>["content"];
+type AssistantContent = Extract<AgentMessage, { role: 'assistant' }>['content'];
 
-type ContentBlocks = Extract<AgentMessage, { role: "toolResult" }>["content"];
-type UserFacingMessage = Extract<AgentMessage, { role: "user" | "toolResult" }>;
+type ContentBlocks = Extract<AgentMessage, { role: 'toolResult' }>['content'];
+type UserFacingMessage = Extract<AgentMessage, { role: 'user' | 'toolResult' }>;
 
 export function deobfuscateToolArguments(
 	obfuscator: SecretObfuscator,
@@ -25,7 +25,7 @@ function obfuscateTextBlocks(
 ): ContentBlocks {
 	let changed = false;
 	const result = content.map((block): ContentBlocks[number] => {
-		if (block.type !== "text") return block;
+		if (block.type !== 'text') return block;
 		const text = obfuscator.obfuscate(block.text, sharedRegexSecretValues);
 		if (text === block.text) return block;
 		changed = true;
@@ -46,19 +46,19 @@ function obfuscateAssistantContentForReplay(
 		);
 	let changed = false;
 	const result = content.map((block): AssistantContent[number] => {
-		if (block.type === "text") {
+		if (block.type === 'text') {
 			const text = obfuscate(block.text);
 			if (text === block.text) return block;
 			changed = true;
 			return { ...block, text };
 		}
-		if (block.type === "thinking") {
+		if (block.type === 'thinking') {
 			const thinking = obfuscate(block.thinking);
 			if (thinking === block.thinking) return block;
 			changed = true;
 			return { ...block, thinking, thinkingSignature: undefined };
 		}
-		if (block.type === "toolCall") {
+		if (block.type === 'toolCall') {
 			const args = mapJsonStrings(block.arguments as JsonValue, obfuscate) as Record<string, unknown>;
 			if (args === block.arguments) return block;
 			changed = true;
@@ -78,11 +78,11 @@ function collectMessageRegexSecretValues(obfuscator: SecretObfuscator, messages:
 		}
 	};
 	for (const message of messages) {
-		if (message.role === "assistant") {
+		if (message.role === 'assistant') {
 			for (const block of message.content) {
-				if (block.type === "text") addText(block.text);
-				else if (block.type === "thinking") addText(block.thinking);
-				else if (block.type === "toolCall") {
+				if (block.type === 'text') addText(block.text);
+				else if (block.type === 'thinking') addText(block.thinking);
+				else if (block.type === 'toolCall') {
 					for (const value of collectJsonRegexSecretValues(obfuscator, block.arguments as JsonValue)) {
 						values.add(value);
 					}
@@ -90,14 +90,14 @@ function collectMessageRegexSecretValues(obfuscator: SecretObfuscator, messages:
 			}
 			continue;
 		}
-		if (message.role !== "user" && message.role !== "toolResult") continue;
+		if (message.role !== 'user' && message.role !== 'toolResult') continue;
 		const target = message as UserFacingMessage;
-		if (typeof target.content === "string") {
+		if (typeof target.content === 'string') {
 			addText(target.content);
 			continue;
 		}
 		for (const block of target.content) {
-			if (block.type === "text") addText(block.text);
+			if (block.type === 'text') addText(block.text);
 		}
 	}
 	return values;
@@ -105,14 +105,14 @@ function collectMessageRegexSecretValues(obfuscator: SecretObfuscator, messages:
 
 export function obfuscateMessages(obfuscator: SecretObfuscator, messages: AgentMessage[]): AgentMessage[] {
 	for (const message of messages) {
-		if ("content" in message) captureContentText(obfuscator, message.content);
+		if ('content' in message) captureContentText(obfuscator, message.content);
 	}
 	if (!obfuscator.obfuscates()) return messages;
 	return obfuscator.batch(() => obfuscateMessageBatch(obfuscator, messages));
 }
 
 function captureContentText(obfuscator: SecretObfuscator, content: unknown): void {
-	if (typeof content === "string") {
+	if (typeof content === 'string') {
 		captureUnregistered(obfuscator, content);
 		return;
 	}
@@ -120,10 +120,10 @@ function captureContentText(obfuscator: SecretObfuscator, content: unknown): voi
 	for (const block of content) {
 		if (
 			block !== null &&
-			typeof block === "object" &&
-			"type" in block &&
-			(block as { type?: unknown }).type === "text" &&
-			typeof (block as { text?: unknown }).text === "string"
+			typeof block === 'object' &&
+			'type' in block &&
+			(block as { type?: unknown }).type === 'text' &&
+			typeof (block as { text?: unknown }).text === 'string'
 		) {
 			captureUnregistered(obfuscator, (block as { text: string }).text);
 		}
@@ -134,15 +134,15 @@ function obfuscateMessageBatch(obfuscator: SecretObfuscator, messages: AgentMess
 	const sharedRegexSecretValues = collectMessageRegexSecretValues(obfuscator, messages);
 	let changed = false;
 	const result = messages.map((message): AgentMessage => {
-		if (message.role === "assistant") {
+		if (message.role === 'assistant') {
 			const content = obfuscateAssistantContentForReplay(obfuscator, message.content, sharedRegexSecretValues);
 			if (content === message.content) return message;
 			changed = true;
 			return { ...message, content };
 		}
-		if (message.role !== "user" && message.role !== "toolResult") return message;
+		if (message.role !== 'user' && message.role !== 'toolResult') return message;
 		const target = message as UserFacingMessage;
-		if (typeof target.content === "string") {
+		if (typeof target.content === 'string') {
 			const content = obfuscator.obfuscate(target.content, sharedRegexSecretValues);
 			if (content === target.content) return message;
 			changed = true;

@@ -1,9 +1,9 @@
-import * as crypto from "node:crypto";
-import type { SecretEntry } from "./obfuscator";
-import type { RegistryRevision } from "./registry-revision";
-import { ensureDistinctReplacement, generateDeterministicReplacement, REPLACEMENT_CHARS } from "./replacement";
+import * as crypto from 'node:crypto';
+import type { SecretEntry } from './obfuscator';
+import type { RegistryRevision } from './registry-revision';
+import { ensureDistinctReplacement, generateDeterministicReplacement, REPLACEMENT_CHARS } from './replacement';
 
-const HASH_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const HASH_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
 const HASH_LEN = 12;
 const MAX_FRIENDLY_NAME_LEN = 32;
@@ -12,22 +12,22 @@ export const MIN_OBFUSCATE_SECRET_LEN = 8;
 
 let ephemeralPlaceholderKey: string | undefined;
 export function defaultPlaceholderKey(): string {
-	ephemeralPlaceholderKey ??= crypto.randomBytes(32).toString("base64url");
+	ephemeralPlaceholderKey ??= crypto.randomBytes(32).toString('base64url');
 	return ephemeralPlaceholderKey;
 }
 
-type PlaceholderCaseHint = "U" | "L" | "C" | "M";
+type PlaceholderCaseHint = 'U' | 'L' | 'C' | 'M';
 
 export function sanitizeSecretFriendlyName(name: string): string | undefined {
 	const sanitized = name
-		.replace(/[^A-Za-z0-9]/g, "")
+		.replace(/[^A-Za-z0-9]/g, '')
 		.toUpperCase()
 		.slice(0, MAX_FRIENDLY_NAME_LEN);
 	return sanitized.length > 0 ? sanitized : undefined;
 }
 
 export function sanitizeForCollisionCheck(value: string): string {
-	return value.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+	return value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 }
 
 export function sanitizedLabelCollidesWithSecret(sanitizedLabel: string, sanitizedSecret: string): boolean {
@@ -132,11 +132,11 @@ export function labelCollidesWithAnySecret(sanitizedLabel: string, values: Reado
 }
 
 function secretEntryNeedsPlaceholderKey(entry: SecretEntry): boolean {
-	if ((entry.mode ?? "obfuscate") === "obfuscate") {
-		if (entry.type === "regex") return true;
+	if ((entry.mode ?? 'obfuscate') === 'obfuscate') {
+		if (entry.type === 'regex') return true;
 		return entry.content.length >= MIN_OBFUSCATE_SECRET_LEN;
 	}
-	return entry.type === "regex" && entry.replacement === undefined;
+	return entry.type === 'regex' && entry.replacement === undefined;
 }
 
 function replacementCanFormContent(replacement: string, content: string): boolean {
@@ -154,7 +154,7 @@ function replacementCanFormContent(replacement: string, content: string): boolea
 export function secretEntriesNeedPlaceholderKey(entries: SecretEntry[]): boolean {
 	const replaceMap = new Map<string, string>();
 	for (const entry of entries) {
-		if (entry.type !== "plain" || (entry.mode ?? "obfuscate") !== "replace") continue;
+		if (entry.type !== 'plain' || (entry.mode ?? 'obfuscate') !== 'replace') continue;
 		replaceMap.set(
 			entry.content,
 			entry.replacement ?? ensureDistinctReplacement(generateDeterministicReplacement(entry.content), entry.content),
@@ -172,7 +172,7 @@ export function secretEntriesNeedPlaceholderKey(entries: SecretEntry[]): boolean
 	return entries.some((entry) => {
 		if (!secretEntryNeedsPlaceholderKey(entry)) return false;
 
-		if (entry.type !== "plain") return true;
+		if (entry.type !== 'plain') return true;
 		const content = entry.content;
 		if (applyReplacePhaseFrom(content, 0).includes(content)) return true;
 
@@ -185,11 +185,11 @@ export function secretEntriesNeedPlaceholderKey(entries: SecretEntry[]): boolean
 }
 
 export function buildHashBase(key: string, value: string): string {
-	const digest = crypto.createHmac("sha256", key).update(value).digest();
+	const digest = crypto.createHmac('sha256', key).update(value).digest();
 	let v = 0n;
 	for (let i = 0; i < 8; i++) v = (v << 8n) | BigInt(digest[i]);
 	const radix = BigInt(HASH_CHARS.length);
-	let tag = "";
+	let tag = '';
 	for (let i = 0; i < HASH_LEN; i++) {
 		tag += HASH_CHARS[Number(v % radix)];
 		v /= radix;
@@ -198,11 +198,11 @@ export function buildHashBase(key: string, value: string): string {
 }
 
 export function buildKeyedReplacementRun(key: string, length: number): string {
-	if (length <= 0) return "";
+	if (length <= 0) return '';
 	const radix = REPLACEMENT_CHARS.length;
-	let out = "";
+	let out = '';
 	for (let block = 0; out.length < length; block++) {
-		const digest = crypto.createHmac("sha256", key).update(`replace-chunk\0${length}\0${block}`).digest();
+		const digest = crypto.createHmac('sha256', key).update(`replace-chunk\0${length}\0${block}`).digest();
 		for (let i = 0; i < digest.length && out.length < length; i++) {
 			out += REPLACEMENT_CHARS[digest[i] % radix];
 		}
@@ -235,14 +235,14 @@ export function inferCaseHint(secret: string): PlaceholderCaseHint | undefined {
 	}
 
 	if (!hasCased) return undefined;
-	if (hasUpper && !hasLower) return "U";
-	if (hasLower && !hasUpper) return "L";
-	if (capitalized) return "C";
-	return "M";
+	if (hasUpper && !hasLower) return 'U';
+	if (hasLower && !hasUpper) return 'L';
+	if (capitalized) return 'C';
+	return 'M';
 }
 
 export function buildPlaceholder(hint: PlaceholderCaseHint | undefined, base: string, friendlyName?: string): string {
-	const prefix = friendlyName ? `${friendlyName}_` : "";
+	const prefix = friendlyName ? `${friendlyName}_` : '';
 	return hint ? `$$${prefix}${base}:${hint}$$` : `$$${prefix}${base}$$`;
 }
 

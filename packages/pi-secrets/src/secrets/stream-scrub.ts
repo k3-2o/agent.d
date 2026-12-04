@@ -1,5 +1,5 @@
-const STREAM_PEM_OPEN = "-----BEGIN ";
-const STREAM_PEM_CLOSE = "-----END ";
+const STREAM_PEM_OPEN = '-----BEGIN ';
+const STREAM_PEM_CLOSE = '-----END ';
 const STREAM_PEM_MAX = 32 * 1024;
 const STREAM_LINE_CAP = 64 * 1024;
 const STREAM_HOLD = 1024;
@@ -25,7 +25,7 @@ export function createStreamScrubber(options: {
 
 	const emitUnit = (unit: Buffer): void => {
 		if (unit.length === 0) return;
-		const text = unit.toString("utf8");
+		const text = unit.toString('utf8');
 		const scrubbed = options.scrub(text);
 		options.onData(scrubbed === text ? unit : Buffer.from(scrubbed));
 	};
@@ -40,7 +40,7 @@ export function createStreamScrubber(options: {
 	return {
 		write(data: Buffer): void {
 			buffer = Buffer.concat([buffer, data]);
-			const text = buffer.toString("utf8");
+			const text = buffer.toString('utf8');
 			const hasOpen = text.includes(STREAM_PEM_OPEN);
 			if (hasOpen && !pemHolding) pemHolding = true;
 			if (pemHolding) {

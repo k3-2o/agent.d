@@ -15,7 +15,7 @@ import {
 	sanitizedLabelCollidesWithSecret,
 	sanitizeForCollisionCheck,
 	sanitizeSecretFriendlyName,
-} from "./placeholder";
+} from './placeholder';
 import {
 	buildReplaceRegexScan,
 	countOutsidePlaceholderRanges,
@@ -30,9 +30,9 @@ import {
 	textOutsidePlaceholderRanges,
 	trailingOutsidePreservedPlaceholderChunk,
 	transformOutsidePlaceholdersTracked,
-} from "./placeholder-scan";
-import { compileSecretRegex, escapeRegExp } from "./regex";
-import { RegistryRevision, TrackedMap, TrackedSet } from "./registry-revision";
+} from './placeholder-scan';
+import { compileSecretRegex, escapeRegExp } from './regex';
+import { RegistryRevision, TrackedMap, TrackedSet } from './registry-revision';
 import {
 	ensureDistinctReplacement,
 	findNonMatchingReplacement,
@@ -40,12 +40,12 @@ import {
 	type RegexMatchContext,
 	regexHasUnresolvableShortMatchFallback,
 	regexRematchesInContext,
-} from "./replacement";
+} from './replacement';
 
 export interface SecretEntry {
-	type: "plain" | "regex";
+	type: 'plain' | 'regex';
 	content: string;
-	mode?: "obfuscate" | "replace";
+	mode?: 'obfuscate' | 'replace';
 	replacement?: string;
 	flags?: string;
 	friendlyName?: string;
@@ -55,7 +55,7 @@ export interface SecretEntry {
 
 interface CompiledRegexEntry {
 	regex: RegExp;
-	mode: "obfuscate" | "replace";
+	mode: 'obfuscate' | 'replace';
 	replacement?: string;
 	friendlyName?: string;
 
@@ -68,6 +68,7 @@ export type JsonRecord = { [key: string]: JsonValue | undefined };
 
 const EMPTY_SECRET_VALUES: ReadonlySet<string> = new Set();
 const NO_VALUES: readonly string[] = [];
+// oxlint-disable-next-line eslint/no-control-regex -- intentional control-char range: scrubbing non-ASCII bytes
 const NON_ASCII_RE = /[^\x00-\x7F]/;
 
 const MAX_PREFIX_REGEX_MEMO = 4096;
@@ -96,7 +97,7 @@ interface RegexScanMemo {
 function buildLiteralDetector(literals: readonly string[], flags?: string): RegExp | undefined {
 	if (literals.length === 0) return undefined;
 	const sorted = [...new Set(literals)].sort((a, b) => b.length - a.length);
-	return new RegExp(sorted.map((literal) => escapeRegExp(literal)).join("|"), flags);
+	return new RegExp(sorted.map((literal) => escapeRegExp(literal)).join('|'), flags);
 }
 
 export class SecretObfuscator {
@@ -165,7 +166,7 @@ export class SecretObfuscator {
 	#keyProvider: (() => string) | undefined;
 
 	constructor(entries: SecretEntry[], key: string | (() => string) = defaultPlaceholderKey()) {
-		if (typeof key === "function") {
+		if (typeof key === 'function') {
 			this.#keyProvider = key;
 		} else {
 			this.#setPlaceholderKey(key);
@@ -173,15 +174,15 @@ export class SecretObfuscator {
 		const regexEntries: CompiledRegexEntry[] = [];
 
 		for (const entry of entries) {
-			if (entry.type === "plain") {
+			if (entry.type === 'plain') {
 				this.#configuredSecretValues.add(entry.content);
 				continue;
 			}
 			try {
 				const regex = compileSecretRegex(entry.content, entry.flags);
-				const mode = entry.mode ?? "obfuscate";
+				const mode = entry.mode ?? 'obfuscate';
 
-				if (mode === "replace" && entry.replacement === undefined && regexHasUnresolvableShortMatchFallback(regex)) {
+				if (mode === 'replace' && entry.replacement === undefined && regexHasUnresolvableShortMatchFallback(regex)) {
 					continue;
 				}
 				const ignoreCase = regex.ignoreCase;
@@ -207,14 +208,14 @@ export class SecretObfuscator {
 		const foldedProbes = regexEntries.flatMap((entry) => (entry.ignoreCase ? (entry.probes ?? []) : []));
 		this.#foldedProbeDetector = buildLiteralDetector(foldedProbes);
 		if (!foldedProbes.some((probe) => NON_ASCII_RE.test(probe))) {
-			this.#asciiFoldedProbeDetector = buildLiteralDetector(foldedProbes, "i");
+			this.#asciiFoldedProbeDetector = buildLiteralDetector(foldedProbes, 'i');
 		}
 		let index = 0;
 		let hasRealSec = regexEntries.length > 0;
 		for (const entry of entries) {
-			if (entry.type !== "plain") continue;
-			const mode = entry.mode ?? "obfuscate";
-			if (mode === "obfuscate") {
+			if (entry.type !== 'plain') continue;
+			const mode = entry.mode ?? 'obfuscate';
+			if (mode === 'obfuscate') {
 				if (entry.content.length < MIN_OBFUSCATE_SECRET_LEN) {
 					continue;
 				}
@@ -288,13 +289,13 @@ export class SecretObfuscator {
 
 	#isLiteralFree(text: string): boolean {
 		this.#syncLiteralCaches();
-		this.#literalDetector ??= buildLiteralDetector(["$$", ...this.#configuredLiterals])!;
+		this.#literalDetector ??= buildLiteralDetector(['$$', ...this.#configuredLiterals])!;
 		return !this.#literalDetector.test(text);
 	}
 
 	#mayNeedRedaction(text: string): boolean {
 		this.#syncLiteralCaches();
-		this.#cleanDetector ??= buildLiteralDetector(["$$", ...this.#configuredLiterals, ...this.#rawProbes])!;
+		this.#cleanDetector ??= buildLiteralDetector(['$$', ...this.#configuredLiterals, ...this.#rawProbes])!;
 		return this.#cleanDetector.test(text);
 	}
 
@@ -308,7 +309,7 @@ export class SecretObfuscator {
 
 	#willMintRegexPlaceholder(...valueSets: ReadonlySet<string>[]): boolean {
 		for (const entry of this.#regexEntries) {
-			if (entry.mode !== "obfuscate") continue;
+			if (entry.mode !== 'obfuscate') continue;
 			for (const secretValues of valueSets) {
 				for (const value of secretValues) {
 					entry.regex.lastIndex = 0;
@@ -342,7 +343,7 @@ export class SecretObfuscator {
 		this.#autoCapturedValues.add(value);
 		this.#autoCaptureLabels.set(
 			value,
-			friendlyName !== undefined && friendlyName.length > 0 ? friendlyName.toUpperCase() : "AUTO",
+			friendlyName !== undefined && friendlyName.length > 0 ? friendlyName.toUpperCase() : 'AUTO',
 		);
 		const index = this.#nextIndex++;
 		const placeholder = this.#createPlaceholder(value, friendlyName);
@@ -366,7 +367,7 @@ export class SecretObfuscator {
 			if (mapping !== undefined) {
 				this.#generatedPlaceholders.delete(mapping.placeholder);
 
-				for (const [placeholder, entry] of [...this.#deobfuscateMap]) {
+				for (const [placeholder, entry] of this.#deobfuscateMap) {
 					if (entry.secret === value) this.#deobfuscateMap.delete(placeholder);
 				}
 			}
@@ -444,7 +445,7 @@ export class SecretObfuscator {
 		let origin: string | undefined;
 		for (const entry of this.#regexEntries) {
 			if (!this.#entryMayMatch(entry, text, folded)) continue;
-			origin ??= "I".repeat(text.length);
+			origin ??= 'I'.repeat(text.length);
 			entry.regex.lastIndex = 0;
 			const matches = this.#collectRegexMatches(text, entry.regex, entry.mode, origin, entry.replacement);
 			entry.regex.lastIndex = 0;
@@ -496,10 +497,10 @@ export class SecretObfuscator {
 	#obfuscateDirtyText(text: string): string {
 		let result = text;
 
-		let origin = "I".repeat(text.length);
+		let origin = 'I'.repeat(text.length);
 
 		for (const [secret, replacement] of this.#replaceEntries) {
-			({ text: result, origin } = this.#replaceOutsidePlaceholdersTracked(result, origin, secret, replacement, "I"));
+			({ text: result, origin } = this.#replaceOutsidePlaceholdersTracked(result, origin, secret, replacement, 'I'));
 		}
 		for (const secretValue of this.#collectRegexSecretValues(result)) {
 			this.#currentRegexSecretValues.add(secretValue);
@@ -516,7 +517,7 @@ export class SecretObfuscator {
 				origin,
 				secret,
 				this.#placeholderForCurrentInput(mapping.placeholder),
-				"F",
+				'F',
 			));
 		}
 
@@ -527,7 +528,7 @@ export class SecretObfuscator {
 			const matches = this.#collectRegexMatches(result, entry.regex, entry.mode, origin, entry.replacement);
 
 			for (const match of matches) {
-				if (entry.mode === "replace") {
+				if (entry.mode === 'replace') {
 					if (match.preserveGeneratedPlaceholders) {
 						if (
 							match.preserveInputPlaceholders &&
@@ -539,7 +540,7 @@ export class SecretObfuscator {
 									match.inputPlaceholderOutsideStart,
 									match.inputPlaceholderOutsideStart + match.inputPlaceholderOutside.length,
 								)
-								.includes("F") &&
+								.includes('F') &&
 							this.#generatedReplaceChunks.has(match.inputPlaceholderOutside)
 						) {
 							continue;
@@ -575,10 +576,10 @@ export class SecretObfuscator {
 					} else {
 						const replacement = entry.replacement ?? match.defaultReplacement;
 						if (replacement === undefined) {
-							throw new Error("regex replace match missing a generated replacement");
+							throw new Error('regex replace match missing a generated replacement');
 						}
 						result = replaceRange(result, match.start, match.end, replacement);
-						origin = replaceRange(origin, match.start, match.end, "I".repeat(replacement.length));
+						origin = replaceRange(origin, match.start, match.end, 'I'.repeat(replacement.length));
 					}
 				} else {
 					if (match.scanMatchLength < MIN_OBFUSCATE_SECRET_LEN) {
@@ -605,10 +606,10 @@ export class SecretObfuscator {
 					const mapping = this.#obfuscateMappings.get(index)!;
 					const placeholder = this.#placeholderForCurrentInput(mapping.placeholder);
 					result = replaceRange(result, match.start, match.end, placeholder);
-					origin = replaceRange(origin, match.start, match.end, "F".repeat(placeholder.length));
+					origin = replaceRange(origin, match.start, match.end, 'F'.repeat(placeholder.length));
 				}
 			}
-			if (entry.mode === "replace") {
+			if (entry.mode === 'replace') {
 				for (const secretValue of this.#collectRegexSecretValues(result)) {
 					this.#currentRegexSecretValues.add(secretValue);
 				}
@@ -633,7 +634,7 @@ export class SecretObfuscator {
 	}
 
 	#deobfuscate(text: string): string {
-		if (!this.#hasAny || !text.includes("$$")) return text;
+		if (!this.#hasAny || !text.includes('$$')) return text;
 		let result = text;
 		for (;;) {
 			let shouldContinue = false;
@@ -645,14 +646,14 @@ export class SecretObfuscator {
 				}
 				return match;
 			});
-			if (next === result || !shouldContinue || !next.includes("$$")) return next;
+			if (next === result || !shouldContinue || !next.includes('$$')) return next;
 			result = next;
 		}
 	}
 
 	#generateReplacement(chunk: string): string {
 		const replacement =
-			chunk.length <= 2 ? "Z".repeat(chunk.length) : `ZZ${buildKeyedReplacementRun(this.#getKey(), chunk.length - 2)}`;
+			chunk.length <= 2 ? 'Z'.repeat(chunk.length) : `ZZ${buildKeyedReplacementRun(this.#getKey(), chunk.length - 2)}`;
 		this.#generatedReplaceChunks.add(replacement);
 		return replacement;
 	}
@@ -705,7 +706,7 @@ export class SecretObfuscator {
 			(chunk) => {
 				const start = scanCursor;
 				scanCursor += chunk.length;
-				if (chunk.length === 0) return "";
+				if (chunk.length === 0) return '';
 				return this.#generateRegexChunkReplacement(chunk, regex, {
 					text: context.text,
 					start,
@@ -724,7 +725,7 @@ export class SecretObfuscator {
 		let result = text;
 		let currentOrigin = origin;
 		for (const entry of this.#regexEntries) {
-			if (entry.mode !== "replace" || entry.replacement !== undefined) continue;
+			if (entry.mode !== 'replace' || entry.replacement !== undefined) continue;
 			if (!this.#entryMayMatch(entry, result, this.#foldedOnce(result))) continue;
 			entry.regex.lastIndex = 0;
 			const matches = this.#collectRegexMatches(result, entry.regex, entry.mode, currentOrigin, entry.replacement);
@@ -741,7 +742,7 @@ export class SecretObfuscator {
 							match.inputPlaceholderOutsideStart,
 							match.inputPlaceholderOutsideStart + match.inputPlaceholderOutside.length,
 						)
-						.includes("F") &&
+						.includes('F') &&
 					this.#generatedReplaceChunks.has(match.inputPlaceholderOutside)
 				) {
 					continue;
@@ -919,9 +920,9 @@ export class SecretObfuscator {
 
 	#collectAfterReplaceSimulation(text: string, values: Set<string>): Set<string> {
 		let result = text;
-		let origin = "I".repeat(text.length);
+		let origin = 'I'.repeat(text.length);
 		for (const [secret, replacement] of this.#replaceEntries) {
-			({ text: result, origin } = this.#replaceOutsidePlaceholdersTracked(result, origin, secret, replacement, "I"));
+			({ text: result, origin } = this.#replaceOutsidePlaceholdersTracked(result, origin, secret, replacement, 'I'));
 		}
 		for (const secretValue of this.#collectRegexSecretValues(result)) {
 			values.add(secretValue);
@@ -937,7 +938,7 @@ export class SecretObfuscator {
 		let simulated = text;
 		let simulatedOrigin = origin;
 		for (const entry of this.#regexEntries) {
-			if (entry.mode !== "replace") continue;
+			if (entry.mode !== 'replace') continue;
 			if (!this.#entryMayMatch(entry, simulated, this.#foldedOnce(simulated))) continue;
 			entry.regex.lastIndex = 0;
 			const matches = this.#collectRegexMatches(simulated, entry.regex, entry.mode, simulatedOrigin, entry.replacement);
@@ -950,7 +951,7 @@ export class SecretObfuscator {
 					values.add(secretValue);
 				}
 				simulated = replaceRange(simulated, match.start, match.end, replacement);
-				simulatedOrigin = replaceRange(simulatedOrigin, match.start, match.end, "I".repeat(replacement.length));
+				simulatedOrigin = replaceRange(simulatedOrigin, match.start, match.end, 'I'.repeat(replacement.length));
 			}
 			for (const secretValue of this.#collectRegexSecretValues(simulated)) {
 				values.add(secretValue);
@@ -982,8 +983,8 @@ export class SecretObfuscator {
 
 	#stripUnsafeFriendlyPrefixes(text: string, origin: string): { text: string; origin: string } {
 		PLACEHOLDER_RE.lastIndex = 0;
-		let result = "";
-		let resultOrigin = "";
+		let result = '';
+		let resultOrigin = '';
 		let cursor = 0;
 		for (;;) {
 			const match = PLACEHOLDER_RE.exec(text);
@@ -998,7 +999,7 @@ export class SecretObfuscator {
 			result += text.slice(cursor, match.index);
 			resultOrigin += origin.slice(cursor, match.index);
 			result += replacement;
-			resultOrigin += origin[match.index]?.repeat(replacement.length) ?? "";
+			resultOrigin += origin[match.index]?.repeat(replacement.length) ?? '';
 			cursor = match.index + placeholder.length;
 		}
 		result += text.slice(cursor);
@@ -1007,13 +1008,13 @@ export class SecretObfuscator {
 	}
 
 	stripUnsafeFriendlyPlaceholderPrefixes(text: string, sharedRegexSecretValues: ReadonlySet<string>): string {
-		if (!text.includes("$$")) return text;
+		if (!text.includes('$$')) return text;
 		const previousCurrent = this.#currentRegexSecretValues;
 		const previousShared = this.#sharedRegexSecretValues;
 		this.#currentRegexSecretValues = new SecretValueSet();
 		this.#sharedRegexSecretValues = sharedRegexSecretValues;
 		try {
-			return this.#stripUnsafeFriendlyPrefixes(text, "I".repeat(text.length)).text;
+			return this.#stripUnsafeFriendlyPrefixes(text, 'I'.repeat(text.length)).text;
 		} finally {
 			this.#currentRegexSecretValues = previousCurrent;
 			this.#sharedRegexSecretValues = previousShared;
@@ -1073,8 +1074,8 @@ export class SecretObfuscator {
 	): { text: string; origin: string } {
 		if (search.length === 0 || !text.includes(search)) return { text, origin };
 		PLACEHOLDER_RE.lastIndex = 0;
-		let outText = "";
-		let outOrigin = "";
+		let outText = '';
+		let outOrigin = '';
 		let pending = 0;
 		const emitChunk = (from: number, to: number): void => {
 			let last = from;
@@ -1120,14 +1121,14 @@ export class SecretObfuscator {
 		friendlyName: string | undefined,
 	): { text: string; origin: string } {
 		PLACEHOLDER_RE.lastIndex = 0;
-		let outText = "";
-		let outOrigin = "";
+		let outText = '';
+		let outOrigin = '';
 		let pending = 0;
 		const emitChunk = (from: number, to: number): void => {
 			if (from >= to) return;
 			const placeholder = this.#placeholderForRegexChunk(text.slice(from, to), friendlyName);
 			outText += placeholder;
-			outOrigin += "F".repeat(placeholder.length);
+			outOrigin += 'F'.repeat(placeholder.length);
 		};
 		for (;;) {
 			const match = PLACEHOLDER_RE.exec(text);
@@ -1163,7 +1164,7 @@ export class SecretObfuscator {
 	#collectRegexMatches(
 		text: string,
 		regex: RegExp,
-		mode: "obfuscate" | "replace",
+		mode: 'obfuscate' | 'replace',
 		origin: string,
 		replacement: string | undefined,
 	): Array<{
@@ -1214,11 +1215,11 @@ export class SecretObfuscator {
 			let end = match.index + match[0].length;
 			let scanMatchLength = match[0].length;
 			let scanMatchValue = match[0];
-			let canonicalValue = "";
+			let canonicalValue = '';
 			let recursive = false;
 			let preserveGeneratedPlaceholders = false;
 			let preserveInputPlaceholders = false;
-			let inputPlaceholderOutside = "";
+			let inputPlaceholderOutside = '';
 			let inputPlaceholderOutsideIndependentlyMatches = false;
 			let inputPlaceholderOutsideStart = -1;
 			let inputPlaceholderOutsideChunkCount = 0;
@@ -1276,13 +1277,13 @@ export class SecretObfuscator {
 			preserveGeneratedPlaceholders = mapped.preserveGeneratedPlaceholders;
 
 			const overlapsInputPlaceholder = knownPlaceholderRanges.some(
-				(range) => start < range.end && end > range.start && origin[range.start] === "I",
+				(range) => start < range.end && end > range.start && origin[range.start] === 'I',
 			);
 			preserveInputPlaceholders = overlapsInputPlaceholder;
 			if (overlapsInputPlaceholder) {
 				const firstOutside = firstOutsidePlaceholderRange(start, end, knownPlaceholderRanges);
 				if (
-					mode === "replace" &&
+					mode === 'replace' &&
 					replacement !== undefined &&
 					firstOutside !== undefined &&
 					text.slice(firstOutside.start, firstOutside.start + replacement.length) === replacement
@@ -1314,7 +1315,7 @@ export class SecretObfuscator {
 				inputPlaceholderInnerIndependentlyMatches = innerText.length > 0 && regex.test(innerText);
 				regex.lastIndex = resumeIndex;
 			}
-			if (mode === "replace") {
+			if (mode === 'replace') {
 				canonicalValue = scanMatchValue;
 				recursive = mapped.recursive;
 			} else {
@@ -1339,7 +1340,7 @@ export class SecretObfuscator {
 				start: scanMatchStart,
 				end: scanMatchEnd,
 			};
-			if (mode === "replace" && replacement === undefined && !preserveGeneratedPlaceholders) {
+			if (mode === 'replace' && replacement === undefined && !preserveGeneratedPlaceholders) {
 				const savedLastIndex = regex.lastIndex;
 				defaultReplacement = this.#generateRegexReplacement(scanMatchValue, regex, scanContext);
 				regex.lastIndex = savedLastIndex;

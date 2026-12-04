@@ -1,4 +1,4 @@
-import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type {
 	BashOperations,
 	ExtensionAPI,
@@ -7,18 +7,18 @@ import type {
 	ToolResultEvent,
 	ToolResultEventResult,
 	UserBashEventResult,
-} from "@earendil-works/pi-coding-agent";
-import { createLocalBashOperations, getAgentDir } from "@earendil-works/pi-coding-agent";
-import { scrubString as scrubText, scrubToolResult } from "./src/secrets/at-rest";
-import { buildSecretObfuscator } from "./src/secrets/loaders";
-import { deobfuscateToolArguments, obfuscateMessages } from "./src/secrets/message-transform";
-import type { JsonValue, SecretObfuscator } from "./src/secrets/obfuscator";
-import { createStreamScrubber } from "./src/secrets/stream-scrub";
-import { readSecretsSettings } from "./src/settings";
+} from '@earendil-works/pi-coding-agent';
+import { createLocalBashOperations, getAgentDir } from '@earendil-works/pi-coding-agent';
+import { scrubString as scrubText, scrubToolResult } from './src/secrets/at-rest';
+import { buildSecretObfuscator } from './src/secrets/loaders';
+import { deobfuscateToolArguments, obfuscateMessages } from './src/secrets/message-transform';
+import type { JsonValue, SecretObfuscator } from './src/secrets/obfuscator';
+import { createStreamScrubber } from './src/secrets/stream-scrub';
+import { readSecretsSettings } from './src/settings';
 
-type ContentBlock = Extract<AgentMessage, { role: "toolResult" }>["content"][number];
+type ContentBlock = Extract<AgentMessage, { role: 'toolResult' }>['content'][number];
 
-const FLAG = "secrets";
+const FLAG = 'secrets';
 
 interface SessionState {
 	obfuscator: SecretObfuscator | undefined;
@@ -52,31 +52,31 @@ function scrubBashOperations(obfuscator: SecretObfuscator): BashOperations {
 }
 export default function (pi: ExtensionAPI): void {
 	pi.registerFlag(FLAG, {
-		type: "boolean",
-		description: "Force pi-secrets reversible credential obfuscation on for this session",
+		type: 'boolean',
+		description: 'Force pi-secrets reversible credential obfuscation on for this session',
 	});
 
-	pi.registerCommand("secrets", {
-		description: "pi-secrets: list auto-captured credential labels for this session (names only, never values)",
+	pi.registerCommand('secrets', {
+		description: 'pi-secrets: list auto-captured credential labels for this session (names only, never values)',
 		handler: async (_args, ctx) => {
 			const { obfuscator } = state;
 			if (!obfuscator) {
-				ctx.ui.notify("pi-secrets: off for this session.", "info");
+				ctx.ui.notify('pi-secrets: off for this session.', 'info');
 				return;
 			}
 			const report = obfuscator.autoCaptureReport();
 			if (report.count === 0) {
-				ctx.ui.notify("pi-secrets: nothing auto-captured this session.", "info");
+				ctx.ui.notify('pi-secrets: nothing auto-captured this session.', 'info');
 				return;
 			}
 			ctx.ui.notify(
-				`pi-secrets: ${report.count} auto-captured value${report.count === 1 ? "" : "s"} (${report.labels.join(", ")})`,
-				"info",
+				`pi-secrets: ${report.count} auto-captured value${report.count === 1 ? '' : 's'} (${report.labels.join(', ')})`,
+				'info',
 			);
 		},
 	});
 
-	pi.on("session_start", async (_event, ctx) => {
+	pi.on('session_start', async (_event, ctx) => {
 		const agentDir = getAgentDir();
 		const flag = pi.getFlag(FLAG);
 		const settings = readSecretsSettings(pi, agentDir);
@@ -99,14 +99,14 @@ export default function (pi: ExtensionAPI): void {
 		state = { obfuscator };
 	});
 
-	pi.on("before_agent_start", (event) => {
+	pi.on('before_agent_start', (event) => {
 		if (!state.obfuscator?.hasSecrets()) return undefined;
 		return {
 			systemPrompt: `${event.systemPrompt}\n\nObfuscation is active, secrets appear as $$HASH$$ references, resolved at use.`,
 		};
 	});
 
-	pi.on("context", (event) => {
+	pi.on('context', (event) => {
 		const { obfuscator } = state;
 		if (!obfuscator) return undefined;
 		const messages = obfuscateMessages(obfuscator, event.messages);
@@ -114,7 +114,7 @@ export default function (pi: ExtensionAPI): void {
 		return { messages };
 	});
 
-	pi.on("tool_call", (event) => {
+	pi.on('tool_call', (event) => {
 		const { obfuscator } = state;
 		if (!obfuscator?.hasSecrets()) return;
 		const input = event.input as Record<string, unknown>;
@@ -124,7 +124,7 @@ export default function (pi: ExtensionAPI): void {
 		if (fixed !== input) Object.assign(input, fixed);
 	});
 
-	pi.on("tool_result", (event: ToolResultEvent): ToolResultEventResult | undefined => {
+	pi.on('tool_result', (event: ToolResultEvent): ToolResultEventResult | undefined => {
 		const { obfuscator } = state;
 		if (!obfuscator?.hasSecrets()) return undefined;
 		const scrubbed = scrubToolResult(obfuscator, {
@@ -134,22 +134,22 @@ export default function (pi: ExtensionAPI): void {
 		if (scrubbed === undefined) return undefined;
 
 		return {
-			content: scrubbed.content as unknown as ToolResultEventResult["content"],
-			structuredContent: scrubbed.structuredContent as unknown as ToolResultEventResult["structuredContent"],
+			content: scrubbed.content as unknown as ToolResultEventResult['content'],
+			structuredContent: scrubbed.structuredContent as unknown as ToolResultEventResult['structuredContent'],
 		};
 	});
 
-	pi.on("message_end", (event: MessageEndEvent): MessageEndEventResult | undefined => {
+	pi.on('message_end', (event: MessageEndEvent): MessageEndEventResult | undefined => {
 		const { obfuscator } = state;
 		if (!obfuscator?.hasSecrets()) return undefined;
 		const { message } = event;
 		switch (message.role) {
-			case "user":
-			case "assistant": {
+			case 'user':
+			case 'assistant': {
 				const [hashed] = obfuscateMessages(obfuscator, [message]);
 				return hashed === message ? undefined : { message: hashed };
 			}
-			case "toolResult": {
+			case 'toolResult': {
 				const scrubbed = scrubToolResult(obfuscator, {
 					content: message.content as unknown as readonly Readonly<Record<string, unknown>>[],
 					details: message.details,
@@ -160,8 +160,8 @@ export default function (pi: ExtensionAPI): void {
 					...message,
 					...scrubbed,
 					content: scrubbed.content as unknown as ContentBlock[],
-					details: scrubbed.details as unknown as Extract<AgentMessage, { role: "toolResult" }>["details"],
-					nestedCalls: scrubbed.nestedCalls as unknown as Extract<AgentMessage, { role: "toolResult" }>["nestedCalls"],
+					details: scrubbed.details as unknown as Extract<AgentMessage, { role: 'toolResult' }>['details'],
+					nestedCalls: scrubbed.nestedCalls as unknown as Extract<AgentMessage, { role: 'toolResult' }>['nestedCalls'],
 				};
 				return { message: fixed };
 			}
@@ -170,7 +170,7 @@ export default function (pi: ExtensionAPI): void {
 		}
 	});
 
-	pi.on("user_bash", (event): UserBashEventResult | undefined => {
+	pi.on('user_bash', (event): UserBashEventResult | undefined => {
 		const { obfuscator } = state;
 		if (!obfuscator?.hasSecrets()) return undefined;
 		void event;
@@ -181,9 +181,9 @@ export default function (pi: ExtensionAPI): void {
 		const { obfuscator } = state;
 		if (!obfuscator?.hasSecrets()) return markdown;
 		if (
-			context.messageType !== "user" &&
-			context.messageType !== "assistant" &&
-			context.messageType !== "assistant-thinking"
+			context.messageType !== 'user' &&
+			context.messageType !== 'assistant' &&
+			context.messageType !== 'assistant-thinking'
 		) {
 			return markdown;
 		}

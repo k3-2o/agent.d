@@ -1,4 +1,4 @@
-import { SENSITIVE_TOKEN_RE } from "./regex";
+import { SENSITIVE_TOKEN_RE } from './regex';
 
 interface CredentialPattern {
 	name: string;
@@ -8,63 +8,63 @@ interface CredentialPattern {
 	literalPrefixes?: readonly string[];
 }
 
-const B = "(?<![A-Za-z0-9_-])";
-const E = "(?![A-Za-z0-9_-])";
+const B = '(?<![A-Za-z0-9_-])';
+const E = '(?![A-Za-z0-9_-])';
 
-const PEM_PRIVATE_KEY_SOURCE = "-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----";
+const PEM_PRIVATE_KEY_SOURCE = '-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----';
 
 export const CREDENTIAL_PATTERNS: readonly CredentialPattern[] = [
 	{
-		name: "Credential",
+		name: 'Credential',
 		source: SENSITIVE_TOKEN_RE.source,
-		flags: "i",
-		literalPrefixes: ["gho_", "ghp_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-", "sk-"],
+		flags: 'i',
+		literalPrefixes: ['gho_', 'ghp_', 'ghu_', 'ghs_', 'ghr_', 'github_pat_', 'glpat-', 'sk-'],
 	},
-	{ name: "AWSAccessKey", source: `${B}(?:AKIA|ASIA)[A-Z0-9]{16}${E}`, literalPrefixes: ["AKIA", "ASIA"] },
-	{ name: "GoogleAPIKey", source: `${B}AIza[A-Za-z0-9_-]{30,}${E}`, literalPrefixes: ["AIza"] },
+	{ name: 'AWSAccessKey', source: `${B}(?:AKIA|ASIA)[A-Z0-9]{16}${E}`, literalPrefixes: ['AKIA', 'ASIA'] },
+	{ name: 'GoogleAPIKey', source: `${B}AIza[A-Za-z0-9_-]{30,}${E}`, literalPrefixes: ['AIza'] },
 	{
-		name: "SlackToken",
+		name: 'SlackToken',
 		source: `${B}xox[abprs]-[A-Za-z0-9-]{10,}${E}`,
-		literalPrefixes: ["xoxa-", "xoxb-", "xoxp-", "xoxr-", "xoxs-"],
+		literalPrefixes: ['xoxa-', 'xoxb-', 'xoxp-', 'xoxr-', 'xoxs-'],
 	},
-	{ name: "NpmToken", source: `${B}npm_[A-Za-z0-9]{30,}${E}`, literalPrefixes: ["npm_"] },
+	{ name: 'NpmToken', source: `${B}npm_[A-Za-z0-9]{30,}${E}`, literalPrefixes: ['npm_'] },
 	{
-		name: "StripeKey",
+		name: 'StripeKey',
 		source: `${B}(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,}${E}`,
-		literalPrefixes: ["sk_live_", "sk_test_", "rk_live_", "rk_test_"],
+		literalPrefixes: ['sk_live_', 'sk_test_', 'rk_live_', 'rk_test_'],
 	},
-	{ name: "StripeWebhookSecret", source: `${B}whsec_[A-Za-z0-9]{20,}${E}`, literalPrefixes: ["whsec_"] },
-	{ name: "HuggingFaceToken", source: `${B}hf_[A-Za-z0-9]{30,}${E}`, literalPrefixes: ["hf_"] },
-	{ name: "SendGridKey", source: `${B}SG\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}${E}`, literalPrefixes: ["SG."] },
+	{ name: 'StripeWebhookSecret', source: `${B}whsec_[A-Za-z0-9]{20,}${E}`, literalPrefixes: ['whsec_'] },
+	{ name: 'HuggingFaceToken', source: `${B}hf_[A-Za-z0-9]{30,}${E}`, literalPrefixes: ['hf_'] },
+	{ name: 'SendGridKey', source: `${B}SG\\.[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}${E}`, literalPrefixes: ['SG.'] },
 	{
-		name: "JWT",
+		name: 'JWT',
 		source: `${B}eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}${E}`,
-		literalPrefixes: ["eyJ"],
+		literalPrefixes: ['eyJ'],
 	},
 	{
-		name: "BearerToken",
+		name: 'BearerToken',
 		source: `(?<=\\bBearer )[A-Za-z0-9._~+/=-]{20,}${E}`,
-		flags: "i",
-		literalPrefixes: ["Bearer "],
+		flags: 'i',
+		literalPrefixes: ['Bearer '],
 	},
-	{ name: "PrivateKey", source: PEM_PRIVATE_KEY_SOURCE, literalPrefixes: ["-----BEGIN "] },
+	{ name: 'PrivateKey', source: PEM_PRIVATE_KEY_SOURCE, literalPrefixes: ['-----BEGIN '] },
 	{
-		name: "ShopifyToken",
+		name: 'ShopifyToken',
 		source: `${B}(?:shpat_|shpca_|shppa_)[A-Za-z0-9]{32}${E}`,
-		literalPrefixes: ["shpat_", "shpca_", "shppa_"],
+		literalPrefixes: ['shpat_', 'shpca_', 'shppa_'],
 	},
 	{
-		name: "PostmanToken",
+		name: 'PostmanToken',
 		source: `${B}PMAK-[A-Za-z0-9]{24}-[A-Za-z0-9]{34}${E}`,
-		literalPrefixes: ["PMAK-"],
+		literalPrefixes: ['PMAK-'],
 	},
-	{ name: "PulumiToken", source: `${B}pul-[A-Za-z0-9]{40}${E}`, literalPrefixes: ["pul-"] },
+	{ name: 'PulumiToken', source: `${B}pul-[A-Za-z0-9]{40}${E}`, literalPrefixes: ['pul-'] },
 	{
-		name: "DigitalOceanToken",
+		name: 'DigitalOceanToken',
 		source: `${B}dop_v1_[A-Za-z0-9]{64}${E}`,
-		literalPrefixes: ["dop_v1_"],
+		literalPrefixes: ['dop_v1_'],
 	},
-	{ name: "GrafanaCloudToken", source: `${B}glc_[A-Za-z0-9+/]{32,}${E}`, literalPrefixes: ["glc_"] },
-	{ name: "TwilioKey", source: `${B}SK[A-Fa-f0-9]{32}${E}`, literalPrefixes: ["SK"] },
-	{ name: "AlibabaKeyID", source: `${B}LTAI[A-Za-z0-9]{20}${E}`, literalPrefixes: ["LTAI"] },
+	{ name: 'GrafanaCloudToken', source: `${B}glc_[A-Za-z0-9+/]{32,}${E}`, literalPrefixes: ['glc_'] },
+	{ name: 'TwilioKey', source: `${B}SK[A-Fa-f0-9]{32}${E}`, literalPrefixes: ['SK'] },
+	{ name: 'AlibabaKeyID', source: `${B}LTAI[A-Za-z0-9]{20}${E}`, literalPrefixes: ['LTAI'] },
 ];

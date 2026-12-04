@@ -1,4 +1,4 @@
-import type { SecretObfuscator } from "./obfuscator";
+import type { SecretObfuscator } from './obfuscator';
 
 const OCTAL_ADDR_RE = /^[0-7]{7,8}(?: {3}|\s{2,})/;
 
@@ -8,13 +8,13 @@ type Region = [number, number, string];
 
 function hexPairsToBytes(run: string): string {
 	const toks = run.trim().split(/[ \t]+/);
-	let out = "";
+	let out = '';
 	for (const t of toks) {
 		const n = t.length;
-		if (n % 2 !== 0) return "";
+		if (n % 2 !== 0) return '';
 		for (let i = 0; i < n; i += 2) {
 			const b = parseInt(t.slice(i, i + 2), 16);
-			if (Number.isNaN(b)) return "";
+			if (Number.isNaN(b)) return '';
 			out += String.fromCharCode(b);
 		}
 	}
@@ -23,7 +23,7 @@ function hexPairsToBytes(run: string): string {
 
 function odCFoldRegions(text: string): Region[] {
 	const out: Region[] = [];
-	const lines = text.split("\n");
+	const lines = text.split('\n');
 	let offset = 0;
 	for (let li = 0; li < lines.length; li++) {
 		if (OCTAL_ADDR_RE.exec(lines[li]) === null) {
@@ -31,7 +31,7 @@ function odCFoldRegions(text: string): Region[] {
 			continue;
 		}
 		const regionStart = offset;
-		let folded = "";
+		let folded = '';
 		let lastIdx = li;
 		for (let k = li; k < lines.length; k++) {
 			const a = OCTAL_ADDR_RE.exec(lines[k]);
@@ -41,15 +41,15 @@ function odCFoldRegions(text: string): Region[] {
 				.split(/\s{2,}/)
 				.filter(Boolean)) {
 				if (t.length === 1 && t.charCodeAt(0) >= 32 && t.charCodeAt(0) < 127) folded += t;
-				else if (t === "sp") folded += " ";
-				else if (t === "\\n") folded += "\n";
-				else if (t === "\\t") folded += "\t";
-				else if (t === "\\r") folded += "\r";
-				else if (t === "\\\\") folded += "\\";
+				else if (t === 'sp') folded += ' ';
+				else if (t === '\\n') folded += '\n';
+				else if (t === '\\t') folded += '\t';
+				else if (t === '\\r') folded += '\r';
+				else if (t === '\\\\') folded += '\\';
 			}
 			lastIdx = k;
 		}
-		const seg = `${lines.slice(li, lastIdx + 1).join("\n")}\n`;
+		const seg = `${lines.slice(li, lastIdx + 1).join('\n')}\n`;
 
 		let end = regionStart + seg.length - 1;
 		if (end > text.length) end = text.length;
@@ -87,11 +87,11 @@ function hexFoldRegions(text: string): Region[] {
 		}
 		return undefined;
 	}
-	const lines = text.split("\n");
+	const lines = text.split('\n');
 	for (let li = 0; li < lines.length; li++) {
 		const first = parseXxdRow(lines[li]);
 		if (first === undefined) continue;
-		let bytes = "";
+		let bytes = '';
 		let lastIdx = li;
 		for (let k = li; k < lines.length; k++) {
 			const mk = parseXxdRow(lines[k]);
@@ -120,7 +120,7 @@ function hexFoldRegions(text: string): Region[] {
 function noAddressHexFoldRegions(text: string): Region[] {
 	const out: Region[] = [];
 	const NO_ADDR_LINE = /^((?:\b[0-9a-fA-F]{2}\b[ \t]+)*\b[0-9a-fA-F]{2}\b)\s{2}([ -~]{1,})$/;
-	const lines = text.split("\n");
+	const lines = text.split('\n');
 	let offset = 0;
 	for (let li = 0; li < lines.length; li++) {
 		const line = lines[li];
@@ -155,7 +155,7 @@ function charLineFoldRegions(text: string): Region[] {
 	const out: Region[] = [];
 	const CHAR_LINE =
 		/^\s*(?:\[([^\]\s])\]|\(['"]([^'"])\)|ord\('[^']*'\)\s*=\s*)(?:0x([0-9A-Fa-f]{1,2}))?\s*([0-9A-Fa-f]{1,3})?\s*$/;
-	const lines = text.split("\n");
+	const lines = text.split('\n');
 	let offset = 0;
 	for (let li = 0; li < lines.length; li++) {
 		const line = lines[li];
@@ -207,9 +207,9 @@ function b64Regions(text: string): Region[] {
 	for (;;) {
 		const m = B64_RUN_RE.exec(text);
 		if (m === null) break;
-		let decoded = "";
+		let decoded = '';
 		try {
-			decoded = Buffer.from(m[0].trim(), "base64").toString("utf8");
+			decoded = Buffer.from(m[0].trim(), 'base64').toString('utf8');
 		} catch {
 			continue;
 		}

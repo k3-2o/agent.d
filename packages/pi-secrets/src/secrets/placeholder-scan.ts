@@ -1,4 +1,4 @@
-import type { JsonRecord, JsonValue, SecretObfuscator } from "./obfuscator";
+import type { JsonRecord, JsonValue, SecretObfuscator } from './obfuscator';
 import {
 	lookupFriendlyPlaceholderAlias,
 	PLACEHOLDER_RE,
@@ -6,7 +6,7 @@ import {
 	type ReplaceRegexScan,
 	resumePlaceholderScanAfterRejectedCandidate,
 	SecretValueSet,
-} from "./placeholder";
+} from './placeholder';
 
 export function transformOutsidePlaceholdersTracked(
 	text: string,
@@ -16,8 +16,8 @@ export function transformOutsidePlaceholdersTracked(
 	preservePlaceholder?: (placeholder: string) => string,
 ): { text: string; origin: string } {
 	PLACEHOLDER_RE.lastIndex = 0;
-	let result = "";
-	let resultOrigin = "";
+	let result = '';
+	let resultOrigin = '';
 	let pendingIndex = 0;
 	for (;;) {
 		const match = PLACEHOLDER_RE.exec(text);
@@ -28,7 +28,7 @@ export function transformOutsidePlaceholdersTracked(
 		}
 		const transformed = transform(text.slice(pendingIndex, match.index));
 		result += transformed;
-		resultOrigin += "I".repeat(transformed.length);
+		resultOrigin += 'I'.repeat(transformed.length);
 		const preserved = preservePlaceholder ? preservePlaceholder(match[0]) : match[0];
 		result += preserved;
 		resultOrigin += origin.slice(match.index, match.index + match[0].length);
@@ -36,7 +36,7 @@ export function transformOutsidePlaceholdersTracked(
 	}
 	const trailing = transform(text.slice(pendingIndex));
 	result += trailing;
-	resultOrigin += "I".repeat(trailing.length);
+	resultOrigin += 'I'.repeat(trailing.length);
 	return { text: result, origin: resultOrigin };
 }
 
@@ -57,7 +57,7 @@ export function trailingOutsidePreservedPlaceholderChunk(
 		sawPlaceholder = true;
 		pendingIndex = match.index + match[0].length;
 	}
-	return sawPlaceholder ? text.slice(pendingIndex) : "";
+	return sawPlaceholder ? text.slice(pendingIndex) : '';
 }
 
 export function buildReplaceRegexScan(
@@ -65,7 +65,7 @@ export function buildReplaceRegexScan(
 	ranges: ReadonlyArray<{ start: number; end: number }>,
 	deobfuscateMap: ReadonlyMap<string, { secret: string; recursive: boolean }>,
 ): ReplaceRegexScan {
-	let scanText = "";
+	let scanText = '';
 	let cursor = 0;
 	const segments: RegexScanSegment[] = [];
 	const appendSegment = (
@@ -154,7 +154,7 @@ function findScanSegment(segments: ReadonlyArray<RegexScanSegment>, scanIndex: n
 	for (const segment of segments) {
 		if (scanIndex >= segment.scanStart && scanIndex < segment.scanEnd) return segment;
 	}
-	throw new Error("regex match did not map to source text");
+	throw new Error('regex match did not map to source text');
 }
 
 export function extendPastAdjacentPlaceholders(segments: ReadonlyArray<RegexScanSegment>, index: number): number {
@@ -178,12 +178,12 @@ export function redactWithFixedReplacementOutsidePlaceholders(
 		origin,
 		shouldPreservePlaceholder,
 		(chunk) => {
-			if (chunk.length === 0) return "";
+			if (chunk.length === 0) return '';
 			if (!emitted) {
 				emitted = true;
 				return replacement;
 			}
-			return replacement.startsWith(chunk) ? replacement : "";
+			return replacement.startsWith(chunk) ? replacement : '';
 		},
 		(placeholder) => placeholder,
 	);
@@ -196,7 +196,7 @@ export function deobfuscateGeneratedPlaceholderRanges(
 	ranges: ReadonlyArray<{ start: number; end: number }>,
 	deobfuscateMap: ReadonlyMap<string, { secret: string; recursive: boolean }>,
 ): { text: string; recursive: boolean } {
-	let result = "";
+	let result = '';
 	let cursor = start;
 	let recursive = false;
 	for (const range of ranges) {
@@ -221,7 +221,7 @@ export function placeholderInnerText(
 	ranges: ReadonlyArray<{ start: number; end: number }>,
 	deobfuscateMap: ReadonlyMap<string, { secret: string; recursive: boolean }>,
 ): string {
-	let result = "";
+	let result = '';
 	for (const range of ranges) {
 		if (range.end <= start || range.start >= end) continue;
 		const overlapStart = Math.max(range.start, start);
@@ -239,7 +239,7 @@ export function textOutsidePlaceholderRanges(
 	end: number,
 	ranges: ReadonlyArray<{ start: number; end: number }>,
 ): string {
-	let result = "";
+	let result = '';
 	let cursor = start;
 	for (const range of ranges) {
 		if (range.end <= start || range.start >= end) continue;
@@ -337,7 +337,7 @@ export function replaceRange(text: string, start: number, end: number, replaceme
 export function collectJsonRegexSecretValues(obfuscator: SecretObfuscator, value: JsonValue): SecretValueSet {
 	const values = new SecretValueSet();
 	const collect = (item: JsonValue): void => {
-		if (typeof item === "string") {
+		if (typeof item === 'string') {
 			for (const secretValue of obfuscator.collectRegexSecretValuesForObfuscation(item)) {
 				values.add(secretValue);
 			}
@@ -347,7 +347,7 @@ export function collectJsonRegexSecretValues(obfuscator: SecretObfuscator, value
 			for (const child of item) collect(child);
 			return;
 		}
-		if (item !== null && typeof item === "object") {
+		if (item !== null && typeof item === 'object') {
 			for (const child of Object.values(item)) {
 				if (child !== undefined) collect(child);
 			}
@@ -358,7 +358,7 @@ export function collectJsonRegexSecretValues(obfuscator: SecretObfuscator, value
 }
 
 export function mapJsonStrings(value: JsonValue, fn: (s: string) => string): JsonValue {
-	if (typeof value === "string") return fn(value);
+	if (typeof value === 'string') return fn(value);
 	if (Array.isArray(value)) {
 		let out: JsonValue[] | undefined;
 		for (let index = 0; index < value.length; index++) {
@@ -370,7 +370,7 @@ export function mapJsonStrings(value: JsonValue, fn: (s: string) => string): Jso
 		}
 		return out ?? value;
 	}
-	if (value !== null && typeof value === "object") {
+	if (value !== null && typeof value === 'object') {
 		let out: JsonRecord | undefined;
 		for (const key in value) {
 			if (!Object.hasOwn(value, key)) continue;

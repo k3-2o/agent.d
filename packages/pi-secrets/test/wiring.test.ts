@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import * as fs from "node:fs";
-import * as os from "node:os";
-import * as path from "node:path";
-import type { BashOperations, ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import extensionFactory from "../index.ts";
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import type { BashOperations, ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import extensionFactory from '../index.ts';
 
-const SECRET = "wiring-secret-12345678901";
+const SECRET = 'wiring-secret-12345678901';
 const PLAIN_INPUT = `here is my ${SECRET} token`;
 const PLACEHOLDER_RE = /\$\$[A-Z]+_[A-Z0-9]{12}:[ULCM]\$\$/;
 
@@ -57,13 +57,13 @@ let agentDir: string;
 let cwd: string;
 
 beforeEach(() => {
-	tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pi-secrets-wiring-"));
-	agentDir = path.join(tmpRoot, "agent");
-	cwd = path.join(tmpRoot, "cwd");
+	tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-secrets-wiring-'));
+	agentDir = path.join(tmpRoot, 'agent');
+	cwd = path.join(tmpRoot, 'cwd');
 	fs.mkdirSync(agentDir, { recursive: true });
 	fs.mkdirSync(cwd, { recursive: true });
 	fs.writeFileSync(
-		path.join(cwd, "secrets.yml"),
+		path.join(cwd, 'secrets.yml'),
 		`- type: plain\n  content: "${SECRET}"\n  mode: obfuscate\n  friendlyName: WIRING\n`,
 	);
 	process.env.PI_CODING_AGENT_DIR = agentDir;
@@ -74,71 +74,71 @@ afterEach(() => {
 	delete process.env.PI_CODING_AGENT_DIR;
 });
 
-describe("pi-secrets wiring - single mode (Phase 8)", () => {
-	test("full pipeline: session → context hides → tool_call reveals → user/assistant message_end stores hashes", async () => {
+describe('pi-secrets wiring - single mode (Phase 8)', () => {
+	test('full pipeline: session → context hides → tool_call reveals → user/assistant message_end stores hashes', async () => {
 		const fake = makeFakePi(true);
 		extensionFactory(fake.pi);
 
-		await fake.run("session_start", { type: "session_start", reason: "startup" }, { cwd });
+		await fake.run('session_start', { type: 'session_start', reason: 'startup' }, { cwd });
 
-		const context = (await fake.run("context", {
-			type: "context",
-			messages: [{ role: "user", content: PLAIN_INPUT, timestamp: 0 }],
+		const context = (await fake.run('context', {
+			type: 'context',
+			messages: [{ role: 'user', content: PLAIN_INPUT, timestamp: 0 }],
 		})) as { messages: Array<{ content: string }> };
 		expect(context.messages[0].content).not.toContain(SECRET);
 		const placeholder = PLACEHOLDER_RE.exec(context.messages[0].content)?.[0];
 		expect(placeholder).toBeDefined();
 
 		const editEvent = {
-			type: "tool_call",
-			toolName: "edit",
-			toolCallId: "call-1",
-			input: { path: "/tmp/f", old: placeholder, new: "replacement" },
+			type: 'tool_call',
+			toolName: 'edit',
+			toolCallId: 'call-1',
+			input: { path: '/tmp/f', old: placeholder, new: 'replacement' },
 		};
-		await fake.run("tool_call", editEvent);
+		await fake.run('tool_call', editEvent);
 		expect((editEvent.input as { old: string }).old).toBe(SECRET);
-		expect((editEvent.input as { new: string }).new).toBe("replacement");
+		expect((editEvent.input as { new: string }).new).toBe('replacement');
 
-		const userEnd = (await fake.run("message_end", {
-			type: "message_end",
-			message: { role: "user", content: PLAIN_INPUT, timestamp: 0 },
+		const userEnd = (await fake.run('message_end', {
+			type: 'message_end',
+			message: { role: 'user', content: PLAIN_INPUT, timestamp: 0 },
 		})) as { message: { role: string; content: string } };
-		expect(userEnd.message.role).toBe("user");
+		expect(userEnd.message.role).toBe('user');
 		expect(userEnd.message.content).not.toContain(SECRET);
 		expect(userEnd.message.content).toContain(placeholder);
 
-		const safeEnd = await fake.run("message_end", {
-			type: "message_end",
+		const safeEnd = await fake.run('message_end', {
+			type: 'message_end',
 			message: {
-				role: "assistant",
-				content: [{ type: "text", text: `the token is ${placeholder}` }],
+				role: 'assistant',
+				content: [{ type: 'text', text: `the token is ${placeholder}` }],
 			},
 		});
 		expect(safeEnd).toBeUndefined();
 
-		const assembledEnd = (await fake.run("message_end", {
-			type: "message_end",
-			message: { role: "assistant", content: [{ type: "text", text: `rebuild: ${SECRET}` }] },
+		const assembledEnd = (await fake.run('message_end', {
+			type: 'message_end',
+			message: { role: 'assistant', content: [{ type: 'text', text: `rebuild: ${SECRET}` }] },
 		})) as { message: { content: Array<{ text: string }> } };
 		expect(assembledEnd.message.content[0].text).not.toContain(SECRET);
-		expect(assembledEnd.message.content[0].text).toContain("$$");
+		expect(assembledEnd.message.content[0].text).toContain('$$');
 	});
 
-	test("transformer reveals user, assistant, and assistant-thinking at paint time; ignores other types", async () => {
+	test('transformer reveals user, assistant, and assistant-thinking at paint time; ignores other types', async () => {
 		const fake = makeFakePi(true);
 		extensionFactory(fake.pi);
-		await fake.run("session_start", { type: "session_start", reason: "startup" }, { cwd });
+		await fake.run('session_start', { type: 'session_start', reason: 'startup' }, { cwd });
 
-		const context = (await fake.run("context", {
-			type: "context",
-			messages: [{ role: "user", content: PLAIN_INPUT, timestamp: 0 }],
+		const context = (await fake.run('context', {
+			type: 'context',
+			messages: [{ role: 'user', content: PLAIN_INPUT, timestamp: 0 }],
 		})) as { messages: Array<{ content: string }> };
 		const placeholder = PLACEHOLDER_RE.exec(context.messages[0].content)?.[0];
 		expect(placeholder).toBeDefined();
 
 		expect(fake.transformers).toHaveLength(1);
 		const transform = fake.transformers[0];
-		for (const messageType of ["user", "assistant", "assistant-thinking"] as const) {
+		for (const messageType of ['user', 'assistant', 'assistant-thinking'] as const) {
 			expect(transform(`the token is ${placeholder}`, { messageType, isStreaming: false, availableWidth: 80 })).toBe(
 				`the token is ${SECRET}`,
 			);
@@ -146,52 +146,52 @@ describe("pi-secrets wiring - single mode (Phase 8)", () => {
 
 		expect(
 			transform(`the token is ${placeholder}`, {
-				messageType: "toolResult" as never,
+				messageType: 'toolResult' as never,
 				isStreaming: false,
 				availableWidth: 80,
 			}),
 		).toBe(`the token is ${placeholder}`);
 	});
 
-	test("tool_result scrubs content AND structuredContent, returned together", async () => {
+	test('tool_result scrubs content AND structuredContent, returned together', async () => {
 		const fake = makeFakePi(true);
 		extensionFactory(fake.pi);
-		await fake.run("session_start", { type: "session_start", reason: "startup" }, { cwd });
+		await fake.run('session_start', { type: 'session_start', reason: 'startup' }, { cwd });
 
-		const result = (await fake.run("tool_result", {
-			type: "tool_result",
-			toolName: "bash",
-			toolCallId: "call-2",
+		const result = (await fake.run('tool_result', {
+			type: 'tool_result',
+			toolName: 'bash',
+			toolCallId: 'call-2',
 			input: {},
-			content: [{ type: "text", text: `cat .env: ${SECRET}` }],
-			structuredContent: { rows: [{ key: "TOP_FREEINFERENCE_API_KEY", value: SECRET }] },
+			content: [{ type: 'text', text: `cat .env: ${SECRET}` }],
+			structuredContent: { rows: [{ key: 'TOP_FREEINFERENCE_API_KEY', value: SECRET }] },
 			isError: false,
 			details: undefined,
 		})) as { content: Array<{ text: string }>; structuredContent?: { rows: Array<{ value: string }> } };
 
 		expect(result.content[0].text).not.toContain(SECRET);
-		expect(result.content[0].text).toContain("$$");
+		expect(result.content[0].text).toContain('$$');
 
 		expect(result.structuredContent).toBeDefined();
 		expect(JSON.stringify(result.structuredContent)).not.toContain(SECRET);
-		expect(JSON.stringify(result.structuredContent)).toContain("$$");
+		expect(JSON.stringify(result.structuredContent)).toContain('$$');
 	});
 
-	test("message_end (toolResult) scrubs content, details, and nested-call args at rest", async () => {
+	test('message_end (toolResult) scrubs content, details, and nested-call args at rest', async () => {
 		const fake = makeFakePi(true);
 		extensionFactory(fake.pi);
-		await fake.run("session_start", { type: "session_start", reason: "startup" }, { cwd });
+		await fake.run('session_start', { type: 'session_start', reason: 'startup' }, { cwd });
 
-		const ended = (await fake.run("message_end", {
-			type: "message_end",
+		const ended = (await fake.run('message_end', {
+			type: 'message_end',
 			message: {
-				role: "toolResult",
-				toolCallId: "call-3",
-				toolName: "custom",
-				content: [{ type: "text", text: `output says ${SECRET}` }],
+				role: 'toolResult',
+				toolCallId: 'call-3',
+				toolName: 'custom',
+				content: [{ type: 'text', text: `output says ${SECRET}` }],
 				details: { token: SECRET },
 				nestedCalls: {
-					calls: [{ id: "n1", name: "bash", arguments: { command: `echo ${SECRET}` }, status: "ok" }],
+					calls: [{ id: 'n1', name: 'bash', arguments: { command: `echo ${SECRET}` }, status: 'ok' }],
 					complete: true,
 				},
 				isError: false,
@@ -206,20 +206,20 @@ describe("pi-secrets wiring - single mode (Phase 8)", () => {
 			};
 		};
 
-		expect(ended.message.role).toBe("toolResult");
+		expect(ended.message.role).toBe('toolResult');
 		expect(ended.message.content[0].text).not.toContain(SECRET);
 		expect(JSON.stringify(ended.message.details)).not.toContain(SECRET);
 		expect(JSON.stringify(ended.message.nestedCalls)).not.toContain(SECRET);
 		expect(JSON.stringify(ended.message)).not.toContain(SECRET);
 	});
 
-	test("user_bash returns scrubbing operations when enabled, undefined when disabled", async () => {
+	test('user_bash returns scrubbing operations when enabled, undefined when disabled', async () => {
 		const fake = makeFakePi(true);
 		extensionFactory(fake.pi);
-		await fake.run("session_start", { type: "session_start", reason: "startup" }, { cwd });
+		await fake.run('session_start', { type: 'session_start', reason: 'startup' }, { cwd });
 
-		const enabled = (await fake.run("user_bash", {
-			type: "user_bash",
+		const enabled = (await fake.run('user_bash', {
+			type: 'user_bash',
 			command: `echo ${SECRET}`,
 			excludeFromContext: false,
 			cwd,
@@ -228,32 +228,32 @@ describe("pi-secrets wiring - single mode (Phase 8)", () => {
 
 		const chunks: string[] = [];
 		const exit = await enabled.operations.exec(`printf %s '${SECRET}'`, cwd, {
-			onData: (data) => chunks.push(data.toString("utf8")),
+			onData: (data) => chunks.push(data.toString('utf8')),
 		});
 		expect(exit.exitCode).toBe(0);
-		const output = chunks.join("");
+		const output = chunks.join('');
 		expect(output).not.toContain(SECRET);
-		expect(output).toContain("$$");
+		expect(output).toContain('$$');
 
 		const off = makeFakePi(false);
 		extensionFactory(off.pi);
-		await off.run("session_start", { type: "session_start", reason: "startup" }, { cwd });
-		const disabled = await off.run("user_bash", {
-			type: "user_bash",
-			command: "echo hi",
+		await off.run('session_start', { type: 'session_start', reason: 'startup' }, { cwd });
+		const disabled = await off.run('user_bash', {
+			type: 'user_bash',
+			command: 'echo hi',
 			excludeFromContext: false,
 			cwd,
 		});
 		expect(disabled).toBeUndefined();
 	});
 
-	test("a timed-out exec still delivers the held tail before rejecting", async () => {
+	test('a timed-out exec still delivers the held tail before rejecting', async () => {
 		const fake = makeFakePi(true);
 		extensionFactory(fake.pi);
-		await fake.run("session_start", { type: "session_start", reason: "startup" }, { cwd });
+		await fake.run('session_start', { type: 'session_start', reason: 'startup' }, { cwd });
 
-		const { operations } = (await fake.run("user_bash", {
-			type: "user_bash",
+		const { operations } = (await fake.run('user_bash', {
+			type: 'user_bash',
 			command: "printf %s 'heldfrag-no-newline'; sleep 0.3",
 			excludeFromContext: false,
 			cwd,
@@ -267,115 +267,115 @@ describe("pi-secrets wiring - single mode (Phase 8)", () => {
 			})
 			.catch((err: unknown) => ({ rejected: String(err) }));
 
-		expect(outcome).toHaveProperty("rejected");
-		expect(chunks.join("")).toContain("heldfrag-no-newline");
+		expect(outcome).toHaveProperty('rejected');
+		expect(chunks.join('')).toContain('heldfrag-no-newline');
 	});
 
-	test("disabled session: every handler is a no-op and the transformer is a pass-through", async () => {
+	test('disabled session: every handler is a no-op and the transformer is a pass-through', async () => {
 		const fake = makeFakePi(false);
 		extensionFactory(fake.pi);
-		await fake.run("session_start", { type: "session_start", reason: "startup" }, { cwd });
+		await fake.run('session_start', { type: 'session_start', reason: 'startup' }, { cwd });
 
-		const context = await fake.run("context", {
-			type: "context",
-			messages: [{ role: "user", content: PLAIN_INPUT, timestamp: 0 }],
+		const context = await fake.run('context', {
+			type: 'context',
+			messages: [{ role: 'user', content: PLAIN_INPUT, timestamp: 0 }],
 		});
 		expect(context).toBeUndefined();
 
 		const editEvent = {
-			type: "tool_call",
-			toolName: "edit",
-			toolCallId: "call-1",
-			input: { old: SECRET, new: "x" },
+			type: 'tool_call',
+			toolName: 'edit',
+			toolCallId: 'call-1',
+			input: { old: SECRET, new: 'x' },
 		};
-		await fake.run("tool_call", editEvent);
+		await fake.run('tool_call', editEvent);
 		expect((editEvent.input as { old: string }).old).toBe(SECRET);
 
-		const ended = await fake.run("message_end", {
-			type: "message_end",
-			message: { role: "user", content: PLAIN_INPUT, timestamp: 0 },
+		const ended = await fake.run('message_end', {
+			type: 'message_end',
+			message: { role: 'user', content: PLAIN_INPUT, timestamp: 0 },
 		});
 		expect(ended).toBeUndefined();
 
-		const userBash = await fake.run("user_bash", {
-			type: "user_bash",
-			command: "echo hi",
+		const userBash = await fake.run('user_bash', {
+			type: 'user_bash',
+			command: 'echo hi',
 			excludeFromContext: false,
 			cwd,
 		});
 		expect(userBash).toBeUndefined();
 
 		const transform = fake.transformers[0];
-		expect(transform(`token ${SECRET}`, { messageType: "assistant", isStreaming: false, availableWidth: 80 })).toBe(
+		expect(transform(`token ${SECRET}`, { messageType: 'assistant', isStreaming: false, availableWidth: 80 })).toBe(
 			`token ${SECRET}`,
 		);
 	});
 
-	test("context returns undefined when nothing changed (pi reuses its objects)", async () => {
+	test('context returns undefined when nothing changed (pi reuses its objects)', async () => {
 		const fake = makeFakePi(true);
 		extensionFactory(fake.pi);
-		await fake.run("session_start", { type: "session_start", reason: "startup" }, { cwd });
+		await fake.run('session_start', { type: 'session_start', reason: 'startup' }, { cwd });
 
-		const plain = [{ role: "user", content: "no secrets in this message at all", timestamp: 0 }];
-		const result = await fake.run("context", { type: "context", messages: plain });
+		const plain = [{ role: 'user', content: 'no secrets in this message at all', timestamp: 0 }];
+		const result = await fake.run('context', { type: 'context', messages: plain });
 		expect(result).toBeUndefined();
 	});
 });
 
-describe("hash-only at-rest - prompt note", () => {
-	test("active obfuscator note names only the hash form", async () => {
+describe('hash-only at-rest - prompt note', () => {
+	test('active obfuscator note names only the hash form', async () => {
 		const fake = makeFakePi(true);
 		extensionFactory(fake.pi);
-		await fake.run("session_start", { type: "session_start", reason: "startup" }, { cwd });
+		await fake.run('session_start', { type: 'session_start', reason: 'startup' }, { cwd });
 
-		const result = (await fake.run("before_agent_start", {
-			type: "before_agent_start",
-			systemPrompt: "base prompt",
+		const result = (await fake.run('before_agent_start', {
+			type: 'before_agent_start',
+			systemPrompt: 'base prompt',
 		})) as { systemPrompt: string };
 		expect(result.systemPrompt).toContain(
-			"Obfuscation is active, secrets appear as $$HASH$$ references, resolved at use.",
+			'Obfuscation is active, secrets appear as $$HASH$$ references, resolved at use.',
 		);
-		expect(result.systemPrompt).not.toContain("••");
+		expect(result.systemPrompt).not.toContain('••');
 	});
 
-	test("inactive obfuscator adds no note", async () => {
+	test('inactive obfuscator adds no note', async () => {
 		const fake = makeFakePi(false);
 		extensionFactory(fake.pi);
-		await fake.run("session_start", { type: "session_start", reason: "startup" }, { cwd });
+		await fake.run('session_start', { type: 'session_start', reason: 'startup' }, { cwd });
 
-		const result = await fake.run("before_agent_start", {
-			type: "before_agent_start",
-			systemPrompt: "base prompt",
+		const result = await fake.run('before_agent_start', {
+			type: 'before_agent_start',
+			systemPrompt: 'base prompt',
 		});
 		expect(result).toBeUndefined();
 	});
 });
 
-describe("phase 11 - /secrets diagnostics command", () => {
-	test("command reports auto-captured labels and count, never values; silent when nothing learned", async () => {
+describe('phase 11 - /secrets diagnostics command', () => {
+	test('command reports auto-captured labels and count, never values; silent when nothing learned', async () => {
 		const fake = makeFakePi(true);
 		extensionFactory(fake.pi);
-		await fake.run("session_start", { type: "session_start", reason: "startup" }, { cwd });
-		expect(fake.commands.has("secrets")).toBe(true);
+		await fake.run('session_start', { type: 'session_start', reason: 'startup' }, { cwd });
+		expect(fake.commands.has('secrets')).toBe(true);
 
 		const notices: string[] = [];
 		const ctx = { ui: { notify: (m: string) => notices.push(m) } };
-		await fake.commands.get("secrets")!.handler("", ctx);
+		await fake.commands.get('secrets')!.handler('', ctx);
 		expect(notices.length).toBe(1);
 		expect(notices[0]).not.toContain(SECRET);
 
-		await fake.run("tool_result", {
-			type: "tool_result",
-			callId: "c1",
-			toolName: "bash",
+		await fake.run('tool_result', {
+			type: 'tool_result',
+			callId: 'c1',
+			toolName: 'bash',
 			isError: false,
-			content: [{ type: "text", text: "DEPLOY_API_TOKEN=Zz9real-Unregistered-Secret42\n" }],
+			content: [{ type: 'text', text: 'DEPLOY_API_TOKEN=Zz9real-Unregistered-Secret42\n' }],
 			structuredContent: undefined,
 		});
 		notices.length = 0;
-		await fake.commands.get("secrets")!.handler("", ctx);
-		expect(notices[0]).toContain("DEPLOY_API_TOKEN");
-		expect(notices[0]).toContain("1");
-		expect(notices[0]).not.toContain("Zz9real-Unregistered-Secret42");
+		await fake.commands.get('secrets')!.handler('', ctx);
+		expect(notices[0]).toContain('DEPLOY_API_TOKEN');
+		expect(notices[0]).toContain('1');
+		expect(notices[0]).not.toContain('Zz9real-Unregistered-Secret42');
 	});
 });

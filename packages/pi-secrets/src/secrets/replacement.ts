@@ -1,27 +1,27 @@
-import { createHash } from "node:crypto";
+import { createHash } from 'node:crypto';
 
-export const REPLACEMENT_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+export const REPLACEMENT_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 const NONMATCHING_REPLACEMENT_CHARS = `${REPLACEMENT_CHARS}!#$%&()*+,-./:;<=>?@[]^_{|}~`;
 
-const WHITESPACE_REPLACEMENT_CHARS = " \t";
+const WHITESPACE_REPLACEMENT_CHARS = ' \t';
 
 function seedFromString(value: string): bigint {
-	const hex = createHash("sha256").update(value).digest("hex").slice(0, 16);
+	const hex = createHash('sha256').update(value).digest('hex').slice(0, 16);
 	return BigInt(`0x${hex}`);
 }
 
 export function generateDeterministicReplacement(secret: string): string {
-	if (secret.length === 0) return "";
+	if (secret.length === 0) return '';
 
 	const hash = seedFromString(secret);
-	const chars = secret.length === 1 ? ["Z"] : ["Z", "Z"];
+	const chars = secret.length === 1 ? ['Z'] : ['Z', 'Z'];
 	let h = hash;
 	for (let i = chars.length; i < secret.length; i++) {
 		h = h ^ (BigInt(i + 1) * 0x9e3779b97f4a7c15n);
 		const idx = Number((h < 0n ? -h : h) % BigInt(REPLACEMENT_CHARS.length));
 		chars.push(REPLACEMENT_CHARS[idx]);
 	}
-	return chars.join("");
+	return chars.join('');
 }
 
 export function ensureDistinctReplacement(replacement: string, secret: string): string {
@@ -105,7 +105,7 @@ function findWhitespaceFallbackReplacement(
 
 export function regexHasUnresolvableShortMatchFallback(regex: RegExp): boolean {
 	return ([1, 2] as const).some((length) => {
-		const probe = "\u0000".repeat(length);
+		const probe = '\u0000'.repeat(length);
 		const savedLastIndex = regex.lastIndex;
 		try {
 			return findNonMatchingReplacement(probe, regex, { text: probe, start: 0, end: length }) === undefined;

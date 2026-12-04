@@ -1,12 +1,13 @@
 
-BIOME := "bunx biome"
+FMT := "bunx oxfmt"
+LINT := "bunx oxlint"
 KNIP := "bunx knip"
 
 fmt:
-	{{BIOME}} format --write .
+	{{FMT}} --write .
 
 lint:
-	{{BIOME}} check .
+	{{LINT}}
 	{{KNIP}}
 
 types:
