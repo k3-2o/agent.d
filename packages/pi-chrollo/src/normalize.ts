@@ -26,7 +26,7 @@ export interface CompactionRecord {
 }
 
 // Parsed but irrelevant (session header, model_change, toolResult, ...).
-export interface SkipRecord {
+interface SkipRecord {
 	kind: 'skip';
 	source: string;
 	lineKey: string;

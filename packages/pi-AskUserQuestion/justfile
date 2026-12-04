@@ -14,7 +14,8 @@ lint:
     bunx oxlint
 
 knip:
-    bunx knip
+    bun ../../scripts/knip.mjs
+
 
 types:
     bunx tsrs --noEmit

@@ -1,10 +1,10 @@
 /** Structural views of pi's session-entry shapes, kept untyped to compose with what pi hands us. */
 
-export interface TextBlock {
+interface TextBlock {
 	type: 'text';
 	text: string;
 }
-export interface ImageBlock {
+interface ImageBlock {
 	type: 'image';
 	data: string;
 	mimeType: string;
@@ -15,7 +15,7 @@ export interface ThinkingBlock {
 	thinkingSignature?: string;
 	redacted?: boolean;
 }
-export interface ToolCallBlock {
+interface ToolCallBlock {
 	type: 'toolCall';
 	id: string;
 	name: string;

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { CustomEntry, SessionHeader } from '@earendil-works/pi-coding-agent';
 import { removeFileBestEffort } from '../fs/cache.ts';
 
-export interface MoveProvenance {
+interface MoveProvenance {
 	from: string;
 	to: string;
 	sourceFile: string;

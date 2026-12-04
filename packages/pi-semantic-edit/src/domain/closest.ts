@@ -5,8 +5,8 @@ import { normalizeNewlines } from './utils';
 const STRONG_ANCHOR_FLOOR = 0.3;
 const MID_ANCHOR_FLOOR = 0.55;
 const WEAK_ANCHOR_FLOOR = 0.25;
-export const MIN_CLOSEST_SIM = 0.15;
-export const MAX_DIFF_HINTS = 2;
+const MIN_CLOSEST_SIM = 0.15;
+const MAX_DIFF_HINTS = 2;
 
 export function findClosestCandidate(
 	original: string,

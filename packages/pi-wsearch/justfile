@@ -16,9 +16,6 @@ fmt-check:
 lint:
 	bunx oxlint
 
-# knip via wrapper: skips gracefully on machines where knip's native bindings crash
-knip:
-	bun scripts/knip.mjs
 
 types:
 	bunx tsrs --noEmit
@@ -28,6 +25,10 @@ test:
 
 coverage:
 	bun test --jobs 1 test/ --coverage
+
+knip:
+	bun ../../scripts/knip.mjs
+
 
 check: fmt-check lint types knip test
 

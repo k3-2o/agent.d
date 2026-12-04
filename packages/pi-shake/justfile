@@ -25,9 +25,13 @@ test:
 coverage:
 	bun test --coverage
 
+knip:
+	bun ../../scripts/knip.mjs
+
+
 publint:
 	bunx publint
 
-check: fmt-check lint types test publint
+check: fmt-check lint knip types test publint
 
 ci: check

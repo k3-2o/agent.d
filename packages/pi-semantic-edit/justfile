@@ -29,6 +29,10 @@ test:
 coverage:
 	bun test --coverage
 
-check: fmt-check lint types no-deps test
+knip:
+	bun ../../scripts/knip.mjs
+
+
+check: fmt-check lint knip types no-deps test
 
 ci: check

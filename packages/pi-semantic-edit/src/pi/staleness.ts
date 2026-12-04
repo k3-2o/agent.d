@@ -21,7 +21,7 @@ const FORMATTING_PASSES = new Set([
 	'replace_all',
 ]);
 
-export function isContentAbsorbingPass(passName: string): boolean {
+function isContentAbsorbingPass(passName: string): boolean {
 	return !FORMATTING_PASSES.has(passName);
 }
 

@@ -25,6 +25,10 @@ test:
 coverage:
 	bun test --coverage
 
+knip:
+	bun ../../scripts/knip.mjs
+
+
 publint:
 	bunx publint
 
@@ -37,7 +41,7 @@ smoke:
 security:
 	bun audit --audit-level=high
 
-check: fmt-check lint types test
+check: fmt-check lint knip types test
 
 ci: check
 

@@ -17,8 +17,6 @@ fmt-check:
 lint:
 	{{LINT}}
 
-knip:
-	bunx knip
 
 types:
 	bunx tsrs --noEmit
@@ -28,6 +26,10 @@ test:
 
 coverage:
 	bun test --coverage
+
+knip:
+	bun ../../scripts/knip.mjs
+
 
 
 integration:

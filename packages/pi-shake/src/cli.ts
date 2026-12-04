@@ -90,7 +90,7 @@ function applyEdits(
 	return { appliedIds, skipped, logFailed };
 }
 
-export function buildStatusLines(input: {
+function buildStatusLines(input: {
 	wallSize: number;
 	profile: string;
 	source: string;

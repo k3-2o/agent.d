@@ -19,7 +19,7 @@ export interface MatchResult {
 	passName: string;
 }
 
-export interface LineDiffHint {
+interface LineDiffHint {
 	lineNumber: number;
 	yours: string;
 	file: string;

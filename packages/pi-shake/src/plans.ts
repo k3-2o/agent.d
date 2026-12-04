@@ -61,7 +61,7 @@ export function analyzeShakeState(branch: Entry[]): ShakeState {
 /** Roles whose content pi allows us to overlay (`appendContextEdit` rejects others). */
 const EDITABLE_ROLES = new Set(['user', 'assistant', 'toolResult']);
 
-export function isEditableEntry(entry: Entry): boolean {
+function isEditableEntry(entry: Entry): boolean {
 	return entry.type === 'custom_message' || (entry.type === 'message' && EDITABLE_ROLES.has(entry.message?.role ?? ''));
 }
 
@@ -72,7 +72,7 @@ export function rawContent(entry: Entry): string | Block[] | undefined {
 }
 
 /** First entry the model sees after compaction; missing kept-id → boundary = compaction index+1. */
-export function compactionBoundaryIndex(branch: Entry[]): number {
+function compactionBoundaryIndex(branch: Entry[]): number {
 	const latestCompaction = getLatestCompactionEntry(branch as never);
 	if (!latestCompaction) return 0;
 	const keptIndex = latestCompaction.firstKeptEntryId

@@ -26,6 +26,9 @@ test:
 coverage:
     bun test --coverage
 
-check: fmt-check lint types smoke test
+knip:
+    bun ../../scripts/knip.mjs
+
+check: fmt-check lint knip types smoke test
 
 ci: check
