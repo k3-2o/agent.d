@@ -1,41 +1,41 @@
 export interface CanonicalOption {
-  label: string;
-  description?: string;
-  value: string;
+	label: string;
+	description?: string;
+	value: string;
 }
 
 export interface CanonicalQuestion {
-  id: string;
-  question: string;
-  header?: string;
-  options: CanonicalOption[];
-  multi: boolean;
-  recommended?: number;
+	id: string;
+	question: string;
+	header?: string;
+	options: CanonicalOption[];
+	multi: boolean;
+	recommended?: number;
 }
 
 export interface CanonicalAsk {
-  questions: CanonicalQuestion[];
+	questions: CanonicalQuestion[];
 }
 
 export interface ResultItem {
-  id: string;
-  question: string;
-  header?: string;
-  options: { label: string; value?: string; description?: string }[];
-  multi: boolean;
-  recommended?: number;
-  selected: string[];
-  selectedLabels: string[];
-  customInput?: string;
-  unanswered?: boolean;
+	id: string;
+	question: string;
+	header?: string;
+	options: { label: string; value?: string; description?: string }[];
+	multi: boolean;
+	recommended?: number;
+	selected: string[];
+	selectedLabels: string[];
+	customInput?: string;
+	unanswered?: boolean;
 }
 
 export interface AskUserQuestionResult {
-  results: ResultItem[];
-  cancelled?: boolean;
-  error?: string;
+	results: ResultItem[];
+	cancelled?: boolean;
+	error?: string;
 }
 
 export interface DialogResult {
-  results: ResultItem[];
+	results: ResultItem[];
 }
