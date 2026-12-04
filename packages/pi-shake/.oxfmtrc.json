@@ -1,7 +1,0 @@
-{
-  "printWidth": 120,
-  "singleQuote": true,
-  "useTabs": true,
-  "tabWidth": 2,
-  "ignorePatterns": ["node_modules", "bun.lock", "**/*.md", "**/*.py", "**/*.txt"]
-}

@@ -1,4 +1,5 @@
-BIN := "node_modules/.bin"
+FMT := "bunx oxfmt"
+LINT := "bunx oxlint"
 EXTDIR := "$HOME/.pi/agent/extensions/shake"
 
 install:
@@ -15,19 +16,19 @@ uninstall:
 check: typecheck test lint format-check package-check
 
 typecheck:
-	{{BIN}}/tsc -p tsconfig.json
+	bunx tsc -p tsconfig.json
 
 test:
 	bun test
 
 lint:
-	{{BIN}}/oxlint
+	{{LINT}}
 
 format:
-	{{BIN}}/oxfmt index.ts src test
+	{{FMT}} index.ts src test
 
 format-check:
-	{{BIN}}/oxfmt --check index.ts src test
+	{{FMT}} --check index.ts src test
 
 package-check:
 	bunx publint
