@@ -11,6 +11,27 @@ function sanitizeCarriageReturns(value: string): string {
 	return value.replace(/\r/g, '');
 }
 
+function skipCsi(value: string, start: number): number {
+	let j = start + 2;
+	while (j < value.length) {
+		const c = value.charCodeAt(j);
+		if (c >= 0x40 && c <= 0x7e) return j + 1;
+		j += 1;
+	}
+	return j;
+}
+
+function skipOscLike(value: string, start: number): number {
+	let j = start + 2;
+	while (j < value.length) {
+		const c = value.charCodeAt(j);
+		if (c === 0x07) return j + 1;
+		if (c === 0x1b) return value.charCodeAt(j + 1) === 0x5c ? j + 2 : j + 1;
+		j += 1;
+	}
+	return j;
+}
+
 export function sanitizeForDisplay(value: string): string {
 	const out: string[] = [];
 	let i = 0;
@@ -19,33 +40,11 @@ export function sanitizeForDisplay(value: string): string {
 		if (code === 0x1b) {
 			const next = value.charCodeAt(i + 1);
 			if (next === 0x5b) {
-				let j = i + 2;
-				while (j < value.length) {
-					const c = value.charCodeAt(j);
-					if (c >= 0x40 && c <= 0x7e) {
-						j += 1;
-						break;
-					}
-					j += 1;
-				}
-				i = j;
+				i = skipCsi(value, i);
 				continue;
 			}
 			if (next === 0x5d || next === 0x50 || next === 0x5e || next === 0x5f || next === 0x58) {
-				let j = i + 2;
-				while (j < value.length) {
-					const c = value.charCodeAt(j);
-					if (c === 0x07) {
-						j += 1;
-						break;
-					}
-					if (c === 0x1b) {
-						j = value.charCodeAt(j + 1) === 0x5c ? j + 2 : j + 1;
-						break;
-					}
-					j += 1;
-				}
-				i = j;
+				i = skipOscLike(value, i);
 				continue;
 			}
 			if (next === 0x5c) {
@@ -101,6 +100,7 @@ function toOption(value: unknown): CanonicalOption {
 	if (!value || typeof value !== 'object') {
 		throw new Error('Error: every option must be an object with a label');
 	}
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- guarded object boundary above
 	const entry = value as Record<string, unknown>;
 	const label = clean(typeof entry.label === 'string' ? entry.label : undefined);
 	if (!label) throw new Error('Error: every option must have a label');
@@ -114,6 +114,7 @@ function toQuestion(value: unknown, index: number): CanonicalQuestion {
 	if (!value || typeof value !== 'object') {
 		throw new Error(`Error: question ${index + 1} must be an object`);
 	}
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- guarded object boundary above
 	const entry = value as Record<string, unknown>;
 	const question = clean(typeof entry.question === 'string' ? entry.question : undefined);
 	if (!question) throw new Error(`Error: question ${index + 1} is missing a question text`);
@@ -138,6 +139,7 @@ function toQuestion(value: unknown, index: number): CanonicalQuestion {
 }
 
 export function canonicalize(params: unknown): CanonicalAsk {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- schema boundary
 	const raw = (params ?? {}) as Record<string, unknown>;
 	if (!Array.isArray(raw.questions) || raw.questions.length === 0) {
 		throw new Error('Error: at least one question with options is required');

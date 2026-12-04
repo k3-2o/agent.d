@@ -5,7 +5,7 @@ import { validateCanonical } from './validate';
 import { componentFor } from './dialog';
 import { renderCall, renderResult, type AskRendererState } from './transcript';
 import { CANCELLED_BEFORE_DISPLAY_TEXT, CANCELLED_TEXT, buildSingleResponse, formatResultItem } from './respond';
-import type { AskUserQuestionResult, CanonicalAsk, DialogResult, ResultItem } from './types';
+import type { AskUserQuestionResult, CanonicalAsk, DialogResult } from './types';
 
 function cancelledResult(): AskUserQuestionResult {
 	return { results: [], cancelled: true };
@@ -43,9 +43,11 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
 		promptSnippet: 'Ask the user a question',
 		executionMode: 'sequential',
 		prepareArguments(args) {
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- passthrough to schema type
 			if (!args || typeof args !== 'object') return args as never;
 			try {
 				const canonical = canonicalize(args);
+				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- passthrough to schema type
 				if (canonical.questions.length === 0) return args as never;
 				return {
 					questions: canonical.questions.map((question) => ({
@@ -59,8 +61,9 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
 						...(question.recommended !== undefined ? { recommended: question.recommended } : {}),
 						...(question.multi ? { multi: true } : {}),
 					})),
-				} as never;
+				};
 			} catch {
+				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- passthrough to schema type
 				return args as never;
 			}
 		},
@@ -128,7 +131,7 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
 							content: [
 								{
 									type: 'text' as const,
-									text: buildSingleResponse(result.results[0] as ResultItem),
+									text: buildSingleResponse(result.results[0]),
 								},
 							],
 							details,

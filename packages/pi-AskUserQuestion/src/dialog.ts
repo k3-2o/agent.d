@@ -35,6 +35,8 @@ interface RowOther {
 
 type DialogRow = RowOption | RowOther;
 
+const ELLIPSIS: TabToken = { text: '\u2026', current: false };
+
 interface TabToken {
 	text: string;
 	current: boolean;
@@ -45,6 +47,10 @@ const QUESTIONS_LABEL = 'Questions';
 const TAB_LABEL_MAX_WIDTH = 24;
 
 const DESCRIPTION_GUTTER = '     ';
+
+function isCtrlCPress(data: string): boolean {
+	return data === '\u0003' || data === '\u001b[99;5u';
+}
 
 function descriptionBudget(width: number): number {
 	return Math.max(1, width - DESCRIPTION_GUTTER.length);
@@ -66,7 +72,8 @@ export function componentFor(
 	const { theme, tui, done, signal } = options;
 
 	const states: PerQuestionState[] = questions.map((question) => {
-		const recommended = Number.isInteger(question.recommended) ? (question.recommended as number) : -1;
+		const recommended =
+			typeof question.recommended === 'number' && Number.isInteger(question.recommended) ? question.recommended : -1;
 		const lastOption = Math.max(0, question.options.length - 1);
 		return {
 			selected: new Set<string>(),
@@ -230,15 +237,14 @@ export function componentFor(
 			list.reduce((sum, tab, index) => sum + visibleWidth(tab.text) + (index === 0 ? 0 : 1), 0);
 		if (widthOf(tabs) <= budget) return `  ${joinTabs(tabs)}`;
 
-		const ellipsis = (): TabToken => ({ text: '\u2026', current: false });
 		const windowStart = Math.max(0, questionIndex - 1);
 		const windowEnd = Math.min(questions.length, questionIndex + 2);
 		const parts: TabToken[] = [];
 		const firstTab = tabs[0];
 		if (windowStart > 0 && firstTab) parts.push(firstTab);
-		if (windowStart > 1) parts.push(ellipsis());
+		if (windowStart > 1) parts.push(ELLIPSIS);
 		parts.push(...tabs.slice(windowStart, windowEnd));
-		if (windowEnd < questions.length - 1) parts.push(ellipsis());
+		if (windowEnd < questions.length - 1) parts.push(ELLIPSIS);
 		const lastTab = tabs[tabs.length - 1];
 		if (windowEnd < questions.length && lastTab) parts.push(lastTab);
 		if (widthOf(parts) <= budget) return `  ${joinTabs(parts)}`;
@@ -283,7 +289,7 @@ export function componentFor(
 
 	// The Input eats ctrl+c as tui.select.cancel before our handler sees it, so
 	// ctrl+c is intercepted by raw byte here; Esc stays distinguishable.
-	const isCtrlCData = (data: string): boolean => data === '\u0003' || data === '\u001b[99;5u';
+	const isCtrlCData = isCtrlCPress;
 
 	// Keyboard sends this for the End key; pi-tui maps it to cursorLineEnd.
 	const END_KEY = '\u001b[F';
@@ -447,14 +453,12 @@ export function componentFor(
 
 		if (data === ' ' && question.multi) {
 			const toggleRow = rows[state.cursor];
-			if (toggleRow && toggleRow.kind === 'option') {
-				const option = question.options[toggleRow.index];
-				if (option) {
-					if (state.selected.has(option.value)) state.selected.delete(option.value);
-					else state.selected.add(option.value);
-					state.customInput = undefined;
-					refresh();
-				}
+			const option = toggleRow?.kind === 'option' ? question.options[toggleRow.index] : undefined;
+			if (option) {
+				if (state.selected.has(option.value)) state.selected.delete(option.value);
+				else state.selected.add(option.value);
+				state.customInput = undefined;
+				refresh();
 			}
 			return;
 		}
@@ -597,14 +601,14 @@ export function componentFor(
 		const budget = Math.max(0, width - 2);
 		const kept: typeof segments = [];
 		let used = 0;
-		for (const segment of [...segments].sort((a, b) => a.rank - b.rank)) {
+		for (const segment of segments.toSorted((a, b) => a.rank - b.rank)) {
 			const cost = segment.key.length + segment.action.length + 1 + (kept.length === 0 ? 0 : separator.length);
 			if (used + cost > budget) continue;
 			kept.push(segment);
 			used += cost;
 		}
 		const text = kept
-			.sort((a, b) => a.order - b.order)
+			.toSorted((a, b) => a.order - b.order)
 			.map((segment) => `${theme.fg('text', segment.key)} ${theme.fg('dim', segment.action)}`)
 			.join(theme.fg('dim', separator));
 		return `  ${text}`;

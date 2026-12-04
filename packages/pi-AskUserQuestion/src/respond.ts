@@ -6,7 +6,7 @@ export const CANCELLED_TEXT =
 	"User cancelled the question. Do not proceed with assumptions - wait for the user's next instruction.";
 
 export const CANCELLED_BEFORE_DISPLAY_TEXT =
-	'Question cancelled before displaying. Do not proceed with ' + "assumptions - wait for the user's next instruction.";
+	"Question cancelled before displaying. Do not proceed with assumptions - wait for the user's next instruction.";
 
 export function formatResultItem(item: ResultItem, canonical?: CanonicalQuestion): string {
 	const displayLabels = canonical

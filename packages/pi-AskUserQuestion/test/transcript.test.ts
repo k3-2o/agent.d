@@ -25,7 +25,7 @@ describe('renderResult regression: cancelled results', () => {
 				details: { results: [], cancelled: true },
 			},
 			{ expanded: false, isPartial: false },
-			plainTheme as never,
+			plainTheme,
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		expect(renderCount(component, '\u2717 Cancelled')).toBe(1);
@@ -38,7 +38,7 @@ describe('renderResult regression: cancelled results', () => {
 				details: { results: [], error: 'Error: at least one question with options is required' },
 			},
 			{ expanded: false, isPartial: false },
-			plainTheme as never,
+			plainTheme,
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		expect(component.render(120).join('\n')).toContain('Error:');
@@ -48,7 +48,7 @@ describe('renderResult regression: cancelled results', () => {
 		const component = def.renderResult!(
 			{ content: [{ type: 'text', text: 'Something went wrong' }], details: undefined as never },
 			{ expanded: false, isPartial: false },
-			plainTheme as never,
+			plainTheme,
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		expect(component.render(120).join('\n')).toContain('Something went wrong');
@@ -79,7 +79,7 @@ describe('renderResult: answered results are pure and well-formed', () => {
 				},
 			},
 			{ expanded: false, isPartial: false },
-			plainTheme as never,
+			plainTheme,
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		const text = component.render(120).join('\n');
@@ -109,7 +109,7 @@ describe('renderResult: answered results are pure and well-formed', () => {
 				},
 			},
 			{ expanded: false, isPartial: false },
-			plainTheme as never,
+			plainTheme,
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		const text = component.render(120).join('\n');
@@ -146,7 +146,7 @@ describe('renderResult: answered results are pure and well-formed', () => {
 				},
 			},
 			{ expanded: false, isPartial: false },
-			plainTheme as never,
+			plainTheme,
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		const text = component.render(120).join('\n');
@@ -174,7 +174,7 @@ describe('renderResult: answered results are pure and well-formed', () => {
 				},
 			},
 			{ expanded: false, isPartial: false },
-			plainTheme as never,
+			plainTheme,
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		const text = component.render(120).join('\n');
@@ -204,7 +204,7 @@ describe('renderResult: answered results are pure and well-formed', () => {
 				},
 			},
 			{ expanded: false, isPartial: false },
-			plainTheme as never,
+			plainTheme,
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		const text = component.render(120).join('\n');
@@ -231,7 +231,7 @@ describe('renderResult: answered results are pure and well-formed', () => {
 				},
 			},
 			{ expanded: false, isPartial: false },
-			plainTheme as never,
+			plainTheme,
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		for (const width of [80, 40]) {
@@ -256,7 +256,7 @@ describe('renderCall stays pure', () => {
 					},
 				],
 			},
-			plainTheme as never,
+			plainTheme,
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		const lines = component.render(80).map((line) => line.trimEnd());
@@ -282,7 +282,7 @@ describe('renderCall stays pure', () => {
 					},
 				],
 			},
-			plainTheme as never,
+			plainTheme,
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		const text = component.render(120).join('\n');
@@ -321,12 +321,9 @@ describe('renderCall stays pure', () => {
 				invalidations += 1;
 			});
 
-			const first = def.renderResult!(
-				answeredResult,
-				{ expanded: false, isPartial: false },
-				plainTheme as never,
-				context,
-			) as { render(width: number): readonly string[] };
+			const first = def.renderResult!(answeredResult, { expanded: false, isPartial: false }, plainTheme, context) as {
+				render(width: number): readonly string[];
+			};
 			expect(first.render(120).join('\n')).toContain('\u2713 B');
 			expect(state.stashed).toBe(answeredResult.details);
 			expect(state.permanent).toBeUndefined();
@@ -335,12 +332,9 @@ describe('renderCall stays pure', () => {
 			expect(invalidations).toBe(1);
 
 			state.permanent = true;
-			const second = def.renderResult!(
-				answeredResult,
-				{ expanded: false, isPartial: false },
-				plainTheme as never,
-				context,
-			) as { render(width: number): readonly string[] };
+			const second = def.renderResult!(answeredResult, { expanded: false, isPartial: false }, plainTheme, context) as {
+				render(width: number): readonly string[];
+			};
 			expect(second.render(120).join('\n')).toBe('');
 			expect(invalidations).toBe(1);
 		});
@@ -348,20 +342,14 @@ describe('renderCall stays pure', () => {
 		test('keeps the answer line while the permanent menu is not painted (export/harness)', () => {
 			const state: AskRendererState = {};
 			const context = contextFor(state);
-			const first = def.renderResult!(
-				answeredResult,
-				{ expanded: false, isPartial: false },
-				plainTheme as never,
-				context,
-			) as { render(width: number): readonly string[] };
+			const first = def.renderResult!(answeredResult, { expanded: false, isPartial: false }, plainTheme, context) as {
+				render(width: number): readonly string[];
+			};
 			expect(first.render(120).join('\n')).toContain('\u2713 B');
 
-			const second = def.renderResult!(
-				answeredResult,
-				{ expanded: true, isPartial: false },
-				plainTheme as never,
-				context,
-			) as { render(width: number): readonly string[] };
+			const second = def.renderResult!(answeredResult, { expanded: true, isPartial: false }, plainTheme, context) as {
+				render(width: number): readonly string[];
+			};
 			expect(second.render(120).join('\n')).toContain('\u2713 B');
 		});
 
@@ -382,7 +370,7 @@ describe('renderCall stays pure', () => {
 						},
 					],
 				},
-				plainTheme as never,
+				plainTheme,
 				{ state } as never,
 			) as { render(width: number): readonly string[] };
 			const text = component.render(120).join('\n');
@@ -414,7 +402,7 @@ describe('renderCall stays pure', () => {
 				{
 					questions: [{ id: 'a', header: 'Pick?', question: 'Pick?', options: [{ label: 'A' }] }],
 				},
-				plainTheme as never,
+				plainTheme,
 				{ state } as never,
 			) as { render(width: number): readonly string[] };
 			const text = component.render(120).join('\n');
@@ -430,7 +418,7 @@ describe('renderCall stays pure', () => {
 				{
 					questions: [{ id: 'a', header: 'Pick?', question: 'Pick?', options: [{ label: 'A' }] }],
 				},
-				plainTheme as never,
+				plainTheme,
 				{ state } as never,
 			) as { render(width: number): readonly string[] };
 			const text = component.render(120).join('\n');
@@ -450,7 +438,7 @@ describe('renderCall stays pure', () => {
 						},
 					],
 				},
-				plainTheme as never,
+				plainTheme,
 				{ state: {} } as never,
 			) as { render(width: number): readonly string[] };
 			expect(renderCount(component, '\u25c9')).toBe(0);
@@ -471,7 +459,7 @@ describe('renderCall stays pure', () => {
 					},
 				],
 			},
-			plainTheme as never,
+			plainTheme,
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		const text = component.render(120).join('\n');
@@ -493,7 +481,7 @@ describe('renderCall stays pure', () => {
 					},
 				],
 			},
-			plainTheme as never,
+			plainTheme,
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		const text = component.render(120).join('\n');
@@ -520,7 +508,7 @@ describe('option descriptions', () => {
 
 	const rows = (width = 60) =>
 		(
-			def.renderCall!(described, plainTheme as never, {} as never) as {
+			def.renderCall!(described, plainTheme, {} as never) as {
 				render(w: number): readonly string[];
 			}
 		)
@@ -553,7 +541,7 @@ describe('option descriptions', () => {
 				},
 			],
 		};
-		const lines = (def.renderCall!(blank, plainTheme as never, {} as never) as { render(w: number): readonly string[] })
+		const lines = (def.renderCall!(blank, plainTheme, {} as never) as { render(w: number): readonly string[] })
 			.render(60)
 			.map((line) => line.trimEnd());
 		expect(lines.filter((line) => line.includes('\u21b3'))).toEqual([]);
@@ -566,7 +554,7 @@ describe('description row budget', () => {
 			{
 				questions: [{ id: 'q1', header: 'Q?', question: 'Q?', options: [{ label: 'A', description }] }],
 			},
-			plainTheme as never,
+			plainTheme,
 			{} as never,
 		) as { render(width: number): readonly string[] };
 		return component
@@ -596,7 +584,7 @@ describe('description row budget', () => {
 describe('question divider bars', () => {
 	const rowsOf = (args: unknown, width = 60) =>
 		(
-			def.renderCall!(args as never, plainTheme as never, {} as never) as {
+			def.renderCall!(args as never, plainTheme, {} as never) as {
 				render(w: number): readonly string[];
 			}
 		)
@@ -675,7 +663,7 @@ describe('question divider bars', () => {
 describe('question line scope', () => {
 	const rowsOf = (args: unknown, width = 60) =>
 		(
-			def.renderCall!(args as never, plainTheme as never, {} as never) as {
+			def.renderCall!(args as never, plainTheme, {} as never) as {
 				render(w: number): readonly string[];
 			}
 		)
@@ -746,7 +734,7 @@ describe('render paths', () => {
 
 	const callRows = (state?: AskRendererState, args: unknown = twoQuestions, width = 60) =>
 		(
-			def.renderCall!(args as never, plainTheme as never, { state } as never) as {
+			def.renderCall!(args as never, plainTheme, { state } as never) as {
 				render(w: number): readonly string[];
 			}
 		)
@@ -823,8 +811,8 @@ describe('render paths', () => {
 		const state: AskRendererState = { stashed: answered, permanent: true };
 		const component = def.renderResult!(
 			{ content: [{ type: 'text', text: 'x' }], details: answered } as never,
-			{ expanded: false, isPartial: false } as never,
-			plainTheme as never,
+			{ expanded: false, isPartial: false },
+			plainTheme,
 			{ state } as never,
 		) as { render(w: number): readonly string[] };
 		expect(component.render(60)).toEqual([]);
@@ -834,8 +822,8 @@ describe('render paths', () => {
 		const state: AskRendererState = {};
 		const component = def.renderResult!(
 			{ content: [{ type: 'text', text: 'x' }], details: answered } as never,
-			{ expanded: false, isPartial: false } as never,
-			plainTheme as never,
+			{ expanded: false, isPartial: false },
+			plainTheme,
 			{ state } as never,
 		) as { render(w: number): readonly string[] };
 		expect(component.render(60).join('\n')).toContain('A');
@@ -846,7 +834,7 @@ describe('render paths', () => {
 describe('spec scenarios re-probed against reality', () => {
 	const rowsOf = (args: unknown, width = 60) =>
 		(
-			def.renderCall!(args as never, plainTheme as never, {} as never) as {
+			def.renderCall!(args as never, plainTheme, {} as never) as {
 				render(w: number): readonly string[];
 			}
 		)
@@ -900,8 +888,8 @@ describe('spec scenarios re-probed against reality', () => {
 			(
 				def.renderResult!(
 					{ content: [{ type: 'text', text: 'x' }], details } as never,
-					{ expanded, isPartial: false } as never,
-					plainTheme as never,
+					{ expanded, isPartial: false },
+					plainTheme,
 					{ state: {} } as never,
 				) as { render(w: number): readonly string[] }
 			)
@@ -914,7 +902,7 @@ describe('spec scenarios re-probed against reality', () => {
 describe('single question uses the same design', () => {
 	const rowsOf = (args: unknown, width = 60) =>
 		(
-			def.renderCall!(args as never, plainTheme as never, {} as never) as {
+			def.renderCall!(args as never, plainTheme, {} as never) as {
 				render(w: number): readonly string[];
 			}
 		)

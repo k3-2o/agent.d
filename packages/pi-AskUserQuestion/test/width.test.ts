@@ -124,7 +124,7 @@ describe('dialog render width audit', () => {
 			const whole = line.replace(ansi, '');
 			expect(whole.endsWith('\u200d')).toBe(false);
 			if (whole.trim() !== '') {
-				const first = whole.trim()[0]!;
+				const first = whole.trim()[0];
 				expect(first === '\u200d' || first === '\ufe0f').toBe(false);
 			}
 		}
@@ -147,7 +147,7 @@ describe('transcript renderers', () => {
 					},
 				],
 			},
-			plainTheme as never,
+			plainTheme,
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		for (const width of [60, 30]) {
@@ -164,7 +164,7 @@ describe('transcript renderers', () => {
 				details: { results: [], cancelled: true },
 			},
 			{} as never,
-			plainTheme as never,
+			plainTheme,
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		const lines = result.render(60);

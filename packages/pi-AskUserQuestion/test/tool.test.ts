@@ -40,7 +40,7 @@ function stubUi() {
 		custom: (factory: unknown) => {
 			(factory as (tui: unknown, theme: unknown, kb: unknown, done: (v: unknown) => void) => void)(
 				{ requestRender: () => {} },
-				{ fg: (_c: string, t: string) => t, bold: (t: string) => t } as never,
+				{ fg: (_c: string, t: string) => t, bold: (t: string) => t },
 				null,
 				resolveDone,
 			);
@@ -55,7 +55,7 @@ describe('tool lifecycle', () => {
 	test('validation failures return isError with a precise message (BUG-12)', async () => {
 		const res = await def.execute(
 			't1',
-			{ questions: [{ question: 'Q', header: 'Solo', options: [{ label: 'Solo' }] }] } as never,
+			{ questions: [{ question: 'Q', header: 'Solo', options: [{ label: 'Solo' }] }] },
 			undefined,
 			undefined,
 			{ hasUI: true } as never,
@@ -65,7 +65,7 @@ describe('tool lifecycle', () => {
 	});
 
 	test('no-UI runs return isError (BUG-12)', async () => {
-		const res = await def.execute('t2', validParams as never, undefined, undefined, {
+		const res = await def.execute('t2', validParams, undefined, undefined, {
 			hasUI: false,
 		} as never);
 		expect(res.isError).toBe(true);
@@ -84,7 +84,7 @@ describe('tool lifecycle', () => {
 		const toolDef = createAskUserQuestionDefinition();
 		const controller = new AbortController();
 		const { ui, isMounted, finish } = stubUi();
-		const exec = toolDef.execute('t4', validParams as never, controller.signal, undefined, {
+		const exec = toolDef.execute('t4', validParams, controller.signal, undefined, {
 			hasUI: true,
 			ui,
 		} as never);
@@ -100,7 +100,7 @@ describe('tool lifecycle', () => {
 
 	test('cancel resolves with content for the model and structured details (single)', async () => {
 		const { ui, isMounted, finish } = stubUi();
-		const exec = def.execute('t6', validParams as never, undefined, undefined, {
+		const exec = def.execute('t6', validParams, undefined, undefined, {
 			hasUI: true,
 			ui,
 		} as never);
@@ -114,7 +114,7 @@ describe('tool lifecycle', () => {
 
 	test('notification state: waiting on ask, answer received on completion', async () => {
 		const { ui, isMounted, finish, notifications } = stubUi();
-		const exec = def.execute('t7', validParams as never, undefined, undefined, {
+		const exec = def.execute('t7', validParams, undefined, undefined, {
 			hasUI: true,
 			ui,
 		} as never);

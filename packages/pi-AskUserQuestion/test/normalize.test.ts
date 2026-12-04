@@ -3,7 +3,7 @@ import { canonicalize, displayOptionLabels, isReservedLabel, OTHER_LABEL, saniti
 import { validateCanonical } from '../src/validate';
 import { createAskUserQuestionDefinition } from '../index';
 import { textOf } from './helpers';
-import type { CanonicalAsk, CanonicalQuestion } from '../src/types';
+import type { CanonicalAsk } from '../src/types';
 
 describe('canonicalize', () => {
 	test('folds the Claude Code shape (extra fields ignored)', () => {
@@ -119,7 +119,7 @@ describe('validateCanonical', () => {
 		expect(validateCanonical(two())).toBeUndefined();
 		expect(
 			validateCanonical({
-				questions: [two().questions[0]!, { ...two().questions[0]!, id: 'b', header: 'First' }],
+				questions: [two().questions[0], { ...two().questions[0], id: 'b', header: 'First' }],
 			}),
 		).toContain('unique');
 		expect(
@@ -220,7 +220,7 @@ describe('option uniqueness gate', () => {
 		questions: [{ id: 'a', header: 'Q', question: 'Q', options: labels.map((label) => ({ label })) }],
 	});
 
-	const canonicalOf = (labels: string[]) => canonicalize(rawWith(labels)).questions[0] as CanonicalQuestion;
+	const canonicalOf = (labels: string[]) => canonicalize(rawWith(labels)).questions[0];
 
 	test('labels differing only by trailing whitespace are rejected', () => {
 		const ask = { questions: [canonicalOf(['Retry now', 'Retry now  '])] };
@@ -254,9 +254,9 @@ describe('option uniqueness gate', () => {
 	});
 
 	test('the tool refuses a colliding ask before opening the dialog', async () => {
-		const result = await createAskUserQuestionDefinition().execute!(
+		const result = await createAskUserQuestionDefinition().execute(
 			'call-1',
-			rawWith(['Retry now', 'Retry now  ']) as never,
+			rawWith(['Retry now', 'Retry now  ']),
 			new AbortController().signal,
 			undefined,
 			{} as never,

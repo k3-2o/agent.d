@@ -2,6 +2,29 @@ import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui';
 
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
+function flushOversizeWord(out: string[], rawWord: string, maxWidth: number): void {
+	let chunk = '';
+	let chunkWidth = 0;
+	for (const { segment } of graphemeSegmenter.segment(rawWord)) {
+		const width = visibleWidth(segment);
+		if (chunkWidth + width > maxWidth) {
+			if (chunkWidth > 0) out.push(chunk);
+			if (width > maxWidth) {
+				out.push(segment);
+				chunk = '';
+				chunkWidth = 0;
+				continue;
+			}
+			chunk = segment;
+			chunkWidth = width;
+		} else {
+			chunk += segment;
+			chunkWidth += width;
+		}
+	}
+	if (chunk) out.push(chunk);
+}
+
 export function wordWrap(text: string, maxWidth: number): string[] {
 	if (maxWidth < 1) maxWidth = 1;
 	const out: string[] = [];
@@ -16,26 +39,7 @@ export function wordWrap(text: string, maxWidth: number): string[] {
 				line = '';
 				lineWidth = 0;
 			}
-			let chunk = '';
-			let chunkWidth = 0;
-			for (const { segment } of graphemeSegmenter.segment(rawWord)) {
-				const width = visibleWidth(segment);
-				if (chunkWidth + width > maxWidth) {
-					if (chunkWidth > 0) out.push(chunk);
-					if (width > maxWidth) {
-						out.push(segment);
-						chunk = '';
-						chunkWidth = 0;
-						continue;
-					}
-					chunk = segment;
-					chunkWidth = width;
-				} else {
-					chunk += segment;
-					chunkWidth += width;
-				}
-			}
-			if (chunk) out.push(chunk);
+			flushOversizeWord(out, rawWord, maxWidth);
 			continue;
 		}
 		const gap = lineWidth === 0 ? 0 : 1;
