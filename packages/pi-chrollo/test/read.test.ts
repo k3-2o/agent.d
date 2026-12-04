@@ -36,7 +36,7 @@ describe('read — offset/limit slicing', () => {
 	});
 
 	it('defaults limit to READ_LIMIT_DEFAULT', () => {
-		const r = read(filePath, 1, undefined as any, tmpRoot);
+		const r = read(filePath, 1, undefined, tmpRoot);
 		expect('lines' in r).toBe(true);
 	});
 

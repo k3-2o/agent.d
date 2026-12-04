@@ -72,7 +72,7 @@ describe('parseLine — dropped line types', () => {
 
 	it('drops the session header (metadata)', () => {
 		const raw =
-			'{"type":"session","version":3,"id":"abc",' + '"timestamp":"2026-07-01T10:00:00.000Z","cwd":"/home/k2/proj"}';
+			'{"type":"session","version":3,"id":"abc","timestamp":"2026-07-01T10:00:00.000Z","cwd":"/home/k2/proj"}';
 		expect(parseLine(PATH, 1, raw)?.kind).toBe('skip');
 	});
 
@@ -133,8 +133,7 @@ describe('parseLine — robustness', () => {
 	});
 
 	it('handles a message with empty content array', () => {
-		const raw =
-			'{"type":"message","timestamp":"2026-07-01T10:00:00.000Z",' + '"message":{"role":"assistant","content":[]}}';
+		const raw = '{"type":"message","timestamp":"2026-07-01T10:00:00.000Z","message":{"role":"assistant","content":[]}}';
 		const r = msg(PATH, 1, raw);
 		expect(r).not.toBeNull();
 		expect(r!.text).toBe('');

@@ -72,9 +72,9 @@ export function createSearchMemoryTool(): ToolDefinition<typeof searchParams> {
 					details: { totalMatches: results.length },
 				};
 			} catch (err) {
-				if (signal?.aborted) throw new Error('search_memory: aborted');
+				if (signal?.aborted) throw new Error('search_memory: aborted', { cause: err });
 				// Killed-but-empty is a slow-disk hiccup, never "no memories".
-				if ((err as Error)?.message === 'search timed out') {
+				if (err instanceof Error && err.message === 'search timed out') {
 					return {
 						content: [
 							{
@@ -193,12 +193,15 @@ export function createReadMemoryTool(): ToolDefinition<typeof readParams> {
 			theme: Theme,
 		): Text {
 			if (isPartial) return new Text(theme.fg('warning', 'Reading…'), 0, 0);
-			const details = result.details as { lines?: number; error?: string; truncated?: boolean } | undefined;
-			if (details?.error) {
-				return new Text(theme.fg('error', `✗ ${details.error.slice(0, 80)}`), 0, 0);
+			const d: unknown = result.details;
+			const isObj = typeof d === 'object' && d !== null;
+			const errorText = isObj && 'error' in d && typeof d.error === 'string' ? d.error : undefined;
+			const lines = isObj && 'lines' in d && typeof d.lines === 'number' ? d.lines : 0;
+			const truncated = isObj && 'truncated' in d && d.truncated === true;
+			if (errorText) {
+				return new Text(theme.fg('error', `✗ ${errorText.slice(0, 80)}`), 0, 0);
 			}
-			const lines = details?.lines ?? 0;
-			const note = details?.truncated ? ' (truncated)' : '';
+			const note = truncated ? ' (truncated)' : '';
 			return new Text(theme.fg('success', `✓ ${lines} line${lines === 1 ? '' : 's'}${note}`), 0, 0);
 		},
 	};

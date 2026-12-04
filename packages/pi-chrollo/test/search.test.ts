@@ -6,8 +6,9 @@ import type { RgMatch, RgRunner } from '../src/search';
 
 // bun:test: mock.module only affects modules imported AFTER registration,
 // so the module under test must be dynamically imported below.
-mock.module('node:child_process', () => ({ execFile: mock() }));
-const { execFile } = await import('node:child_process');
+type ExecFileCb = (e: unknown, res?: { stdout?: string }) => void;
+const execFileMock = mock<(file: unknown, args: unknown, opts: unknown, cb: ExecFileCb) => void>(() => undefined);
+await mock.module('node:child_process', () => ({ execFile: execFileMock }));
 const { search, buildSearchResults, parseRgJson, runRipgrep, MAX_RESULTS, PER_FILE_CAP } =
 	await import('../src/search');
 
@@ -66,6 +67,20 @@ describe('parseRgJson', () => {
 });
 
 // --- buildSearchResults (pure given matches; no ranking) ---
+
+function msg(p: string, lineNo: number, text: string): RgMatch {
+	return {
+		path: p,
+		line: lineNo,
+		text:
+			JSON.stringify({
+				type: 'message',
+				message: { role: 'user', content: [{ type: 'text', text }] },
+			}) + '\n',
+	};
+}
+
+const emptyRun: RgRunner = async () => [];
 
 describe('buildSearchResults — structural filtering', () => {
 	const root = makeTree();
@@ -130,18 +145,6 @@ describe('buildSearchResults — formatting & caps', () => {
 });
 
 describe('buildSearchResults — term-overlap ranking (old file beats recent fluff)', () => {
-	function msg(p: string, lineNo: number, text: string): RgMatch {
-		return {
-			path: p,
-			line: lineNo,
-			text:
-				JSON.stringify({
-					type: 'message',
-					message: { role: 'user', content: [{ type: 'text', text }] },
-				}) + '\n',
-		};
-	}
-
 	it('ranks a line with all query terms above recent fluff lines', async () => {
 		const old = msg('/data/old.jsonl', 2, 'the k3s ingress and upstream timeout config');
 		const recentA = msg('/data/recentK.jsonl', 2, 'only k3s here nothing else');
@@ -175,15 +178,13 @@ describe('search — end-to-end (stubbed rg)', () => {
 
 	it('returns [] for an empty/trivial query (no tokens)', async () => {
 		const root = makeTree();
-		const stub: RgRunner = async () => [];
-		expect(await search('the a an', { root, runRg: stub })).toEqual([]);
-		expect(await search('', { root, runRg: stub })).toEqual([]);
+		expect(await search('the a an', { root, runRg: emptyRun })).toEqual([]);
+		expect(await search('', { root, runRg: emptyRun })).toEqual([]);
 	});
 
 	it('returns [] when rg finds no matches (no typo fallback)', async () => {
 		const root = makeTree();
-		const stub: RgRunner = async () => [];
-		expect(await search('definitelynotaterm', { root, runRg: stub })).toEqual([]);
+		expect(await search('definitelynotaterm', { root, runRg: emptyRun })).toEqual([]);
 	});
 
 	it('excludes the current session file via excludePath', async () => {
@@ -223,26 +224,28 @@ describe('search — end-to-end (stubbed rg)', () => {
 
 // --- runRipgrep: real rg runner, signal/timeout wiring ---
 
-describe('runRipgrep — signal, timeout, abort, no-match', () => {
-	function mockCall(err: unknown, res?: { stdout?: string }): ReturnType<typeof mock> {
-		const fn = execFile as unknown as ReturnType<typeof mock>;
-		fn.mockImplementation((_file, _args, _opts, cb) => {
+function mockCall(err: unknown, res?: { stdout?: string }) {
+	execFileMock.mockImplementation(
+		(_file: unknown, _args: unknown, _opts: unknown, cb: (e: unknown, r?: { stdout?: string }) => void) => {
 			cb(err, res ?? { stdout: '' });
-			return undefined;
-		});
-		return fn;
-	}
+		},
+	);
+	return execFileMock;
+}
 
+describe('runRipgrep — signal, timeout, abort, no-match', () => {
 	beforeEach(() => mock.clearAllMocks());
 
 	it('passes abort signal + timeout + maxBuffer to execFile', async () => {
 		const fn = mockCall(null, { stdout: '' });
 		const ac = new AbortController();
 		await runRipgrep(['docker'], '/tmp/root', ac.signal);
-		const [, , opts] = fn.mock.calls[0];
-		expect(opts.signal).toBe(ac.signal);
-		expect(opts.timeout).toBe(30000);
-		expect(opts.maxBuffer).toBe(100 * 1024 * 1024);
+		const call = fn.mock.calls[0];
+		const opts: unknown = call[2];
+		const isObj = typeof opts === 'object' && opts !== null;
+		expect(isObj && 'signal' in opts && opts.signal).toBe(ac.signal);
+		expect(isObj && 'timeout' in opts && opts.timeout).toBe(30000);
+		expect(isObj && 'maxBuffer' in opts && opts.maxBuffer).toBe(100 * 1024 * 1024);
 	});
 
 	it('abort (AbortError) -> returns [], not an error', async () => {
@@ -254,7 +257,13 @@ describe('runRipgrep — signal, timeout, abort, no-match', () => {
 
 	it("timeout kill with no result -> throws honest 'search timed out'", async () => {
 		mockCall({ killed: true, signal: 'SIGTERM', stdout: '' });
-		await expect(runRipgrep(['docker'], '/tmp/root')).rejects.toThrow('search timed out');
+		let caught: Error | undefined;
+		try {
+			await runRipgrep(['docker'], '/tmp/root');
+		} catch (e) {
+			if (e instanceof Error) caught = e;
+		}
+		expect(caught?.message).toBe('search timed out');
 	});
 
 	it('no-match (exit 1) -> [] (not an error)', async () => {

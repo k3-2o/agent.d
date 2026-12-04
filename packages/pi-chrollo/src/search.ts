@@ -58,9 +58,10 @@ export async function runRipgrep(patterns: string[], root: string, signal?: Abor
 		return parseRgJson(res.stdout);
 	} catch (err) {
 		if (signal?.aborted) return []; // real cancellation
-		const e = err as { killed?: boolean; signal?: string };
-		if (e?.killed || e?.signal === 'SIGTERM') {
-			throw new Error('search timed out');
+		const killed = typeof err === 'object' && err !== null && 'killed' in err && err.killed === true;
+		const sigterm = typeof err === 'object' && err !== null && 'signal' in err && err.signal === 'SIGTERM';
+		if (killed || sigterm) {
+			throw new Error('search timed out', { cause: err });
 		}
 		return []; // no-match or non-interrupt error: empty
 	}
@@ -103,7 +104,10 @@ function overlapTerms(text: string, terms: string[]): number {
 export async function buildSearchResults(matches: RgMatch[], terms: string[]): Promise<string[]> {
 	const cands: { rec: MessageRecord; overlap: number }[] = [];
 	for (let i = 0; i < matches.length; i++) {
-		if (i > 0 && i % PARSE_CHUNK === 0) await yieldToEventLoop();
+		// intentional cooperative yield, not parallelizable
+		if (i > 0 && i % PARSE_CHUNK === 0)
+			// oxlint-disable-next-line eslint/no-await-in-loop
+			await yieldToEventLoop();
 		const m = matches[i];
 		const rec = parseLine(m.path, m.line, m.text);
 		if (rec === null || rec.kind !== 'message') continue; // structural filter

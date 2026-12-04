@@ -57,7 +57,7 @@ export function read(
 	try {
 		content = fs.readFileSync(filePath, 'utf-8');
 	} catch (e) {
-		return { error: `unreadable session file: ${(e as Error).message}` };
+		return { error: `unreadable session file: ${e instanceof Error ? e.message : String(e)}` };
 	}
 
 	const allLines = content.split('\n');
