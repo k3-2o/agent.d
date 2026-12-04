@@ -1,0 +1,11 @@
+{
+  "name": "agent.d",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "devDependencies": {
+    "knip": "^6.40.0",
+    "oxfmt": "^0.72.0",
+    "oxlint": "^1.87.0",
+    "typescript": "^7.0.2"
+  }
+}
