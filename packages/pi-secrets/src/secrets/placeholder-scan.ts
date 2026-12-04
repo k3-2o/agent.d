@@ -252,15 +252,20 @@ export function textOutsidePlaceholderRanges(
 	return result;
 }
 
+export interface PlaceholderScanContext {
+	text: string;
+	scanText: string;
+	segments: ReadonlyArray<RegexScanSegment>;
+	ranges: ReadonlyArray<{ start: number; end: number }>;
+	regex: RegExp;
+}
+
 export function outsidePlaceholderRangesAnyIndependentlyMatch(
-	text: string,
-	scanText: string,
-	segments: ReadonlyArray<RegexScanSegment>,
+	ctx: PlaceholderScanContext,
 	start: number,
 	end: number,
-	ranges: ReadonlyArray<{ start: number; end: number }>,
-	regex: RegExp,
 ): boolean {
+	const { text, scanText, segments, ranges, regex } = ctx;
 	const toScanSpace = (chunkStart: number, chunkEnd: number): [number, number] | undefined => {
 		for (const segment of segments) {
 			if (segment.generatedPlaceholder || segment.textStart > chunkStart || segment.textEnd < chunkEnd) continue;

@@ -8,13 +8,13 @@ import { collectJsonRegexSecretValues, mapJsonStrings } from './placeholder-scan
 type AssistantContent = Extract<AgentMessage, { role: 'assistant' }>['content'];
 
 type ContentBlocks = Extract<AgentMessage, { role: 'toolResult' }>['content'];
-type UserFacingMessage = Extract<AgentMessage, { role: 'user' | 'toolResult' }>;
 
 export function deobfuscateToolArguments(
 	obfuscator: SecretObfuscator,
 	args: Record<string, unknown>,
 ): Record<string, unknown> {
 	if (!obfuscator.hasSecrets()) return args;
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi message content boundary
 	return mapJsonStrings(args as JsonValue, (s) => obfuscator.deobfuscate(s)) as Record<string, unknown>;
 }
 
@@ -59,9 +59,11 @@ function obfuscateAssistantContentForReplay(
 			return { ...block, thinking, thinkingSignature: undefined };
 		}
 		if (block.type === 'toolCall') {
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi message content boundary
 			const args = mapJsonStrings(block.arguments as JsonValue, obfuscate) as Record<string, unknown>;
 			if (args === block.arguments) return block;
 			changed = true;
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi message content boundary
 			return { ...block, arguments: args as unknown as JsonObject };
 		}
 		return block;
@@ -83,6 +85,7 @@ function collectMessageRegexSecretValues(obfuscator: SecretObfuscator, messages:
 				if (block.type === 'text') addText(block.text);
 				else if (block.type === 'thinking') addText(block.thinking);
 				else if (block.type === 'toolCall') {
+					// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi message content boundary
 					for (const value of collectJsonRegexSecretValues(obfuscator, block.arguments as JsonValue)) {
 						values.add(value);
 					}
@@ -91,7 +94,7 @@ function collectMessageRegexSecretValues(obfuscator: SecretObfuscator, messages:
 			continue;
 		}
 		if (message.role !== 'user' && message.role !== 'toolResult') continue;
-		const target = message as UserFacingMessage;
+		const target = message;
 		if (typeof target.content === 'string') {
 			addText(target.content);
 			continue;
@@ -122,9 +125,12 @@ function captureContentText(obfuscator: SecretObfuscator, content: unknown): voi
 			block !== null &&
 			typeof block === 'object' &&
 			'type' in block &&
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi message content boundary
 			(block as { type?: unknown }).type === 'text' &&
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi message content boundary
 			typeof (block as { text?: unknown }).text === 'string'
 		) {
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi message content boundary
 			captureUnregistered(obfuscator, (block as { text: string }).text);
 		}
 	}
@@ -141,7 +147,7 @@ function obfuscateMessageBatch(obfuscator: SecretObfuscator, messages: AgentMess
 			return { ...message, content };
 		}
 		if (message.role !== 'user' && message.role !== 'toolResult') return message;
-		const target = message as UserFacingMessage;
+		const target = message;
 		if (typeof target.content === 'string') {
 			const content = obfuscator.obfuscate(target.content, sharedRegexSecretValues);
 			if (content === target.content) return message;

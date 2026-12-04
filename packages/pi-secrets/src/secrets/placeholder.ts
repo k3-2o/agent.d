@@ -160,7 +160,7 @@ export function secretEntriesNeedPlaceholderKey(entries: SecretEntry[]): boolean
 			entry.replacement ?? ensureDistinctReplacement(generateDeterministicReplacement(entry.content), entry.content),
 		);
 	}
-	const replacePhase = [...replaceMap].sort((a, b) => b[0].length - a[0].length);
+	const replacePhase = [...replaceMap].toSorted((a, b) => b[0].length - a[0].length);
 
 	const applyReplacePhaseFrom = (text: string, start: number): string => {
 		let result = text;

@@ -66,8 +66,8 @@ describe('stream scrub - user_bash at-rest', () => {
 	});
 
 	test('PEM spanning chunk boundaries is held until END and scrubbed whole', () => {
-		const open = '-----' + 'BEGIN PRIVATE KEY-----';
-		const close = '-----' + 'END PRIVATE KEY-----';
+		const open = '-----BEGIN PRIVATE KEY-----';
+		const close = '-----END PRIVATE KEY-----';
 		const body = 'MIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQCel8TxocCLYJ';
 		const pem = `${open}\n${body}\n${close}\n`;
 		const out = stream((t) => scrubText(obf(), t), Buffer.from(pem), 32).toString('utf8');

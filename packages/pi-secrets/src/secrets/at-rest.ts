@@ -140,7 +140,7 @@ export function hashShapes(obfuscator: SecretObfuscator, text: string): string {
 
 	if (spans.length === 0) return text;
 
-	const sorted = spans.sort((a, b) => a.start - b.start);
+	const sorted = spans.toSorted((a, b) => a.start - b.start);
 	const merged: ShapeSpan[] = [];
 	for (const span of sorted) {
 		const last = merged[merged.length - 1];
@@ -152,7 +152,7 @@ export function hashShapes(obfuscator: SecretObfuscator, text: string): string {
 	}
 
 	for (let i = merged.length - 1; i >= 0; i--) {
-		const span = merged[i]!;
+		const span = merged[i];
 		const placeholder = obfuscator.placeholderForSpan(span.value, span.name);
 		text = text.slice(0, span.start) + placeholder + text.slice(span.end);
 	}
@@ -209,6 +209,7 @@ function scrubTextBlocks(
 	let changed = false;
 	const result = content.map((block): Readonly<Record<string, unknown>> => {
 		if (block === null || typeof block !== 'object') return block;
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- scrub block shape boundary
 		const candidate = block as Readonly<ScrubBlock>;
 		if (candidate.type !== 'text' || typeof candidate.text !== 'string') return block;
 		const text = scrubString(obfuscator, candidate.text);
@@ -253,12 +254,14 @@ export function scrubToolResult(
 		const content = scrubTextBlocks(obfuscator, input.content);
 		const structuredContent =
 			input.structuredContent === undefined ? undefined : scrubJsonValue(obfuscator, input.structuredContent);
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- scrub block shape boundary
 		const details = input.details === undefined ? undefined : scrubJsonValue(obfuscator, input.details as JsonValue);
 		let nestedCalls = input.nestedCalls;
 		let nestedChanged = false;
 		if (nestedCalls?.calls && nestedCalls.calls.length > 0) {
 			const calls = nestedCalls.calls.map((call) => {
 				if (call.arguments === undefined) return call;
+				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- scrub block shape boundary
 				const args = scrubJsonValue(obfuscator, call.arguments as JsonValue);
 				if (args === call.arguments) return call;
 				nestedChanged = true;

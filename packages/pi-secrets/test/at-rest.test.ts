@@ -54,7 +54,7 @@ describe('at-rest - shape redaction (detected spans → placeholders)', () => {
 
 	test('URL passwords containing @ are masked whole, not truncated at the first @', () => {
 		const o = new SecretObfuscator([], 'unit-test-key-0123456789abcdef');
-		const when = 'postgres://app:pa' + 'ssw0rd!2024x@host.example:5432/db';
+		const when = 'postgres://app:passw0rd!2024x@host.example:5432/db';
 		expect(hashShapes(o, when)).toMatch(/postgres:\/\/app:\$\$[A-Z0-9]{12}:[ULCM]\$\$@host\.example:5432\/db/);
 	});
 

@@ -10,7 +10,7 @@ export function compileSecretRegex(pattern: string, flags?: string): RegExp {
 	if (literalMatch) {
 		resolvedPattern = literalMatch[1];
 
-		const combined = new Set([...resolvedFlags, ...literalMatch[2]]);
+		const combined = new Set([...resolvedFlags.split(''), ...literalMatch[2].split('')]);
 		resolvedFlags = [...combined].join('');
 	}
 

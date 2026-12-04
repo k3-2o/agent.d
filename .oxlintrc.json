@@ -35,7 +35,8 @@
     ],
     "no-empty": "warn",
     "typescript/no-floating-promises": "warn",
-    "typescript/no-misused-promises": "warn"
+    "typescript/no-misused-promises": "warn",
+    "typescript/no-meaningless-void-operator": "warn"
   },
   "ignorePatterns": [
     "node_modules/",

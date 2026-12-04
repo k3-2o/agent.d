@@ -128,13 +128,17 @@ export default function (pi: ExtensionAPI): void {
 		const { obfuscator } = state;
 		if (!obfuscator?.hasSecrets()) return undefined;
 		const scrubbed = scrubToolResult(obfuscator, {
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi event to scrubber boundary
 			content: event.content as unknown as readonly Readonly<Record<string, unknown>>[],
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi event to scrubber boundary
 			structuredContent: event.structuredContent as unknown as JsonValue,
 		});
 		if (scrubbed === undefined) return undefined;
 
 		return {
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi event to scrubber boundary
 			content: scrubbed.content as unknown as ToolResultEventResult['content'],
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi event to scrubber boundary
 			structuredContent: scrubbed.structuredContent as unknown as ToolResultEventResult['structuredContent'],
 		};
 	});
@@ -151,6 +155,7 @@ export default function (pi: ExtensionAPI): void {
 			}
 			case 'toolResult': {
 				const scrubbed = scrubToolResult(obfuscator, {
+					// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi event to scrubber boundary
 					content: message.content as unknown as readonly Readonly<Record<string, unknown>>[],
 					details: message.details,
 					nestedCalls: message.nestedCalls,
@@ -159,8 +164,11 @@ export default function (pi: ExtensionAPI): void {
 				const fixed: AgentMessage = {
 					...message,
 					...scrubbed,
+					// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi event to scrubber boundary
 					content: scrubbed.content as unknown as ContentBlock[],
-					details: scrubbed.details as unknown as Extract<AgentMessage, { role: 'toolResult' }>['details'],
+					// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi event to scrubber boundary
+					details: scrubbed.details as Extract<AgentMessage, { role: 'toolResult' }>['details'],
+					// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi event to scrubber boundary
 					nestedCalls: scrubbed.nestedCalls as unknown as Extract<AgentMessage, { role: 'toolResult' }>['nestedCalls'],
 				};
 				return { message: fixed };
@@ -170,10 +178,9 @@ export default function (pi: ExtensionAPI): void {
 		}
 	});
 
-	pi.on('user_bash', (event): UserBashEventResult | undefined => {
+	pi.on('user_bash', (_event): UserBashEventResult | undefined => {
 		const { obfuscator } = state;
 		if (!obfuscator?.hasSecrets()) return undefined;
-		void event;
 		return { operations: scrubBashOperations(obfuscator) };
 	});
 

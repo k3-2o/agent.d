@@ -96,7 +96,7 @@ interface RegexScanMemo {
 
 function buildLiteralDetector(literals: readonly string[], flags?: string): RegExp | undefined {
 	if (literals.length === 0) return undefined;
-	const sorted = [...new Set(literals)].sort((a, b) => b.length - a.length);
+	const sorted = [...new Set(literals)].toSorted((a, b) => b.length - a.length);
 	return new RegExp(sorted.map((literal) => escapeRegExp(literal)).join('|'), flags);
 }
 
@@ -200,7 +200,9 @@ export class SecretObfuscator {
 					probes,
 					ignoreCase,
 				});
-			} catch {}
+			} catch {
+				// best effort
+			}
 		}
 		this.#regexEntries = regexEntries;
 		this.#rawProbes = regexEntries.flatMap((entry) => (entry.ignoreCase ? [] : (entry.probes ?? [])));
@@ -277,13 +279,13 @@ export class SecretObfuscator {
 
 	get #replaceEntries(): [string, string][] {
 		this.#syncLiteralCaches();
-		this.#sortedReplaceEntries ??= [...this.#replaceMappings].sort((a, b) => b[0].length - a[0].length);
+		this.#sortedReplaceEntries ??= [...this.#replaceMappings].toSorted((a, b) => b[0].length - a[0].length);
 		return this.#sortedReplaceEntries;
 	}
 
 	get #plainEntries(): [string, number][] {
 		this.#syncLiteralCaches();
-		this.#sortedPlainEntries ??= [...this.#plainMappings].sort((a, b) => b[0].length - a[0].length);
+		this.#sortedPlainEntries ??= [...this.#plainMappings].toSorted((a, b) => b[0].length - a[0].length);
 		return this.#sortedPlainEntries;
 	}
 
@@ -387,7 +389,7 @@ export class SecretObfuscator {
 
 	autoCaptureReport(): { count: number; labels: string[] } {
 		const labels = new Set(this.#autoCaptureLabels.values());
-		return { count: this.#autoCaptureLabels.size, labels: [...labels].sort() };
+		return { count: this.#autoCaptureLabels.size, labels: [...labels].toSorted() };
 	}
 
 	obfuscates(): boolean {
@@ -944,7 +946,7 @@ export class SecretObfuscator {
 			const matches = this.#collectRegexMatches(simulated, entry.regex, entry.mode, simulatedOrigin, entry.replacement);
 			entry.regex.lastIndex = 0;
 			if (matches.length === 0) continue;
-			for (const match of [...matches].sort((a, b) => b.start - a.start)) {
+			for (const match of matches.toSorted((a, b) => b.start - a.start)) {
 				const replacement = entry.replacement ?? match.defaultReplacement;
 				if (replacement === undefined) continue;
 				for (const secretValue of this.#collectRegexSecretValues(replacement)) {
@@ -1301,13 +1303,9 @@ export class SecretObfuscator {
 				const resumeIndex = regex.lastIndex;
 
 				inputPlaceholderOutsideIndependentlyMatches = outsidePlaceholderRangesAnyIndependentlyMatch(
-					text,
-					scanText,
-					regexScan.segments,
+					{ text, scanText, segments: regexScan.segments, ranges: knownPlaceholderRanges, regex },
 					start,
 					end,
-					knownPlaceholderRanges,
-					regex,
 				);
 
 				const innerText = placeholderInnerText(text, start, end, knownPlaceholderRanges, this.#deobfuscateMap);
@@ -1363,6 +1361,6 @@ export class SecretObfuscator {
 				scanContext,
 			});
 		}
-		return matches.reverse();
+		return matches.toReversed();
 	}
 }

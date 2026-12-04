@@ -12,6 +12,29 @@ function obf(entries: { content: string; mode?: 'obfuscate' | 'replace' }[] = []
 	);
 }
 
+function odC(data: string): string {
+	const tok = data
+		.split('')
+		.map((c) => (c === '\n' ? '\\n' : c === '\t' ? '\\t' : c === '\r' ? '\\r' : c === ' ' ? 'sp' : c));
+	const rows: string[] = [];
+	for (let i = 0; i < tok.length; i += 16) {
+		rows.push(`${i.toString(8).padStart(7, '0')}   ${tok.slice(i, i + 16).join('   ')}`);
+	}
+	if (tok.length > 0) rows.push(tok.length.toString(8).padStart(7, '0'));
+	return rows.join('\n');
+}
+
+function xxd(body: string): string {
+	const hex = body.split('').map((c) => c.charCodeAt(0).toString(16).padStart(2, '0'));
+	const rows: string[] = [];
+	for (let i = 0; i < hex.length; i += 16) {
+		const chunk = hex.slice(i, i + 16);
+		const pad = chunk.length === 16 ? ' ' : '  ';
+		rows.push(`${i.toString(16).padStart(8, '0')}: ${chunk.join(' ')}${pad}${body.slice(i, i + 16)}`);
+	}
+	return `${rows.join('\n')}\n`;
+}
+
 describe('phase 10 - dump-format decode views', () => {
 	test('xxd ascii column of an unknown credential-named assignment folds (capture path)', () => {
 		const o = obf();
@@ -32,10 +55,13 @@ describe('phase 10 - dump-format decode views', () => {
 		expect(scrubString(o, `SERPER_API_KEY=${secret}`)).not.toBe(`SERPER_API_KEY=${secret}`);
 		expect(o.isKnown(secret)).toBe(true);
 		const line = `TOKEN=${secret}`;
-		const hex = [...line].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join(' ');
+		const hex = line
+			.split('')
+			.map((c) => c.charCodeAt(0).toString(16).padStart(2, '0'))
+			.join(' ');
 		const out = scrubString(o, hex);
 		expect(out).not.toContain(secret);
-		expect([...out].filter((c) => c === '$').length).toBeGreaterThanOrEqual(2);
+		expect(out.split('').filter((c) => c === '$').length).toBeGreaterThanOrEqual(2);
 	});
 
 	test('od -c of a credential line is captured and hashed', () => {
@@ -96,7 +122,10 @@ describe('phase 10 - dump-format decode views', () => {
 		const o = obf();
 		const version = '2026.5.0-Rc1';
 		const url = `postgres://user:${version}@host.example/db`;
-		const hex = [...url].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join(' ');
+		const hex = url
+			.split('')
+			.map((c) => c.charCodeAt(0).toString(16).padStart(2, '0'))
+			.join(' ');
 		const out = scrubString(o, hex);
 
 		expect(out).not.toContain(version);
@@ -127,18 +156,6 @@ describe('phase 10 - dump-format decode views', () => {
 	});
 });
 describe('phase 10 - od -c control tokens fold to real control chars', () => {
-	function odC(data: string): string {
-		const tok = [...data].map((c) =>
-			c === '\n' ? '\\n' : c === '\t' ? '\\t' : c === '\r' ? '\\r' : c === ' ' ? 'sp' : c,
-		);
-		const rows: string[] = [];
-		for (let i = 0; i < tok.length; i += 16) {
-			rows.push(`${i.toString(8).padStart(7, '0')}   ${tok.slice(i, i + 16).join('   ')}`);
-		}
-		if (tok.length > 0) rows.push(tok.length.toString(8).padStart(7, '0'));
-		return rows.join('\n');
-	}
-
 	test('a newline-bearing secret folds to its real bytes and hashes when dumped', () => {
 		const secret = 'ab\ncd ef';
 		expect(secret.length).toBe(8);
@@ -163,23 +180,12 @@ describe('phase 10 - od -c control tokens fold to real control chars', () => {
 		const o = obf();
 		const dump = odC('a\nb\nc\n');
 		const before = scrubString(o, 'plain prose');
-		void before;
+		before;
 		expect(scrubString(o, dump)).toBe(dump);
 	});
 });
 
 describe('phase 10 - xxd LINE_RE over-consumption (ASCII column as hex)', () => {
-	function xxd(body: string): string {
-		const hex = [...body].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0'));
-		const rows: string[] = [];
-		for (let i = 0; i < hex.length; i += 16) {
-			const chunk = hex.slice(i, i + 16);
-			const pad = chunk.length === 16 ? ' ' : '  ';
-			rows.push(`${i.toString(16).padStart(8, '0')}: ${chunk.join(' ')}${pad}${body.slice(i, i + 16)}`);
-		}
-		return `${rows.join('\n')}\n`;
-	}
-
 	test('a built-in secret dumped with xxd folds once; tail rows keep their ASCII column', () => {
 		const o = new SecretObfuscator(builtinCredentialSecretEntries(), KEY);
 		const secret = 'sk_live_' + 'Xq7mZ2xK9pL4vN8cB1T6wY3sH5jF0dG123456';
@@ -210,15 +216,18 @@ describe('session-proven dump shapes', () => {
 	test('char-per-line [x] NN loop (turn-25 shape) folds to a hash', () => {
 		const o = obf();
 		const body = `SERPER_API_KEY="${VAL}"`;
-		const dump = [...body].map((c) => `  [${c}] ${c.charCodeAt(0).toString(16).toUpperCase()}`).join('\n');
+		const dump = body
+			.split('')
+			.map((c) => `  [${c}] ${c.charCodeAt(0).toString(16).toUpperCase()}`)
+			.join('\n');
 		const out = scrubString(o, dump);
 		expect(out.includes(VAL)).toBe(false);
-		expect([...out].filter((c) => c === '$').length).toBeGreaterThanOrEqual(2);
+		expect(out.split('').filter((c) => c === '$').length).toBeGreaterThanOrEqual(2);
 	});
 	test('address-suppressed od hexdump (turn-27 shape) folds to a hash', () => {
 		const o = obf();
 		const src = `export TEST_KEY="${VAL}"`;
-		const hex = [...src].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0'));
+		const hex = src.split('').map((c) => c.charCodeAt(0).toString(16).padStart(2, '0'));
 		let od = '';
 		for (let i = 0; i < hex.length; i += 8) {
 			const row = hex.slice(i, i + 8);
@@ -226,7 +235,7 @@ describe('session-proven dump shapes', () => {
 		}
 		const out = scrubString(o, od);
 		expect(out.includes(VAL)).toBe(false);
-		expect([...out].filter((c) => c === '$').length).toBeGreaterThanOrEqual(2);
+		expect(out.split('').filter((c) => c === '$').length).toBeGreaterThanOrEqual(2);
 	});
 	test('prose with inline [a] 61 stays untouched', () => {
 		const o = obf();

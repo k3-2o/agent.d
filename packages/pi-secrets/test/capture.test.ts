@@ -47,7 +47,7 @@ describe('phase 9 - auto-capture (learn on first sight)', () => {
 
 	test('URL passwords containing @ capture whole (no truncation at the first @)', () => {
 		const o = obf();
-		const pw = 'passw' + '0rd!2024x';
+		const pw = 'passw0rd!2024x';
 		const input = `postgres://app:${pw}@host.example:5432/db`;
 		const out = scrubString(o, input);
 		expect(out).not.toContain(pw);
@@ -83,7 +83,7 @@ describe('phase 9 - auto-capture (learn on first sight)', () => {
 		expect(kept).toContain('$$');
 		expect(scrubString(o, `KEY=""`)).toBe(`KEY=""`);
 
-		const ph = '$$' + 'SECRET_G55UCK1FFULY:M' + '$$';
+		const ph = '$$SECRET_G55UCK1FFULY:M$$';
 		const unclosed = `SECRET="${ph}"abc`;
 
 		expect(scrubString(o, unclosed)).toBe(unclosed);

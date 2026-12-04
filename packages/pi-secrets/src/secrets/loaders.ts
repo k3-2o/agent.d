@@ -10,6 +10,7 @@ import { compileSecretRegex } from './regex';
 import { regexHasUnresolvableShortMatchFallback } from './replacement';
 
 function isEnoent(err: unknown): boolean {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- env and config file boundary
 	return (err as NodeJS.ErrnoException | null)?.code === 'ENOENT';
 }
 
@@ -48,11 +49,12 @@ export async function getSecretPlaceholderKey(keyDir?: string): Promise<string> 
 		cachedPlaceholderKeys.set(keyPath, generated);
 		return generated;
 	} catch (err) {
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- env and config file boundary
 		if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
 
 		const winner = await readPlaceholderKeyFile(keyPath, true);
 		if (winner === undefined) {
-			throw new Error(`secret placeholder key at ${keyPath} exists but is empty or unreadable`);
+			throw new Error(`secret placeholder key at ${keyPath} exists but is empty or unreadable`, { cause: err });
 		}
 		cachedPlaceholderKeys.set(keyPath, winner);
 		return winner;
@@ -84,7 +86,9 @@ export function getSecretPlaceholderKeySync(keyDir?: string): string {
 			cachedPlaceholderKeys.set(keyPath, existing);
 			return existing;
 		}
-	} catch {}
+	} catch {
+		// unreadable cache: regenerate below
+	}
 	const generated = crypto.randomBytes(32).toString('base64url');
 	try {
 		fs.mkdirSync(path.dirname(keyPath), { recursive: true });
@@ -92,6 +96,7 @@ export function getSecretPlaceholderKeySync(keyDir?: string): string {
 		cachedPlaceholderKeys.set(keyPath, generated);
 		return generated;
 	} catch (err) {
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- env and config file boundary
 		if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
 			try {
 				const winner = fs.readFileSync(keyPath, 'utf8').trim();
@@ -99,7 +104,9 @@ export function getSecretPlaceholderKeySync(keyDir?: string): string {
 					cachedPlaceholderKeys.set(keyPath, winner);
 					return winner;
 				}
-			} catch {}
+			} catch {
+				// unreadable winner file: fall through to ephemeral key
+			}
 		}
 		logger.warn('Could not persist secret placeholder key, using a process-ephemeral key', {
 			path: keyPath,
@@ -114,8 +121,10 @@ async function readPlaceholderKeyFile(keyPath: string, retry: boolean): Promise<
 	const attempts = retry ? 50 : 1;
 	let invalidValue: string | undefined;
 	for (let attempt = 0; attempt < attempts; attempt++) {
+		// oxlint-disable-next-line eslint/no-await-in-loop -- retry backoff is sequential by design
 		if (attempt > 0) await sleep(10);
 		try {
+			// oxlint-disable-next-line eslint/no-await-in-loop -- retry loop re-reads per attempt
 			const value = (await fs.promises.readFile(keyPath, 'utf8')).trim();
 			if (PLACEHOLDER_KEY_RE.test(value)) return value;
 			if (value.length > 0) invalidValue = value;
@@ -181,7 +190,9 @@ export function collectEnvSecrets(): SecretEntry[] {
 				seen.add(decoded);
 				entries.push({ type: 'plain', content: decoded, mode: 'obfuscate' });
 			}
-		} catch {}
+		} catch {
+			// undecodable env value: skip it
+		}
 	}
 	return entries;
 }
@@ -270,6 +281,7 @@ function validateEntry(entry: unknown, filePath: string, index: number): entry i
 		logger.warn(`secrets.yml[${index}]: entry must be an object`, { path: filePath });
 		return false;
 	}
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- env and config file boundary
 	const e = entry as Record<string, unknown>;
 	if (e.type !== 'plain' && e.type !== 'regex') {
 		logger.warn(`secrets.yml[${index}]: type must be "plain" or "regex"`, { path: filePath });
@@ -294,7 +306,7 @@ function validateEntry(entry: unknown, filePath: string, index: number): entry i
 	if (e.type === 'regex') {
 		let regex: RegExp;
 		try {
-			regex = compileSecretRegex(e.content as string, e.flags as string | undefined);
+			regex = compileSecretRegex(e.content, e.flags);
 		} catch (error) {
 			logger.warn(`secrets.yml[${index}]: invalid regex pattern`, {
 				path: filePath,
@@ -303,7 +315,7 @@ function validateEntry(entry: unknown, filePath: string, index: number): entry i
 			});
 			return false;
 		}
-		const mode = (e.mode as 'obfuscate' | 'replace' | undefined) ?? 'obfuscate';
+		const mode = e.mode ?? 'obfuscate';
 		if (mode === 'replace' && e.replacement === undefined && regexHasUnresolvableShortMatchFallback(regex)) {
 			logger.warn(
 				`secrets.yml[${index}]: regex matches every 1-2 character candidate with no custom replacement, so a match can never be redacted distinctly from itself`,

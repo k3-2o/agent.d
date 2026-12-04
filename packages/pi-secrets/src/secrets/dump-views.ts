@@ -226,7 +226,7 @@ function redactFoldedRegions(
 ): string {
 	if (regions.length === 0) return text;
 
-	const sorted = regions.slice().sort((a, b) => a[0] - b[0]);
+	const sorted = regions.toSorted((a, b) => a[0] - b[0]);
 	let out = text;
 	let shift = 0;
 	let lastEnd = 0;
