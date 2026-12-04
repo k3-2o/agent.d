@@ -12,6 +12,7 @@
 	},
 	"files": ["index.ts", "src", "docs", "README.md"],
 	"license": "MIT",
+	"author": "k3-2o",
 	"devDependencies": {
 		"fast-check": "^4.10.2",
 		"oxfmt": "0.71.0",

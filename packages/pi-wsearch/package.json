@@ -3,6 +3,7 @@
   "version": "0.7.0",
   "description": "Pi extension: WebSearch + WebFetch",
   "license": "MIT",
+  "author": "k3-2o",
   "type": "module",
   "keywords": [
     "pi-package",

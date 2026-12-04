@@ -4,7 +4,7 @@
 	"type": "module",
 	"description": "Pi extension - /cd to switch directories, /move to relocate the current session",
 	"keywords": ["pi-package", "extension", "directory", "navigation", "session", "relocation"],
-	"author": "k3_2o",
+		"author": "k3-2o",
 	"license": "MIT",
 	"repository": {
 		"type": "git",

@@ -1,5 +1,5 @@
 {
-  "name": "@k3-2o/pi-ask-user-question",
+  "name": "@k3_2o/pi-ask-user-question",
   "version": "1.0.0",
   "description": "Pause execution and ask the user a question: radio options, notes, custom input, timeout auto-select.",
   "keywords": [

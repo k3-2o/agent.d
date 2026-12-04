@@ -11,6 +11,7 @@
 		"repl"
 	],
 	"license": "MIT",
+	"author": "k3-2o",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/k3-2o/pi-repl-py.git"
