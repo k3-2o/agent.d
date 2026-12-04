@@ -174,6 +174,7 @@ export class EngineLifecycle<E extends RevivableEngine> {
 		}
 		if (this.acquiring) return this.acquiring;
 		const build = (async () => {
+			// oxlint-disable-next-line eslint/no-await-in-loop -- must wait for teardown before creating
 			while (this.teardown) await this.teardown;
 			if (this.engine) {
 				const held: E = this.engine;

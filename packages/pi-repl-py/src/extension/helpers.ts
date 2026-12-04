@@ -23,7 +23,7 @@ function loadHelperEntries(dirs: string[]): HelperEntry[] {
 	const entries: HelperEntry[] = [];
 	for (const d of dirs) {
 		if (!existsSync(d)) continue;
-		for (const file of readdirSync(d).sort()) {
+		for (const file of readdirSync(d).toSorted()) {
 			if (!file.endsWith('.py')) continue;
 			const name = file.slice(0, -3);
 			if (!/^[A-Za-z_]\w*$/.test(name)) continue;
@@ -34,7 +34,9 @@ function loadHelperEntries(dirs: string[]): HelperEntry[] {
 			try {
 				const source = readFileSync(join(d, file), 'utf8');
 				entries.push({ name, description: parseDescription(source) });
-			} catch {}
+			} catch {
+				// unreadable helper: skip
+			}
 		}
 	}
 	return entries;

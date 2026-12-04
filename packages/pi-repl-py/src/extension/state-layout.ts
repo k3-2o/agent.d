@@ -37,6 +37,7 @@ export function forkParentSnapshot(stateRoot: string, sessionFile: string, snaps
 	let header: { parentSession?: unknown };
 	try {
 		const first = readFileSync(sessionFile, 'utf8').split('\n', 1)[0] ?? '';
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridge protocol boundary: untyped JSON from the python process
 		header = JSON.parse(first) as { parentSession?: unknown };
 	} catch {
 		return undefined; // unreadable / not a session file — not a fork

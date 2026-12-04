@@ -48,6 +48,7 @@ function syncRenderState(
 	state.expanded = context.expanded;
 	state.executionStarted = context.executionStarted;
 	state.hasResult = state.hasResult ?? false;
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridge protocol boundary: untyped JSON from the python process
 	return state as ExecuteRenderState;
 }
 
@@ -212,6 +213,7 @@ export default function (pi: ExtensionAPI) {
 		let systemPrompt = skillsPrompt ?? event.systemPrompt;
 		const helpersBlock = buildHelpersPromptSection(ctx?.cwd ?? process.cwd());
 		if (helpersBlock) systemPrompt = `${systemPrompt}\n\n${helpersBlock}`;
+		// oxlint-disable-next-line typescript/consistent-return -- pi system_prompt allows an optional override result
 		return systemPrompt === event.systemPrompt ? undefined : { systemPrompt };
 	});
 
@@ -235,7 +237,7 @@ export default function (pi: ExtensionAPI) {
 			state.hasResult = true;
 			state.isPartial = options.isPartial;
 			state.expanded = options.expanded;
-			state.details = (result.details as ExecuteDetails | undefined) ?? state.details;
+			state.details = result.details ?? state.details;
 			state.contentText = result.content
 				?.filter((block): block is { type: 'text'; text: string } => block.type === 'text')
 				.map((block) => block.text)
@@ -298,7 +300,7 @@ export default function (pi: ExtensionAPI) {
 				return result;
 			} catch (error) {
 				// --- a kernel that died (or was killed as the abort backstop) is down; drop it so the next cell rebuilds ---
-				if (m.isRunning === false) {
+				if (!m.isRunning) {
 					await lifecycle.discard();
 				}
 				throw error;

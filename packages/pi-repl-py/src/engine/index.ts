@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/max-depth -- engine lifecycle and prune sweeps are state machines; extraction obscures the flow */
 // --- EngineManager: venv resolution, spawn, queue, snapshots, abort grace, teardown; the wire lives in kernel.ts ---
 
 import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
@@ -120,16 +121,20 @@ export function pruneSnapshotDirs(stateRoot: string, keep: number = DEFAULT_KEEP
 				const manifest = join(stateRoot, name.name, 'namespace.snapshot');
 				if (!existsSync(manifest)) continue;
 				entries.push({ dir: join(stateRoot, name.name), mtimeMs: statSync(manifest).mtimeMs });
-			} catch {}
+			} catch {
+				// unreadable manifest: skip namespace
+			}
 		}
 	} catch {
 		return;
 	}
-	entries.sort((a, b) => b.mtimeMs - a.mtimeMs);
-	for (const { dir } of entries.slice(keep)) {
+	const ordered = entries.toSorted((a, b) => b.mtimeMs - a.mtimeMs);
+	for (const { dir } of ordered.slice(keep)) {
 		try {
 			rmSync(dir, { recursive: true, force: true });
-		} catch {}
+		} catch {
+			// prune is best effort
+		}
 	}
 }
 
@@ -301,6 +306,7 @@ export class EngineManager {
 	async execute(code: string, opts: ExecuteOptions = {}): Promise<ExecuteResult> {
 		// --- claim the queue slot synchronously so order == submission order ---
 		const previous = this.executionQueue;
+		// oxlint-disable-next-line unicorn/consistent-function-scoping -- resolved by the executor below
 		let release: () => void = () => {};
 		this.executionQueue = new Promise<void>((resolve) => {
 			release = resolve;
@@ -370,7 +376,7 @@ export class EngineManager {
 				return {
 					stdout: finalize(r.stdout, r.truncated?.stdout ?? false),
 					stderr: finalize(r.stderr, r.truncated?.stderr ?? false),
-					result: r.result !== undefined ? finalize(String(r.result), String(r.result).length > maxChars) : undefined,
+					result: r.result !== undefined ? finalize(r.result, r.result.length > maxChars) : undefined,
 					error: r.error,
 					status,
 					durationMs: Date.now() - started,
@@ -395,7 +401,7 @@ export class EngineManager {
 		try {
 			const reply = await this.kernel.snapshot(config.path, config.maxBytes ?? DEFAULT_SNAPSHOT_MAX_BYTES);
 			// --- an incomplete snapshot must not overwrite the last good file ---
-			if (reply.complete === false) return null;
+			if (!reply.complete) return null;
 			// --- the bridge wrote the file atomically; names and counts only cross the pipe ---
 			const saved = reply.saved ?? reply.entries?.map((e) => e.name) ?? [];
 			return { path: config.path, saved, failed: reply.failed };

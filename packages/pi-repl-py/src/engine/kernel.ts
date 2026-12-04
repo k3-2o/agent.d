@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/max-depth -- bridge message router: guard nesting mirrors the protocol */
 // --- KernelClient over one stdio pipe: bridge.py owns ipykernel and the Jupyter protocol;
 // --- this side spawns it, speaks one JSON line at a time, and applies the output caps. ---
 
@@ -100,7 +101,7 @@ function readHelperSources(dirs: string[]): { name: string; source: string }[] {
 	const out: { name: string; source: string }[] = [];
 	for (const d of dirs) {
 		if (!existsSync(d)) continue;
-		for (const file of readdirSync(d).sort()) {
+		for (const file of readdirSync(d).toSorted()) {
 			if (!file.endsWith('.py')) continue;
 			const name = file.slice(0, -3);
 			if (!/^[A-Za-z_]\w*$/.test(name) || name.startsWith('_')) continue;
@@ -108,7 +109,9 @@ function readHelperSources(dirs: string[]): { name: string; source: string }[] {
 			seen.add(name);
 			try {
 				out.push({ name, source: readFileSync(join(d, file), 'utf8') });
-			} catch {}
+			} catch {
+				// unreadable helper source: skip
+			}
 		}
 	}
 	return out;
@@ -195,6 +198,7 @@ export class KernelClient {
 	private handleLine(line: string): void {
 		let msg: BridgeMessage;
 		try {
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridge protocol boundary: untyped JSON from the python process
 			msg = JSON.parse(line) as BridgeMessage;
 		} catch {
 			console.error('[pi-repl] unparseable bridge line:', line.slice(0, 200));
@@ -202,6 +206,7 @@ export class KernelClient {
 		}
 		switch (msg.type) {
 			case 'ready': {
+				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridge protocol boundary: untyped JSON from the python process
 				const helpers = Array.isArray(msg.helpers) ? (msg.helpers as HelperLoadResult[]) : [];
 				this.helperBootReport = helpers;
 				this.readyWaiters.shift()?.resolve(msg);
@@ -211,7 +216,11 @@ export class KernelClient {
 				const active = this.activeCell;
 				if (active && msg.id === active.id) {
 					active.lastActivity = Date.now();
-					this.accumulate(active, msg.name === 'stderr' ? 'stderr' : 'stdout', String(msg.text ?? ''));
+					this.accumulate(
+						active,
+						msg.name === 'stderr' ? 'stderr' : 'stdout',
+						typeof msg.text === 'string' ? msg.text : JSON.stringify(msg.text ?? ''),
+					);
 				}
 				break;
 			}
@@ -233,7 +242,9 @@ export class KernelClient {
 				break;
 			}
 			case 'error': {
-				const error = new Error(String(msg.message ?? 'bridge error'));
+				const error = new Error(
+					typeof msg.message === 'string' ? msg.message : JSON.stringify(msg.message ?? 'bridge error'),
+				);
 				const id = msg.id;
 				if (id !== undefined && this.pending.has(id)) {
 					const pending = this.pending.get(id)!;
@@ -348,6 +359,7 @@ export class KernelClient {
 		// the bridge settles only once the shell reply AND the iopub idle arrived
 		if (active.settled) return;
 		active.settled = true;
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridge protocol boundary: untyped JSON from the python process
 		const content = msg as {
 			status?: string;
 			result?: string;
@@ -443,6 +455,7 @@ export class KernelClient {
 
 	snapshot(path: string, maxBytes: number): Promise<SnapshotReply> {
 		return this.request({ op: 'snapshot', path, max_bytes: maxBytes }).then((msg) => {
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridge protocol boundary: untyped JSON from the python process
 			const m = msg as {
 				saved?: string[];
 				entries?: { name: string; kind: 'value' | 'def'; payload: string }[];
@@ -452,7 +465,7 @@ export class KernelClient {
 				error?: string;
 			};
 			if (m.error !== undefined || m.complete === undefined) {
-				throw new Error(String(m.error ?? 'snapshot failed'));
+				throw new Error(typeof m.error === 'string' ? m.error : 'snapshot failed');
 			}
 			return { saved: m.saved, entries: m.entries, failed: m.failed ?? [], complete: m.complete, bytes: m.bytes };
 		});
@@ -467,12 +480,14 @@ export class KernelClient {
 				this.pending.set(id, { resolve, reject });
 				this.send({ op: 'restore', path, defer: true, id });
 			}).then((msg) => {
+				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridge protocol boundary: untyped JSON from the python process
 				const m = msg as { restored?: string[]; failed?: { name: string; reason: string }[]; error?: string };
 				if (m.error !== undefined) throw new Error(m.error);
 				return { restored: m.restored ?? [], failed: m.failed ?? [] };
 			});
 		}
 		return this.request({ op: 'restore', path }).then((msg) => {
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridge protocol boundary: untyped JSON from the python process
 			const m = msg as { restored?: string[]; failed?: { name: string; reason: string }[]; error?: string };
 			if (m.error !== undefined) throw new Error(m.error);
 			return { restored: m.restored ?? [], failed: m.failed ?? [] };
@@ -481,7 +496,9 @@ export class KernelClient {
 
 	listNames(): Promise<string[]> {
 		return this.request({ op: 'listNames' }).then((msg) => {
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridge protocol boundary: untyped JSON from the python process
 			const names = (msg as { names?: unknown }).names;
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridge protocol boundary: untyped JSON from the python process
 			return Array.isArray(names) ? (names as string[]) : [];
 		});
 	}
@@ -505,7 +522,9 @@ export class KernelClient {
 			} catch {
 				try {
 					process.kill(pid, 'SIGKILL');
-				} catch {}
+				} catch {
+					// already dead
+				}
 			}
 		}
 		this.child = undefined;

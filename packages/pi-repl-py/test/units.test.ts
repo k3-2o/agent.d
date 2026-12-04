@@ -293,7 +293,7 @@ describe('helper boot announcements', () => {
 		expect(bullets.some((b) => b.includes('<repl_helpers_failed>'))).toBe(false); // ...and so does its marker note
 
 		const proj = mkdtempSync(join(tmpdir(), 'pi-repl-sec-'));
-		const global = mkdtempSync(join(tmpdir(), 'pi-repl-sec-global-'));
+		const globalDir = mkdtempSync(join(tmpdir(), 'pi-repl-sec-global-'));
 		mkdirSync(join(proj, '.pi', 'helpers'), { recursive: true });
 		writeFileSync(join(proj, '.pi', 'helpers', 'web.py'), 'helper_description = """web() the block."""\n');
 		const block = buildHelpersPromptSection(proj);
@@ -311,7 +311,7 @@ function testDeps(overrides: Partial<RenderDeps> = {}): RenderDeps {
 		highlight: (code) => code.split('\n').map((line) => `\x1b[32m${line}\x1b[0m`),
 		keyHint: (expanded) => (expanded ? 'ctrl+o to collapse' : 'ctrl+o to expand'),
 		visibleWidth: (text) => stripAnsi(text).length,
-		truncateToWidth: (text, width, ellipsis = '') => {
+		truncateToWidth: (text, width, ellipsis) => {
 			// ANSI-aware like the real primitive: keep escapes, count only visible
 			// characters, and append the ellipsis when content was dropped.
 			const plainLength = stripAnsi(text).length;
@@ -1008,7 +1008,7 @@ describe('EngineLifecycle reset notices', () => {
 		// the recovery is still in flight: acquire must have returned without it
 		expect(lc.takeResetNotice()).toBeUndefined();
 		// the quiet-gap restore settles later; the notice lands then
-		created[0]!.finishRestore(restored(['data']));
+		created[0].finishRestore(restored(['data']));
 		await new Promise((resolve) => setImmediate(resolve));
 		const notice = lc.takeResetNotice();
 		expect(notice).toBeDefined();
@@ -1032,7 +1032,7 @@ describe('EngineLifecycle reset notices', () => {
 		await lc.acquire('startup', 'conv-A');
 		await lc.acquire('cell', 'conv-A'); // same conversation: the engine is reused, not rebuilt
 		expect(created).toHaveLength(1);
-		const first = created[0]!;
+		const first = created[0];
 		await lc.acquire('startup', 'conv-B'); // different conversation: flush + rebuild
 		expect(disposed).toEqual([first]);
 		expect(created).toHaveLength(2);
@@ -1107,8 +1107,8 @@ describe('EngineLifecycle reset notices', () => {
 		expect(restore).toBe(null);
 		expect(discarded).toEqual([created[0]]);
 		// the retry booted WITHOUT the snapshot, so the poisoned snapshot can't wedge twice
-		expect(created[1]!.skip).toBe(true);
-		expect(created[1]!.started).toEqual([true]);
+		expect(created[1].skip).toBe(true);
+		expect(created[1].started).toEqual([true]);
 		const notice = lc.takeResetNotice();
 		expect(notice?.notice).toContain('wedged');
 		expect(notice?.notice).toContain('skipped');
@@ -1391,7 +1391,7 @@ describe('bridge pipe routing', () => {
 	function routedKernel() {
 		const sent: unknown[] = [];
 		const kc = new Seam({});
-		kc.send = (m) => sent.push(m as never);
+		kc.send = (m) => sent.push(m);
 		const feed = (line: string) => kc.handleLine(line);
 		return { kc, sent, feed };
 	}

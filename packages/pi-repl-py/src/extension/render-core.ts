@@ -1,8 +1,10 @@
+/* oxlint-disable eslint/max-depth, eslint/max-params -- ANSI renderer state machines: params are the layout context */
 /* oxlint-disable eslint/no-control-regex -- renderer intentionally matches terminal control sequences */
 
 /** Pure layout, free of pi imports so unit tests drive it directly. */
 
 export interface ExecuteDetails {
+	// oxlint-disable-next-line typescript/no-redundant-type-constituents -- literals are intent docs; bridge may send other statuses
 	status?: 'ok' | 'error' | 'aborted' | string;
 	durationMs?: number;
 	errorName?: string;
@@ -116,6 +118,10 @@ function marker(state: ExecuteRenderState, deps: RenderDeps): string {
 	}
 }
 
+function isFgColorSeq(seq: string): boolean {
+	return /\x1b\[(?:38|9?[0-7])/.test(seq);
+}
+
 /** highlight.js emits no scope for bare Python identifiers — re-color only raw runs outside colored spans. */
 function colorBareIdentifiers(line: string, paint: (id: string) => string): string {
 	if (!line.includes('\x1b') && !/[a-zA-Z_]/.test(line)) return line;
@@ -132,7 +138,8 @@ function colorBareIdentifiers(line: string, paint: (id: string) => string): stri
 		out.push(s.slice(last));
 	};
 	let i = 0;
-	const isFgColor = (seq: string) => /\x1b\[(?:38|9?[0-7])/.test(seq);
+	// hoisted: pure predicate
+	const isFgColor = isFgColorSeq;
 	while (i < line.length) {
 		if (line[i] === '\x1b') {
 			const end = line.indexOf('m', i) + 1;
@@ -321,7 +328,7 @@ const codeWrapCache = new WeakMap<ExecuteRenderState, Map<number, CodeEntry>>();
 const MAX_CACHED_WIDTHS_PER_STATE = 3;
 function boundWidthCache(perWidth: Map<number, unknown>): void {
 	while (perWidth.size >= MAX_CACHED_WIDTHS_PER_STATE) {
-		const oldest = perWidth.keys().next().value as number | undefined;
+		const oldest = perWidth.keys().next().value;
 		if (oldest === undefined) return;
 		perWidth.delete(oldest);
 	}

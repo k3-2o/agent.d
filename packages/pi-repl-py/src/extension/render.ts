@@ -16,6 +16,7 @@ export type { ExecuteDetails, ExecuteRenderState } from './render-core.js';
 
 function makeDeps(theme: Theme): RenderDeps {
 	return {
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bridge protocol boundary: untyped JSON from the python process
 		fg: (color, text) => theme.fg(color as Parameters<Theme['fg']>[0], text),
 		getBgAnsi: (bg: BgKind) => theme.getBgAnsi(bg),
 		highlight: (code) => highlightCode(code, 'python'),

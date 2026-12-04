@@ -33,7 +33,9 @@ function findSystemPython() {
 		try {
 			execSync(`${cand} --version`, { stdio: 'ignore' });
 			return cand;
-		} catch {}
+		} catch {
+			// candidate missing: try next
+		}
 	}
 	return null;
 }

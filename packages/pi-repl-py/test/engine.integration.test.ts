@@ -28,7 +28,7 @@ function tempDir(): string {
 }
 
 function engine(opts: Record<string, unknown>) {
-	const m = new EngineManager(opts as never);
+	const m = new EngineManager(opts);
 	engines.push(m);
 	return m;
 }
