@@ -1,5 +1,5 @@
 # pi-semantic-edit — justfile
-# Pipeline: fmt (writes) · check (read-only) · types · deps-audit · test
+# Pipeline: fmt (writes) · check (read-only) · types · test · no-deps guard
 
 default:
     @just --list
@@ -16,10 +16,9 @@ lint:
 types:
 	bunx tsc --noEmit
 
-# zero-runtime-deps guard: this package must never declare runtime dependencies
-audit:
-	#!/usr/bin/env bash
-	bun -e 'const p=require("./package.json"); if (Object.keys(p.dependencies || {}).length || Object.keys(p.optionalDependencies || {}).length) { console.error("Error: runtime dependencies found."); process.exit(1); } console.log("Audit OK: zero runtime dependencies.");'
+# this package must never declare runtime dependencies
+no-deps:
+	bun -e 'const p = require("./package.json"); if (Object.keys(p.dependencies || {}).length || Object.keys(p.optionalDependencies || {}).length) { console.error("Error: runtime dependencies found."); process.exit(1); } console.log("Audit OK: zero runtime dependencies.");'
 
 audit-deps:
 	bun audit
@@ -27,6 +26,9 @@ audit-deps:
 test:
 	bun test
 
-check: fmt-check lint types audit test
+coverage:
+	bun test --coverage
+
+check: fmt-check lint types no-deps test
 
 ci: check

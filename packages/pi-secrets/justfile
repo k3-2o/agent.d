@@ -25,6 +25,10 @@ types:
 test:
 	bun test
 
+coverage:
+	bun test --coverage
+
+
 check: fmt-check lint knip types test
 
 ci: check

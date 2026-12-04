@@ -23,6 +23,9 @@ types:
 test:
     bun test test/
 
+coverage:
+    bun test --coverage
+
 check: fmt-check lint types smoke test
 
 ci: check

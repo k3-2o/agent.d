@@ -26,6 +26,10 @@ types:
 test:
 	bun test test/units.test.ts test/preview-core.test.ts
 
+coverage:
+	bun test --coverage
+
+
 integration:
 	bun test test/engine.integration.test.ts
 
