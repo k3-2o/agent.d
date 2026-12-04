@@ -1,40 +1,29 @@
 # Chrollo — justfile
 # Pipeline: fmt (writes) · check (read-only) · types · test · ci
-# Pi runs index.ts directly via tsx — there is NO compile/build step.
+# Pi runs index.ts directly via bun — there is NO compile/build step.
 
-# default: show available recipes
 default:
     @just --list
 
-# Format all source (writes). `find` yields zero args when src/ is empty
-# (e.g. mid-rewrite), so prettier never sees a non-matching glob.
 fmt:
-    npx prettier --write index.ts vitest.config.ts $(find src test -name '*.ts' 2>/dev/null)
+    bunx oxfmt --write index.ts src test
 
-# Read-only format check
 lint:
-    npx prettier --check index.ts vitest.config.ts $(find src test -name '*.ts' 2>/dev/null)
+    bunx oxlint
 
-# Smoke import test (catches broken modules / unresolved imports)
 smoke:
-    npm run smoke
+    bun -e "import('./index').then(() => console.log('OK')).catch((e) => { console.error(e); process.exit(1); })"
 
-# Type-check (no emit). Standalone until render-fn signatures are fixed (PLAN 6.5),
-# after which it joins `check`.
 types:
-    npx tsc --noEmit
+    bunx tsc --noEmit
 
-# Read-only verification: format-check + types + smoke
 check: lint types smoke
 
-# Run the test suite
 test:
-    npx vitest run
+    bun test test/
 
-# Full pipeline
-ci: check types test
+ci: check test
 
-# Remove build/test artifacts and caches
 clean:
     rm -rf node_modules/.cache .vitest
     find . -type d -name 'test-results' -prune -exec rm -rf {} +

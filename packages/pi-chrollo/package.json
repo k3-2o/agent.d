@@ -1,7 +1,7 @@
 {
   "name": "@k3_2o/pi-chrollo",
   "version": "0.4.4",
-  "description": "Retrieval layer over Pi's native sessions \u2014 search past conversations, read matched windows. No capture, no storage, no injection.",
+  "description": "Retrieval layer over Pi's native sessions — search past conversations, read matched windows. No capture, no storage, no injection.",
   "keywords": [
     "pi-package",
     "retrieval",
@@ -19,16 +19,14 @@
     "url": "git+https://github.com/k3-2o/pi-chrollo.git"
   },
   "scripts": {
-    "smoke": "tsx -e \"import './index'; console.log('OK')\""
+    "smoke": "bun -e \"import('./index').then(() => console.log('OK')).catch((e) => { console.error(e); process.exit(1); })\"",
+    "typecheck": "bunx tsc --noEmit"
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "^0.84.4",
     "@earendil-works/pi-tui": "^0.84.4",
     "@types/node": "^26.1.1",
-    "prettier": "^3.5.3",
-    "typescript": "^5.9.3",
-    "typebox": "^1.1.38",
-    "vitest": "^4.1.11"
+    "typebox": "^1.1.38"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
