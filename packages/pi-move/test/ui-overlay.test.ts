@@ -90,6 +90,7 @@ describe('MoveOverlay rendering', () => {
 		const overlay = new MoveOverlay(th, cwd, () => {});
 		overlay.handleInput('a');
 		overlay.handleInput('\t');
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- reaching into the private model to assert input handling
 		expect(strip((overlay as unknown as { model: { text: string } }).model.text)).toBe(path.join(cwd, 'alpha') + '/');
 	});
 

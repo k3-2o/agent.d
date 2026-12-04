@@ -16,6 +16,7 @@ export interface CreateSessionOptions {
 export type SessionManagerFactory = Pick<typeof SessionManager, 'create'>;
 
 export function sessionManagerFactoryFor(manager: { constructor: Function }): SessionManagerFactory {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- constructor identity is the factory
 	return manager.constructor as unknown as SessionManagerFactory;
 }
 

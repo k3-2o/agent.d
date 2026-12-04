@@ -6,6 +6,14 @@ import { findDirectories } from '../src/search/suggest.ts';
 import { relocateSession } from '../src/move-session/relocate.ts';
 import { createSessionInDir } from '../src/session/factory.ts';
 
+function padSessionFile(file: string, filler: string, neededBytes: number): void {
+	let written = fs.statSync(file).size;
+	while (written < neededBytes) {
+		fs.appendFileSync(file, filler + '\n');
+		written += filler.length + 1;
+	}
+}
+
 const DIR_COUNT = 5_000;
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-move-bench-'));
 
@@ -47,12 +55,7 @@ try {
 				parentId: null,
 				message: { role: 'user', content: 'x'.repeat(80) },
 			});
-			const needed = size * 1024 * 1024;
-			let written = fs.statSync(created.file).size;
-			while (written < needed) {
-				fs.appendFileSync(created.file, filler + '\n');
-				written += filler.length + 1;
-			}
+			padSessionFile(created.file, filler, size * 1024 * 1024);
 			const header = JSON.parse(fs.readFileSync(created.file, 'utf8').split('\n')[0] ?? '{}');
 			const start = performance.now();
 			relocateSession({

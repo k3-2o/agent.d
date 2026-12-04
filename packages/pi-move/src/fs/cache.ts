@@ -59,7 +59,9 @@ export function prefetchDirectory(dir: string): void {
 export function removeFileBestEffort(file: string): void {
 	try {
 		fs.unlinkSync(file);
-	} catch {}
+	} catch {
+		// best effort
+	}
 }
 
 export type Existence = 'dir' | 'not-dir' | 'missing';
@@ -68,20 +70,18 @@ export function probeDirectory(dir: string): Existence {
 	const parent = path.dirname(dir);
 	const base = path.basename(dir);
 	const parentCache = direntCache.get(parent);
-	if (parentCache) {
-		const entry = parentCache.entries.find((e) => e.name === base);
-		if (entry) {
-			if (entry.isSymbolicLink()) {
-				try {
-					return fs.statSync(dir).isDirectory() ? 'dir' : 'not-dir';
-				} catch {
-					return 'missing';
-				}
+	const entry = parentCache?.entries.find((e) => e.name === base);
+	if (entry) {
+		if (entry.isSymbolicLink()) {
+			try {
+				return fs.statSync(dir).isDirectory() ? 'dir' : 'not-dir';
+			} catch {
+				return 'missing';
 			}
-			return entry.isDirectory() ? 'dir' : 'not-dir';
 		}
-		if (Date.now() - parentCache.time < cacheTTL) return 'missing';
+		return entry.isDirectory() ? 'dir' : 'not-dir';
 	}
+	if (parentCache && Date.now() - parentCache.time < cacheTTL) return 'missing';
 	try {
 		return fs.statSync(dir).isDirectory() ? 'dir' : 'not-dir';
 	} catch {

@@ -96,13 +96,16 @@ describe('relocateSession', () => {
 					const markerIdx = got.lastIndexOf('pi-move');
 					const markerStart = got.lastIndexOf('\n', markerIdx - 1) + 1;
 					const markerLine = got.slice(markerStart, got.indexOf('\n', markerIdx));
-					const marker = JSON.parse(markerLine) as { customType?: string; parentId?: string };
+					const mv: unknown = JSON.parse(markerLine);
+					const markerOk =
+						typeof mv === 'object' &&
+						mv !== null &&
+						'customType' in mv &&
+						mv.customType === 'pi-move' &&
+						'parentId' in mv &&
+						mv.parentId === 'm2';
 					const bodyPart = got.slice(got.indexOf('\n') + 1, markerStart);
-					return (
-						marker.customType === 'pi-move' &&
-						marker.parentId === 'm2' &&
-						(bodyPart === original.slice(headerLen) || bodyPart === original.slice(headerLen) + '\n')
-					);
+					return markerOk && (bodyPart === original.slice(headerLen) || bodyPart === original.slice(headerLen) + '\n');
 				},
 			),
 			{ numRuns: 30 },

@@ -5,6 +5,11 @@ import * as path from 'node:path';
 import { SessionManager, type ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 import { switchToFreshSession } from '../src/session/switch.ts';
 
+function str(v: string | undefined): string {
+	if (v === undefined) throw new Error('expected a string');
+	return v;
+}
+
 let root: string | undefined;
 
 afterEach(() => {
@@ -20,6 +25,7 @@ async function switchFreshSession(outcome: 'success' | 'cancel' | 'fail') {
 	fs.mkdirSync(sessionDir);
 	let switchedFile: string | undefined;
 	let callbackCount = 0;
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- partial test double of the pi context
 	const ctx = {
 		sessionManager: { constructor: SessionManager },
 		ui: { notify: () => {} },
@@ -30,6 +36,7 @@ async function switchFreshSession(outcome: 'success' | 'cancel' | 'fail') {
 			await options.withSession({});
 			return { cancelled: false };
 		},
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- partial test double of the pi context
 	} as unknown as ExtensionCommandContext;
 	const result = await switchToFreshSession(targetDir, ctx, { sessionDir }, async () => {
 		callbackCount++;
@@ -43,18 +50,18 @@ describe('switchToFreshSession', () => {
 		const result = await switchFreshSession('success');
 		expect(result.result).toBe('switched');
 		expect(result.callbackCount).toBe(1);
-		expect(fs.existsSync(result.switchedFile as string)).toBe(true);
+		expect(fs.existsSync(str(result.switchedFile))).toBe(true);
 	});
 
 	test('cancellation abandons the created session', async () => {
 		const result = await switchFreshSession('cancel');
 		expect(result.result).toBe('cancelled');
-		expect(fs.existsSync(result.switchedFile as string)).toBe(false);
+		expect(fs.existsSync(str(result.switchedFile))).toBe(false);
 	});
 
 	test('switch failure abandons the created session', async () => {
 		const result = await switchFreshSession('fail');
 		expect(result.result).toBe('failed');
-		expect(fs.existsSync(result.switchedFile as string)).toBe(false);
+		expect(fs.existsSync(str(result.switchedFile))).toBe(false);
 	});
 });

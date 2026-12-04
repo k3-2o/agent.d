@@ -18,7 +18,9 @@ export function notifyBestEffort(
 ): void {
 	try {
 		ctx.ui.notify(message, level);
-	} catch {}
+	} catch {
+		// best effort
+	}
 }
 
 const KEY_DISPLAY: Record<string, string> = {
@@ -74,7 +76,9 @@ export async function switchSessionFile(
 			withSession: async (freshCtx) => {
 				try {
 					await options.onSwitched?.(freshCtx);
-				} catch {}
+				} catch {
+					// best effort
+				}
 			},
 		});
 		if (result.cancelled) {
@@ -103,7 +107,7 @@ export async function switchToFreshSession(
 	}
 	const result = await switchSessionFile(created.file, ctx, {
 		onSwitched,
-		onDiscarded: created.abandon,
+		onDiscarded: () => created.abandon(),
 	});
 	if (result.status === 'failed') {
 		notifyBestEffort(

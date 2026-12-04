@@ -5,6 +5,11 @@ import * as path from 'node:path';
 import { SessionManager, type ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { registerMoveCommand } from '../src/move-session/command.ts';
 
+function str(v: string | undefined): string {
+	if (v === undefined) throw new Error('expected a string');
+	return v;
+}
+
 let root: string | undefined;
 let previousAgentDir: string | undefined;
 
@@ -32,13 +37,14 @@ async function invokeMove(switchBehavior: 'success' | 'cancel' | 'fail') {
 	const sourceFile = manager.getSessionFile();
 	if (!header || !sourceFile) throw new Error('Failed to allocate source session');
 	fs.writeFileSync(sourceFile, `${JSON.stringify(header)}\nsource contents\n`);
-	const destinationDir = path.dirname(SessionManager.create(targetCwd).getSessionFile() as string);
+	const destinationDir = path.dirname(str(SessionManager.create(targetCwd).getSessionFile()));
 	fs.mkdirSync(destinationDir, { recursive: true });
 
 	let destinationFile: string | undefined;
 	let destinationExistedWhileWaiting: boolean | undefined;
 	const notifications: string[] = [];
 	let command: { handler(args: string, ctx: unknown): Promise<void> } | undefined;
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- partial test double of the pi API
 	const pi = {
 		registerCommand: (_name: string, definition: typeof command) => {
 			command = definition;
@@ -80,21 +86,21 @@ describe('/move', () => {
 	test('waits before creating a destination copy and moves final session contents', async () => {
 		const result = await invokeMove('success');
 		expect(result.destinationExistedWhileWaiting).toBe(false);
-		expect(fs.readFileSync(result.destinationFile as string, 'utf8')).toContain('final streaming contents');
+		expect(fs.readFileSync(str(result.destinationFile), 'utf8')).toContain('final streaming contents');
 		expect(fs.existsSync(result.sourceFile)).toBe(false);
 	});
 
 	test('keeps the source and removes the destination when switching is cancelled', async () => {
 		const result = await invokeMove('cancel');
 		expect(fs.existsSync(result.sourceFile)).toBe(true);
-		expect(fs.existsSync(result.destinationFile as string)).toBe(false);
+		expect(fs.existsSync(str(result.destinationFile))).toBe(false);
 		expect(result.notifications).toContain('Move cancelled');
 	});
 
 	test('keeps the source and removes the destination when switching fails', async () => {
 		const result = await invokeMove('fail');
 		expect(fs.existsSync(result.sourceFile)).toBe(true);
-		expect(fs.existsSync(result.destinationFile as string)).toBe(false);
+		expect(fs.existsSync(str(result.destinationFile))).toBe(false);
 		expect(result.notifications.some((message) => message.includes('Move failed: switch failed'))).toBe(true);
 	});
 });

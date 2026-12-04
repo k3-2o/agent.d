@@ -70,7 +70,8 @@ describe('relocateSession', () => {
 			.readFileSync(targetFile, 'utf8')
 			.split('\n')
 			.filter((l) => l.length > 0);
-		const movedHeader = JSON.parse(moved[0]!) as SessionHeader;
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- JSON.parse boundary
+		const movedHeader = JSON.parse(moved[0]) as SessionHeader;
 		expect(movedHeader.cwd).toBe(root + '/target');
 		expect(movedHeader.id).toBe('idaaaaaa');
 		expect('parentSession' in movedHeader).toBe(false);

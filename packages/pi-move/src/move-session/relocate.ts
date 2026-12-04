@@ -90,12 +90,16 @@ export function relocateSession(input: RelocateInput): RelocateResult {
 		if (writeFd !== undefined) {
 			try {
 				fs.closeSync(writeFd);
-			} catch {}
+			} catch {
+				// best effort
+			}
 		}
 		if (readFd !== undefined) {
 			try {
 				fs.closeSync(readFd);
-			} catch {}
+			} catch {
+				// best effort
+			}
 		}
 	}
 

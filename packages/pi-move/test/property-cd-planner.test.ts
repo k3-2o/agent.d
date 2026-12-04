@@ -1,7 +1,7 @@
 import { describe, test } from 'bun:test';
 import * as fc from 'fast-check';
 import * as path from 'node:path';
-import { candidateFor, parentOf, planTarget, type TargetFacts, type TargetPlan } from '../src/cd/planner.ts';
+import { candidateFor, parentOf, planTarget, type TargetFacts } from '../src/cd/planner.ts';
 
 const CWD = '/home/user/projects/app';
 const PATH_CHARS = ['a', 'b', '9', '/', '.', '-', '_'];
@@ -35,11 +35,7 @@ describe('planTarget classification', () => {
 			fc.property(factsGen, fc.string({ maxLength: 30 }), (facts, cand) => {
 				if (facts.existence !== 'not-dir') return true;
 				const plan = planTarget(cand, facts);
-				return (
-					plan.kind === 'invalid' &&
-					'reason' in plan &&
-					(plan as Extract<TargetPlan, { kind: 'invalid' }>).reason === 'not-directory'
-				);
+				return plan.kind === 'invalid' && 'reason' in plan && plan.reason === 'not-directory';
 			}),
 		);
 	});

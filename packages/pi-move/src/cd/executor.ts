@@ -42,4 +42,5 @@ export async function resolveTarget(input: string, ctx: TargetContext): Promise<
 			}
 		}
 	}
+	throw new Error('unhandled plan kind'); // plan is never here: switch is exhaustive
 }
