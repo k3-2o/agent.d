@@ -30,8 +30,15 @@ describe('real SessionManager integration', () => {
 			api: 'anthropic-messages',
 			provider: 'anthropic',
 			model: 'test',
-			usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-			stopReason: 'end_turn',
+			usage: {
+				input: 0,
+				output: 0,
+				cacheRead: 0,
+				cacheWrite: 0,
+				totalTokens: 0,
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+			},
+			stopReason: 'stop',
 			timestamp: Date.now(),
 		});
 		void asst1;
@@ -74,19 +81,22 @@ describe('real SessionManager integration', () => {
 		expect(edits.map((e) => e.targetId)).not.toContain(tool2);
 
 		for (const edit of edits) {
-			sm.appendContextEdit(edit.targetId, { content: edit.content });
+			sm.appendContextEdit(edit.targetId, { content: edit.content as never });
 		}
 		const after = sm.buildSessionProjection();
 		expect(after.messages).not.toBe(before.messages);
 
 		// A: raw entries untouched — the original giant text is still stored.
-		const rawTool1 = sm.getEntry(tool1)!.message.content as Array<{ type: string; text?: string }>;
+		const rawTool1 = (sm.getEntry(tool1) as unknown as { message: { content: unknown } }).message.content as Array<{
+			type: string;
+			text?: string;
+		}>;
 		expect(rawTool1[0].text).toBe(sqlText(30000));
 		expect(rawTool1.some((b) => b.type === 'image')).toBe(true);
 
 		// B: projected messages shrink — placeholder present, image kept,
 		//    and the giant text is gone from the *sent* context.
-		const projTool1 = after.messages.find((m) => m.role === 'toolResult')!;
+		const projTool1 = after.messages.find((m) => m.role === 'toolResult') as unknown as { content: unknown };
 		const text = (projTool1.content as Array<{ type: string; text?: string }>)
 			.filter((b) => b.type === 'text')
 			.map((b) => b.text ?? '')
@@ -95,14 +105,20 @@ describe('real SessionManager integration', () => {
 		expect(text).not.toContain('x'.repeat(1000));
 		expect((projTool1.content as Array<{ type: string }>).some((b) => b.type === 'image')).toBe(true);
 
-		const projBefore = before.messages.reduce((n, m) => n + JSON.stringify(m.content ?? '').length, 0);
-		const projAfter = after.messages.reduce((n, m) => n + JSON.stringify(m.content ?? '').length, 0);
+		const projBefore = before.messages.reduce(
+			(n, m) => n + JSON.stringify((m as { content?: unknown }).content ?? '').length,
+			0,
+		);
+		const projAfter = after.messages.reduce(
+			(n, m) => n + JSON.stringify((m as { content?: unknown }).content ?? '').length,
+			0,
+		);
 		expect(projAfter).toBeLessThan(projBefore);
 
 		// C: undo restores the projection exactly (last edit wins), raw still pristine.
-		sm.appendContextEdit(tool1, { content: rawTool1 });
+		sm.appendContextEdit(tool1, { content: rawTool1 as never });
 		const restored = sm.buildSessionProjection();
-		const restoredTool1 = restored.messages.find((m) => m.role === 'toolResult')!;
+		const restoredTool1 = restored.messages.find((m) => m.role === 'toolResult') as unknown as { content: unknown };
 		expect(JSON.stringify(restoredTool1.content)).toBe(JSON.stringify(rawTool1));
 	});
 
@@ -140,7 +156,7 @@ describe('real SessionManager integration', () => {
 
 		const edits = elidePlan(sm.getBranch() as never[], new Set());
 		expect(edits.map((e) => e.targetId)).toContain(tool1);
-		for (const edit of edits) sm.appendContextEdit(edit.targetId, { content: edit.content });
+		for (const edit of edits) sm.appendContextEdit(edit.targetId, { content: edit.content as never });
 
 		// Current leaf: placeholder.
 		const now = sm.buildSessionProjection();

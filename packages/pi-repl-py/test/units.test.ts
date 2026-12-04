@@ -22,7 +22,7 @@ import {
 	pruneOrphanedSnapshotDirs,
 	pruneSnapshotDirs,
 } from '../src/engine/index.js';
-import { type CellResult, KernelClient } from '../src/engine/kernel.js';
+import { type CellResult, type SnapshotReply, KernelClient } from '../src/engine/kernel.js';
 import { buildHelpersMap, buildHelpersMapForCwd, buildHelpersPromptSection } from '../src/extension/helpers.js';
 import { buildPromptGuidelines } from '../src/extension/prompt.js';
 import {
@@ -1383,6 +1383,9 @@ describe('bridge pipe routing', () => {
 		send(msg: unknown): void;
 		handleLine(line: string): void;
 		executeCellNow(code: string, opts: object): Promise<CellResult>;
+		snapshot(path: string, maxBytes: number): Promise<SnapshotReply>;
+		listNames(): Promise<string[]>;
+		restore(path: string): Promise<{ restored: string[]; failed: { name: string; reason: string }[] }>;
 	};
 
 	function routedKernel() {

@@ -308,7 +308,7 @@ describe('planElide', () => {
 		const edits = elidePlan([xmlUserMsg, filler1, filler2, tail] as never[], new Set());
 		const edit = edits.find((e) => e.targetId === 'x1');
 		expect(edit).toBeDefined();
-		const text = edit.content as string;
+		const text = edit!.content as string;
 		expect(text).toContain('[XML block omitted (');
 		expect(text).not.toContain('w'.repeat(100));
 		expect(text).toContain('some text');

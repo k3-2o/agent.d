@@ -25,7 +25,7 @@ beforeEach(async () => {
 		`- type: plain\n  content: "${SECRET}"\n  mode: obfuscate\n  friendlyName: ATREST\n`,
 	);
 	process.env.PI_CODING_AGENT_DIR = agentDir;
-	obfuscator = await buildSecretObfuscator(cwd, agentDir);
+	obfuscator = (await buildSecretObfuscator(cwd, agentDir))!;
 });
 
 afterEach(() => {
@@ -113,7 +113,10 @@ describe('at-rest - scrubToolResult composite', () => {
 			content: [{ type: 'text', text: `token ${SECRET}` }],
 			structuredContent: { rows: [{ value: SECRET }] },
 			details: { token: SECRET },
-			nestedCalls: { calls: [{ id: 'n1', name: 'bash', arguments: { cmd: `echo ${SECRET}` } }], complete: true },
+			nestedCalls: {
+				calls: [{ id: 'n1', name: 'bash', status: 'ok', arguments: { cmd: `echo ${SECRET}` } }],
+				complete: true,
+			},
 		});
 		expect(out).toBeDefined();
 		const serialized = JSON.stringify(out);

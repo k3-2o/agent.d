@@ -480,7 +480,7 @@ print(os.getcwd() != ${JSON.stringify(d)})`);
 
 			// the lifecycle path, exactly as index.ts drives it
 			const lifecycle = new EngineLifecycle<EngineManager>({
-				create: () => new EngineManager({ cwd: d, snapshot: { path: forkSnap, debounceMs: 100 }, forkInherited: true }),
+				create: () => new EngineManager({ cwd: d, snapshot: { path: forkSnap }, forkInherited: true }),
 				dispose: async (e) => e.kill(),
 			});
 			const { engine: m2 } = await lifecycle.acquire('startup', 'fork-conv');

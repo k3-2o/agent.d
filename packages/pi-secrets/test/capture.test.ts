@@ -158,7 +158,7 @@ describe('phase 9 - auto-capture (learn on first sight)', () => {
 		const o = obf();
 		const messages = [{ role: 'user', content: `Please apply API_KEY=${RAW} now` }] as unknown as AgentMessage[];
 		const out = obfuscateMessages(o, messages);
-		const content = (out[0].content ?? '') as string;
+		const content = ((out[0] as { content?: unknown }).content ?? '') as string;
 		expect(content).not.toContain(RAW);
 		expect(content).toContain('$$');
 		expect(o.isKnown(RAW)).toBe(true);

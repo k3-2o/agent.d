@@ -53,7 +53,7 @@ describe('cache stability', () => {
 			role: 'assistant',
 			content: [{ type: 'text', text: `use the token ${placeholder}` }],
 		} as unknown as AgentMessage;
-		const revealed = (assistant.content as Array<{ type: string; text: string }>).map((b) => ({
+		const revealed = (assistant as { content: Array<{ type: string; text: string }> }).content.map((b) => ({
 			...b,
 			text: o.deobfuscate(b.text),
 		}));

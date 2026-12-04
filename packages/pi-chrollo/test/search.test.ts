@@ -225,7 +225,7 @@ describe('search — end-to-end (stubbed rg)', () => {
 
 describe('runRipgrep — signal, timeout, abort, no-match', () => {
 	function mockCall(err: unknown, res?: { stdout?: string }): ReturnType<typeof mock> {
-		const fn = execFile as ReturnType<typeof mock>;
+		const fn = execFile as unknown as ReturnType<typeof mock>;
 		fn.mockImplementation((_file, _args, _opts, cb) => {
 			cb(err, res ?? { stdout: '' });
 			return undefined;

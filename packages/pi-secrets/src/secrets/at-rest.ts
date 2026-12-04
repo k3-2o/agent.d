@@ -228,14 +228,20 @@ interface ToolResultScrubInput {
 	content: readonly Readonly<Record<string, unknown>>[];
 	structuredContent?: JsonValue;
 	details?: unknown;
-	nestedCalls?: { calls: Array<{ arguments?: unknown }>; complete: boolean };
+	nestedCalls?: {
+		calls: Array<{ id?: string; name?: string; status?: string; arguments?: unknown }>;
+		complete: boolean;
+	};
 }
 
 interface ToolResultScrubOutput {
 	content: readonly Readonly<Record<string, unknown>>[];
 	structuredContent?: JsonValue;
 	details?: unknown;
-	nestedCalls?: { calls: Array<{ arguments?: unknown }>; complete: boolean };
+	nestedCalls?: {
+		calls: Array<{ id?: string; name?: string; status?: string; arguments?: unknown }>;
+		complete: boolean;
+	};
 }
 
 export function scrubToolResult(

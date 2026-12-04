@@ -11,7 +11,7 @@ function makePlan(branch: Parameters<typeof analyzeShakeState>[0], scope: 'elide
 	return planScope(branch, scope, state);
 }
 
-function sumTokens(messages: Array<{ role: string; content: unknown }>): number {
+function sumTokens(messages: Array<{ role: string; content?: unknown }>): number {
 	return messages.reduce((sum, m) => sum + estimateTokens(m as never), 0);
 }
 
@@ -26,8 +26,15 @@ describe('shake → undo round-trip fidelity (real SessionManager)', () => {
 			api: 'anthropic-messages',
 			provider: 'anthropic',
 			model: 'test',
-			usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-			stopReason: 'end_turn',
+			usage: {
+				input: 0,
+				output: 0,
+				cacheRead: 0,
+				cacheWrite: 0,
+				totalTokens: 0,
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+			},
+			stopReason: 'stop',
 			timestamp: Date.now(),
 		});
 		// tool result with text + image (image must survive elide and be restored exactly)
@@ -60,13 +67,17 @@ describe('shake → undo round-trip fidelity (real SessionManager)', () => {
 		const beforeTokens = sumTokens(before.messages);
 
 		// guarded copies of the raw content (must stay untouched forever)
-		const rawAsst1 = structuredClone(sm.getEntry(asst1)!.message.content);
-		const rawTool1 = structuredClone(sm.getEntry(tool1)!.message.content);
+		const rawAsst1 = structuredClone(
+			(sm.getEntry(asst1) as unknown as { message: { content: unknown } }).message.content,
+		);
+		const rawTool1 = structuredClone(
+			(sm.getEntry(tool1) as unknown as { message: { content: unknown } }).message.content,
+		);
 
 		// shake
 		const plan = makePlan(sm.getBranch() as never[], 'elide');
 		expect(plan.length).toBeGreaterThan(0);
-		for (const edit of plan) sm.appendContextEdit(edit.targetId, { content: edit.content });
+		for (const edit of plan) sm.appendContextEdit(edit.targetId, { content: edit.content as never });
 
 		const shaken = sm.buildSessionProjection();
 		expect(JSON.stringify(shaken.messages)).not.toBe(beforeJson); // model sees stickers now
@@ -83,15 +94,23 @@ describe('shake → undo round-trip fidelity (real SessionManager)', () => {
 		expect(readEdit.freed).toBe(rawTokens - stickerTokens);
 
 		// raw entries untouched
-		expect(JSON.stringify(sm.getEntry(asst1)!.message.content)).toBe(JSON.stringify(rawAsst1));
-		expect(JSON.stringify(sm.getEntry(tool1)!.message.content)).toBe(JSON.stringify(rawTool1));
+		expect(JSON.stringify((sm.getEntry(asst1) as unknown as { message: { content: unknown } }).message.content)).toBe(
+			JSON.stringify(rawAsst1),
+		);
+		expect(JSON.stringify((sm.getEntry(tool1) as unknown as { message: { content: unknown } }).message.content)).toBe(
+			JSON.stringify(rawTool1),
+		);
 
 		// undo
 		for (const edit of plan) {
-			const entry = sm.getEntry(edit.targetId)!;
+			const entry = sm.getEntry(edit.targetId) as unknown as {
+				type: string;
+				message?: { content: unknown };
+				content?: unknown;
+			};
 			const content =
 				entry.type === 'message'
-					? (entry.message.content as string | Array<unknown>)
+					? (entry.message!.content as string | Array<unknown>)
 					: (entry.content as string | Array<unknown> | undefined);
 			sm.appendContextEdit(edit.targetId, { content: content as never });
 		}
@@ -101,8 +120,12 @@ describe('shake → undo round-trip fidelity (real SessionManager)', () => {
 		expect(JSON.stringify(after.messages)).toBe(beforeJson); // byte-for-byte
 		expect(after.messages).toHaveLength(before.messages.length);
 		expect(sumTokens(after.messages)).toBe(beforeTokens); // token-identical
-		expect(JSON.stringify(sm.getEntry(asst1)!.message.content)).toBe(JSON.stringify(rawAsst1));
-		expect(JSON.stringify(sm.getEntry(tool1)!.message.content)).toBe(JSON.stringify(rawTool1));
+		expect(JSON.stringify((sm.getEntry(asst1) as unknown as { message: { content: unknown } }).message.content)).toBe(
+			JSON.stringify(rawAsst1),
+		);
+		expect(JSON.stringify((sm.getEntry(tool1) as unknown as { message: { content: unknown } }).message.content)).toBe(
+			JSON.stringify(rawTool1),
+		);
 	});
 
 	test('the patch appends ONLY context_edit entries (no surprise writes to originals)', () => {
@@ -128,22 +151,28 @@ describe('shake → undo round-trip fidelity (real SessionManager)', () => {
 		void tail;
 
 		const entriesBefore = sm.getEntries().length as number;
-		const beforeShake = JSON.stringify(sm.getEntry(t1)!.message.content);
+		const beforeShake = JSON.stringify(
+			(sm.getEntry(t1) as unknown as { message: { content: unknown } }).message.content,
+		);
 
 		const plan = makePlan(sm.getBranch() as never[], 'elide');
 		expect(plan.map((e) => e.targetId)).toContain(t1);
 		expect(plan.map((e) => e.targetId)).not.toContain(t2); // inside the protect window
-		for (const edit of plan) sm.appendContextEdit(edit.targetId, { content: edit.content });
+		for (const edit of plan) sm.appendContextEdit(edit.targetId, { content: edit.content as never });
 
 		const entriesAfterShake = sm.getEntries();
 		const newEntries = entriesAfterShake.slice(entriesBefore);
 		// every appended entry is exactly one context_edit for a plan target
 		expect(newEntries).toHaveLength(plan.length);
 		expect(newEntries.every((e) => e.type === 'context_edit')).toBe(true);
-		expect(newEntries.map((e) => e.targetId).toSorted()).toEqual(plan.map((e) => e.targetId).toSorted());
+		expect((newEntries as Array<{ targetId: string }>).map((e) => e.targetId).toSorted()).toEqual(
+			plan.map((e) => e.targetId).toSorted(),
+		);
 
 		// original message content unchanged, and no stray entries of other types
-		expect(JSON.stringify(sm.getEntry(t1)!.message.content)).toBe(beforeShake);
+		expect(JSON.stringify((sm.getEntry(t1) as unknown as { message: { content: unknown } }).message.content)).toBe(
+			beforeShake,
+		);
 		expect(entriesAfterShake.filter((e) => e.type !== 'context_edit')).toHaveLength(entriesBefore);
 	});
 
@@ -159,11 +188,13 @@ describe('shake → undo round-trip fidelity (real SessionManager)', () => {
 		void tail;
 
 		const before = JSON.stringify(sm.buildSessionProjection().messages);
-		const raw = sm.getEntry(userMsg)!.message.content as Array<{ type: string }>;
+		const raw = (sm.getEntry(userMsg) as unknown as { message: { content: unknown } }).message.content as Array<{
+			type: string;
+		}>;
 
 		const plan = makePlan(sm.getBranch() as never[], 'images');
 		expect(plan.map((e) => e.targetId)).toContain(userMsg);
-		for (const edit of plan) sm.appendContextEdit(edit.targetId, { content: edit.content });
+		for (const edit of plan) sm.appendContextEdit(edit.targetId, { content: edit.content as never });
 
 		const shaken = sm.buildSessionProjection();
 		expect(JSON.stringify(shaken.messages)).not.toBe(before);

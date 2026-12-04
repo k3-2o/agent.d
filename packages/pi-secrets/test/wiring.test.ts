@@ -105,7 +105,7 @@ describe('pi-secrets wiring - single mode (Phase 8)', () => {
 		})) as { message: { role: string; content: string } };
 		expect(userEnd.message.role).toBe('user');
 		expect(userEnd.message.content).not.toContain(SECRET);
-		expect(userEnd.message.content).toContain(placeholder);
+		expect(userEnd.message.content).toContain(placeholder!);
 
 		const safeEnd = await fake.run('message_end', {
 			type: 'message_end',
