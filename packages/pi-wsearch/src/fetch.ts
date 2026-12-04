@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/max-depth, eslint/no-await-in-loop -- sequential network/rendering loops: order and retry state are load-bearing */
 import { ABORT_ERROR } from './config';
 import { cacheKey, CACHE_TTL_HOURS, type TtlCache } from './cache';
 import { normalizeUrl } from './urls';
@@ -41,9 +42,11 @@ export async function fetchPageWithCache(
 	options: FetchPageOptions = {},
 ): Promise<ScrapeResult> {
 	const key = cacheKey(['fetch', 'v3', normalizeUrl(url)]);
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
 	const cached = cache.get(key) as ScrapeResult | undefined;
 	if (cached) return cached;
 
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
 	const stale = cache.peekStale(key) as { value: ScrapeResult; ageHours: number } | undefined;
 	const scrapePage = options.scrapePage ?? scrape;
 	const result = await scrapePage(url, {
@@ -71,7 +74,7 @@ export async function fetchPageWithCache(
 }
 
 function fetchErrorResult(details: FetchDetails): FetchResult {
-	const error = String(details.error ?? 'unknown error');
+	const error = details.error ?? 'unknown error';
 	return {
 		content: [{ type: 'text', text: `WebFetch failed: ${error}` }],
 		details,

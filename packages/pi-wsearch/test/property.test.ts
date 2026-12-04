@@ -88,9 +88,9 @@ describe('fuse properties', () => {
 					const alt = fuse([outcomesFor(id, hits)]);
 					expect(alt).toHaveLength(baseline.length);
 					for (let i = 0; i < baseline.length; i++) {
-						expect(alt[i]!.rrfScore).toBe(baseline[i]!.rrfScore);
-						expect(alt[i]!.finalScore).toBe(baseline[i]!.finalScore);
-						expect(alt[i]!.engines).toEqual([id]);
+						expect(alt[i].rrfScore).toBe(baseline[i].rrfScore);
+						expect(alt[i].finalScore).toBe(baseline[i].finalScore);
+						expect(alt[i].engines).toEqual([id]);
 					}
 				}
 			}),

@@ -141,19 +141,19 @@ describe('parallel search engine', () => {
 		withKey();
 		stubFetch(() => json({ results: [] }));
 		await runEngines({ query: 'q', engines: ['parallel'] });
-		expect(searchBody(calls[0]!).mode).toBe('fast');
-		expect(searchBody(calls[0]!).advanced_settings).toEqual({
+		expect(searchBody(calls[0]).mode).toBe('fast');
+		expect(searchBody(calls[0]).advanced_settings).toEqual({
 			max_results: 8,
 			excerpt_settings: { max_chars_per_result: 2000 },
 		});
-		expect(searchBody(calls[0]!)).not.toHaveProperty('excerpt_settings');
+		expect(searchBody(calls[0])).not.toHaveProperty('excerpt_settings');
 	});
 
 	test('the query travels as one keyword query', async () => {
 		withKey();
 		stubFetch(() => json({ results: [] }));
 		await runEngines({ query: 'postgres connection pooling', engines: ['parallel'] });
-		expect(searchBody(calls[0]!).search_queries).toEqual(['postgres connection pooling']);
+		expect(searchBody(calls[0]).search_queries).toEqual(['postgres connection pooling']);
 	});
 
 	test('at most 8 results are kept', async () => {
@@ -197,9 +197,9 @@ describe('parallel search engine', () => {
 		withKey();
 		stubFetch(() => json({ results: [] }));
 		await runEngines({ query: 'postgres docs site:postgresql.org', engines: ['parallel'] });
-		expect(searchBody(calls[0]!).advanced_settings?.source_policy).toEqual({ include_domains: ['postgresql.org'] });
-		expect(searchBody(calls[0]!).search_queries).toEqual(['postgres docs']);
-		expect(searchBody(calls[0]!)).not.toHaveProperty('source_policy');
+		expect(searchBody(calls[0]).advanced_settings?.source_policy).toEqual({ include_domains: ['postgresql.org'] });
+		expect(searchBody(calls[0]).search_queries).toEqual(['postgres docs']);
+		expect(searchBody(calls[0])).not.toHaveProperty('source_policy');
 	});
 
 	test('parallel hits merge with hits from other engines', async () => {
@@ -210,9 +210,9 @@ describe('parallel search engine', () => {
 			engine: 'tavily',
 			hits: [{ title: 'Shared', url: 'https://shared.example/a', snippet: 's' }],
 		};
-		const fused = fuse([outcome!, other], 'q');
+		const fused = fuse([outcome, other], 'q');
 		expect(fused).toHaveLength(1);
-		expect([...fused[0]!.engines].sort()).toEqual(['parallel', 'tavily']);
+		expect([...fused[0].engines].sort()).toEqual(['parallel', 'tavily']);
 	});
 
 	test('WSEARCH_ENGINES can select parallel alone', async () => {

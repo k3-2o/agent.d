@@ -87,7 +87,7 @@ describe('abort (cooperative signals)', () => {
 					};
 					if (ctrl.aborted) return fail();
 					ctrl.addEventListener('abort', fail, { once: true });
-					void resolve; // never resolves: only the abort releases this attempt
+					// never resolves: only the abort releases this attempt
 				}),
 		};
 		const restore = [

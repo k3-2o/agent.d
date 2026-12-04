@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/max-depth, eslint/no-await-in-loop -- sequential network/rendering loops: order and retry state are load-bearing */
 /**
  * WebSearch + WebFetch only: the deep-research loop and its apparatus were
  * evicted on 2026-10-05; do not add a research surface or nested-LLM path.

@@ -145,36 +145,36 @@ describe('keenable search engine', () => {
 		withKey();
 		stubFetch(() => json({ results: [] }));
 		await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(searchBody(calls[0]!).mode).toBe('pro');
+		expect(searchBody(calls[0]).mode).toBe('pro');
 	});
 
 	test('every request disables cards', async () => {
 		withKey();
 		stubFetch(() => json({ results: [] }));
 		await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(searchBody(calls[0]!).disable_cards).toBe(true);
+		expect(searchBody(calls[0]).disable_cards).toBe(true);
 	});
 
 	test('every request asks for 8 results and caps snippets at 2000', async () => {
 		withKey();
 		stubFetch(() => json({ results: [] }));
 		await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(searchBody(calls[0]!).max_results).toBe(8);
-		expect(searchBody(calls[0]!).snippet_max_length).toBe(2000);
+		expect(searchBody(calls[0]).max_results).toBe(8);
+		expect(searchBody(calls[0]).snippet_max_length).toBe(2000);
 	});
 
 	test('the query travels as one keyword query', async () => {
 		withKey();
 		stubFetch(() => json({ results: [] }));
 		await runEngines({ query: 'postgres connection pooling', engines: ['keenable'] });
-		expect(searchBody(calls[0]!).query).toBe('postgres connection pooling');
+		expect(searchBody(calls[0]).query).toBe('postgres connection pooling');
 	});
 
 	test('the request body is exactly the documented shape', async () => {
 		withKey();
 		stubFetch(() => json({ results: [] }));
 		await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(Object.keys(searchBody(calls[0]!)).sort()).toEqual([
+		expect(Object.keys(searchBody(calls[0])).sort()).toEqual([
 			'disable_cards',
 			'max_results',
 			'mode',
@@ -187,9 +187,9 @@ describe('keenable search engine', () => {
 		withKey();
 		stubFetch(() => json({ results: [] }));
 		await runEngines({ query: 'postgres docs site:postgresql.org', engines: ['keenable'] });
-		expect(searchBody(calls[0]!).site).toBe('postgresql.org');
-		expect(searchBody(calls[0]!).query).toBe('postgres docs');
-		expect(Object.keys(searchBody(calls[0]!)).sort()).toEqual([
+		expect(searchBody(calls[0]).site).toBe('postgresql.org');
+		expect(searchBody(calls[0]).query).toBe('postgres docs');
+		expect(Object.keys(searchBody(calls[0])).sort()).toEqual([
 			'disable_cards',
 			'max_results',
 			'mode',
@@ -250,9 +250,9 @@ describe('keenable search engine', () => {
 			engine: 'tavily',
 			hits: [{ title: 'Shared', url: 'https://shared.example/a', snippet: 's' }],
 		};
-		const fused = fuse([outcome!, other], 'q');
+		const fused = fuse([outcome, other], 'q');
 		expect(fused).toHaveLength(1);
-		expect([...fused[0]!.engines].sort()).toEqual(['keenable', 'tavily']);
+		expect([...fused[0].engines].sort()).toEqual(['keenable', 'tavily']);
 	});
 
 	test('WSEARCH_ENGINES can select keenable alone', async () => {

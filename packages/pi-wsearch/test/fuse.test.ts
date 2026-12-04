@@ -242,7 +242,7 @@ describe('fuse', () => {
 			finalScore: 1 - i * 0.1,
 			junk: false,
 		}));
-		const out = diversifyByHost(hits as any, 2);
+		const out = diversifyByHost(hits, 2);
 		expect(out.length).toBe(2);
 		// a second host gets through
 		const mixed = [
@@ -262,12 +262,12 @@ describe('fuse', () => {
 				latencyMs: 1,
 			},
 		];
-		const fused = fuse(outcomes as any, 'pgvector halfvec');
+		const fused = fuse(outcomes, 'pgvector halfvec');
 		const exact = fused.find((r) => r.url.includes('b.com'))!;
 		const generic = fused.find((r) => r.url.includes('a.com'))!;
 		expect(exact.finalScore).toBeGreaterThan(generic.finalScore);
 		// same inputs without a query: RRF order is preserved (rank 2 both => insertion)
-		const noQuery = fuse(outcomes as any);
+		const noQuery = fuse(outcomes);
 		expect(noQuery[0].url).toBe('https://a.com/generic');
 	});
 	test('near-duplicate titles collapse into one result and merge engines', () => {
@@ -288,7 +288,7 @@ describe('fuse', () => {
 				latencyMs: 1,
 			},
 		];
-		const fused = fuse(outcomes as any);
+		const fused = fuse(outcomes);
 		expect(fused.length).toBe(2);
 		const twin = fused.find((r) => r.url.includes('news.example.com') || r.url.includes('mirror.example.org'))!;
 		expect(twin.engines).toContain('a');
@@ -314,7 +314,7 @@ describe('fuse', () => {
 				latencyMs: 1,
 			},
 		];
-		const fused = fuse(outcomes as any);
+		const fused = fuse(outcomes);
 		const twin = fused.find((r) => r.url.includes('news.example.com'))!;
 		const clean = fused.find((r) => r.url.includes('distinct.example.com'))!;
 		expect(twin.twinHosts).toBe(1);
@@ -333,7 +333,7 @@ describe('fuse', () => {
 			},
 			{ engine: 'tavily', hits: [mkHit('https://example.com/a', 'tavily', 'Same Title Here', long)], latencyMs: 1 },
 		];
-		const fused = fuse(outcomes as any);
+		const fused = fuse(outcomes);
 		expect(fused).toHaveLength(1);
 		expect(fused[0].twinHosts).toBe(0);
 		expect(fused[0].finalScore).toBe(Math.round((2 / 61 + 0.003) * 1e5) / 1e5);
@@ -354,7 +354,7 @@ describe('fuse', () => {
 				latencyMs: 1,
 			},
 		];
-		const fused = fuse(outcomes as any);
+		const fused = fuse(outcomes);
 		const ring = fused.find((r) => r.url.includes('one.example.com'))!;
 		const clean = fused.find((r) => r.url.includes('clean.example.com'))!;
 		expect(ring.twinHosts).toBe(3);
@@ -369,7 +369,7 @@ describe('fuse', () => {
 			{ engine: 'a', hits: [mkHit('https://a.example.com/x', 'a', 'SQLite Guide Guide Guide')], latencyMs: 1 },
 			{ engine: 'b', hits: [mkHit('https://b.example.com/y', 'b', 'Rust Guide Guide Guide Guide')], latencyMs: 1 },
 		];
-		const fused = fuse(outcomes as any);
+		const fused = fuse(outcomes);
 		expect(fused.length).toBe(2);
 	});
 	test('coverageLow flags stuffed winners: set covered, hit not', () => {

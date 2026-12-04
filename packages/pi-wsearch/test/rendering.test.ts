@@ -17,7 +17,7 @@ const esc = (n: number, s: string) => `\u001b[${n}m${s}${reset}`;
 const SIZE: Record<string, number> = { dim: 2, accent: 31, muted: 90, warning: 33, toolOutput: 96 };
 /** Fake theme: distinct real SGR per style key. */
 const theme = {
-	fg: (code: string, s: string) => (code in SIZE ? esc(SIZE[code]!, s) : s),
+	fg: (code: string, s: string) => (code in SIZE ? esc(SIZE[code], s) : s),
 	bold: (s: string) => esc(1, s),
 	italic: (s: string) => esc(3, s),
 } as never;
@@ -42,9 +42,7 @@ function tools(): Record<string, CompiledTool> {
 }
 
 const render = (t: CompiledTool, text: string, expanded: boolean, width = 60): string[] =>
-	(
-		t.renderResult({ content: [{ type: 'text', text }] }, { expanded }, theme) as { render(w: number): string[] }
-	).render(width);
+	t.renderResult({ content: [{ type: 'text', text }] }, { expanded }, theme).render(width);
 
 /** Strip SGR (and any fake markers) back to plain text. */
 const ANSI = new RegExp(String.fromCharCode(27) + '\\[[0-9;]*m', 'g');

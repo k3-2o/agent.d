@@ -48,6 +48,7 @@ class ProviderPicker implements Component {
 	private searchInput = new Input({ placeholder: 'Filter', placeholderStyle: (t) => this.theme.fg('dim', t) });
 	private cached: string[] | undefined;
 
+	// oxlint-disable-next-line eslint/max-params -- dependency-injection constructor
 	constructor(
 		private tui: { requestRender(): void },
 		private theme: Theme,
@@ -148,8 +149,8 @@ async function pickProvider(
 	return ctx.ui.custom<string | undefined>(
 		(tui, theme, _kb, done) =>
 			new ProviderPicker(
-				tui as any,
-				theme as any,
+				tui,
+				theme,
 				picks,
 				title,
 				(id) => done(id),
@@ -177,7 +178,7 @@ export async function handleLogin(ctx: ExtensionCommandContext, name?: string): 
 	if (!provider) {
 		const st = keyStatus();
 		const rowOrigins = keyOrigins();
-		const picks = sortProviders(PROVIDERS).map((p) => providerPick(p, !!st[p.id], rowOrigins[p.id]));
+		const picks = sortProviders(PROVIDERS).map((p) => providerPick(p, st[p.id], rowOrigins[p.id]));
 		const pickedId = await pickProvider(ctx, 'Select provider to configure:', picks);
 		provider = pickedId ? providerById(pickedId) : undefined;
 		if (!provider) {
@@ -213,7 +214,7 @@ export async function handleLogin(ctx: ExtensionCommandContext, name?: string): 
 }
 
 export async function handleLogout(ctx: ExtensionCommandContext, name?: string): Promise<void> {
-	const interactive = (): boolean => !!(ctx.hasUI && ctx.mode !== 'print');
+	const interactive = (): boolean => ctx.hasUI && ctx.mode !== 'print';
 	const origins = keyOrigins();
 	const armed = PROVIDERS.filter((p) => origins[p.id]);
 	let provider = providerById(name);

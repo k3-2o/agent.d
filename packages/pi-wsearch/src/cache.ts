@@ -27,6 +27,7 @@ export class TtlCache {
 		this.loaded = true;
 		try {
 			if (!existsSync(this.file)) return;
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
 			const raw = JSON.parse(readFileSync(this.file, 'utf8')) as {
 				entries?: Record<string, Entry>;
 				order?: string[];
@@ -73,7 +74,7 @@ export class TtlCache {
 
 	/** Entry valid while unexpired; corrupt exp (poisoned store) counts as
 	 * expired, never "never expires". */
-	get(key: string): unknown | undefined {
+	get(key: string): unknown {
 		this.ensureLoaded();
 		const e = this.entries.get(key);
 		if (!e || e.exp < Date.now()) return undefined;

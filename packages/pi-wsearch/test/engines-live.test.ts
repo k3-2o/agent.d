@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { expect, test } from 'bun:test';
 import { keyStatus } from '../src/config';
 import { runEngines } from '../src/engines';
 

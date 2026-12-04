@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resetConfigCache } from '../src/config';
 import { ABORT_ERROR } from '../src/config';
-import { remoteChain, stubReader, type Reader, type RemoteDoc, type RemoteRenderer } from '../src/transport';
+import { remoteChain, stubReader, type Reader, type RemoteRenderer } from '../src/transport';
 
 const savedFetch = globalThis.fetch;
 const savedSetTimeout = globalThis.setTimeout;
@@ -159,7 +159,7 @@ describe('parallel extract reader', () => {
 		stubFetch(() => json({ results: [{ url: PAGE, full_content: overGate }] }));
 		await remoteChain(new URL(PAGE), undefined, USABLE);
 		expect(calls[0]?.url).toBe('https://api.parallel.ai/v1/extract');
-		const body = JSON.parse(calls[0]!.init.body) as {
+		const body = JSON.parse(calls[0].init.body) as {
 			urls: string[];
 			advanced_settings: { full_content: { max_chars_per_result: number } };
 		};

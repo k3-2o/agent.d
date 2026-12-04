@@ -79,11 +79,10 @@ describe('scrape', () => {
 		expect(body).toContain('beta body text');
 	});
 	test('sliceSections produces outline + capped sections', () => {
-		const { title, text } = extractHtml(
+		const { text } = extractHtml(
 			`<h1>Alpha</h1><p>lot of text about alpha alpha alpha alpha alpha</p><h2>Beta</h2><p>beta text here</p>`,
 		);
 		const { outline, sections } = sliceSections(text, 3000);
-		void title;
 		expect(outline).toContain('Alpha');
 		expect(sections.length).toBeGreaterThanOrEqual(2);
 	});
@@ -257,7 +256,7 @@ describe('scrape', () => {
 				hits: [{ title: 'Hit', url: 'https://a.com/x', snippet: 'good' }],
 			},
 		];
-		const f = fuse(outcomes as never, 'q');
+		const f = fuse(outcomes, 'q');
 		const engines = [...new Set(f.flatMap((r) => r.engines))];
 		expect(engines).toEqual(['good']); // problem engines contribute nothing and are invisible
 	});

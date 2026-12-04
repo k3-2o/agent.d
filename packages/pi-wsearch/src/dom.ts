@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/max-depth, eslint/no-await-in-loop -- sequential network/rendering loops: order and retry state are load-bearing */
 import { parse } from 'parse5';
 import { adapter } from 'parse5-htmlparser2-tree-adapter';
 import { parseDocument } from 'htmlparser2';
@@ -19,7 +20,7 @@ function isKatex(n: DomNode): boolean {
 }
 
 function toDom(html: string): DomNode {
-	return parse(html, { treeAdapter: adapter }) as unknown as DomNode;
+	return parse(html, { treeAdapter: adapter });
 }
 
 function inlineOf(n: DomNode): string {
@@ -251,9 +252,11 @@ function jsonLdDate(nodes: DomNode[]): string | undefined {
 		}
 		if (typeof value === 'object' && value !== null) {
 			for (const key of DATE_KEYWORDS) {
+				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
 				const hit = pickIsoDate((value as Record<string, unknown>)[key]);
 				if (hit) return hit;
 			}
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
 			for (const v of Object.values(value as Record<string, unknown>)) {
 				const hit = walk(v);
 				if (hit) return hit;
@@ -268,7 +271,9 @@ function jsonLdDate(nodes: DomNode[]): string | undefined {
 				try {
 					const hit = walk(JSON.parse(n.data ?? ''));
 					if (hit) return hit;
-				} catch {}
+				} catch {
+					// malformed embedded JSON: skip
+				}
 			}
 		}
 		for (const c of n.children ?? []) {
@@ -292,7 +297,7 @@ export interface HeadScan {
 export function headScan(html: string): HeadScan {
 	let doc: DomNode;
 	try {
-		doc = parseDocument(html) as unknown as DomNode;
+		doc = parseDocument(html);
 	} catch {
 		const title = /<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1]?.trim()?.slice(0, 200) ?? '';
 		return { title };

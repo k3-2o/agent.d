@@ -120,7 +120,7 @@ function stripComment(v: string): string {
 		if (c === '\\' && (inS || inD)) i++;
 		else if (c === "'" && !inD) inS = !inS;
 		else if (c === '"' && !inS) inD = !inD;
-		else if (c === '#' && !inS && !inD && (i === 0 || /\s/.test(v[i - 1] as string))) return v.slice(0, i);
+		else if (c === '#' && !inS && !inD && (i === 0 || /\s/.test(v[i - 1]))) return v.slice(0, i);
 	}
 	return v;
 }

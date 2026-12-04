@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/max-depth, eslint/no-await-in-loop -- sequential network/rendering loops: order and retry state are load-bearing */
 /**
  * Transport for WebFetch: UA-rotating local HTTP + the key-gated reader
  * backends. Text processing lives in scrape.ts (one-way import). SSRF: every
@@ -128,6 +129,7 @@ function parseRetryAfter(value: string | null): number {
 }
 
 function waitAbortable(ms: number, signal?: AbortSignal): Promise<void> {
+	// oxlint-disable-next-line typescript/consistent-return -- promise executor resolves/rejects on all paths
 	return new Promise((resolve, reject) => {
 		if (signal?.aborted) return reject(new Error(ABORT_ERROR));
 		const onAbort = () => {
@@ -183,7 +185,7 @@ const CP1252_REV = new Map([
 function repairMojibake(text: string): string {
 	try {
 		const bytes = new Uint8Array(
-			[...text].map((c) => {
+			Array.from(text).map((c) => {
 				const cp = c.codePointAt(0)!;
 				return cp < 256 ? cp : (CP1252_REV.get(cp) ?? 0x3f);
 			}),
@@ -217,8 +219,8 @@ function decodeBody(bytes: Uint8Array, contentType: string): string {
 export async function readBodyBounded(res: Response, maxBytes: number): Promise<Uint8Array> {
 	const declared = Number(res.headers.get('content-length') ?? 0);
 	if (declared > maxBytes) throw new Error('page too large');
-	const reader = res.body?.getReader();
-	if (!reader) {
+	const bodyReader = res.body?.getReader();
+	if (!bodyReader) {
 		const buf = await res.arrayBuffer();
 		if (buf.byteLength > maxBytes) throw new Error('page too large');
 		return new Uint8Array(buf);
@@ -226,11 +228,11 @@ export async function readBodyBounded(res: Response, maxBytes: number): Promise<
 	const chunks: Uint8Array[] = [];
 	let size = 0;
 	for (;;) {
-		const { done, value } = await reader.read();
+		const { done, value } = await bodyReader.read();
 		if (done) break;
 		size += value.byteLength;
 		if (size > maxBytes) {
-			await reader.cancel();
+			await bodyReader.cancel();
 			throw new Error('page too large');
 		}
 		chunks.push(value);
@@ -291,7 +293,7 @@ export async function localFetch(
 				if (isPrivateHost(next.hostname)) throw new Error('private/loopback address rejected (redirect)');
 				current = next;
 			}
-			const final = res!;
+			const final = res;
 			if (final.status === 304 && attempt === 0) {
 				done();
 				return { body: '', contentType: '', validators: validators ?? {}, notModified: true };
@@ -377,6 +379,7 @@ async function readJson<T>(
 ): Promise<T> {
 	const res = await fetch(url, { method: init.method, headers: init.headers, body: init.body, signal: ctrl });
 	if (!res.ok) throw new Error(`HTTP ${res.status}`);
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
 	return (await res.json()) as T;
 }
 
@@ -400,6 +403,7 @@ const READER_KEYS: Partial<Record<RemoteRenderer, string>> = {
 
 function readerKey(id: RemoteRenderer): string | undefined {
 	const field = READER_KEYS[id] ?? `${id}Key`;
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
 	return getConfig()[field as keyof ReturnType<typeof getConfig>] as string | undefined;
 }
 
@@ -415,11 +419,12 @@ const READERS: Record<RemoteRenderer, Reader> = {
 	firecrawl: reader(READER_TIMEOUT.firecrawl, async (url, key, ctrl) => {
 		const res = await fetch('https://api.firecrawl.dev/v2/scrape', {
 			method: 'POST',
-			headers: { Authorization: `Bearer ${key!}`, 'Content-Type': 'application/json' },
+			headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
 			body: JSON.stringify({ url: url.toString(), formats: ['markdown'], onlyMainContent: true, timeout: 45000 }),
 			signal: ctrl,
 		});
 		if (!res.ok) throw new Error(`firecrawl HTTP ${res.status}`);
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
 		const d = (await res.json()) as {
 			success?: boolean;
 			data?: { markdown?: string; metadata?: { title?: string } };
@@ -441,7 +446,7 @@ const READERS: Record<RemoteRenderer, Reader> = {
 			'https://api.tavily.com/extract',
 			{
 				method: 'POST',
-				headers: { Authorization: `Bearer ${key!}`, Accept: 'application/json', 'Content-Type': 'application/json' },
+				headers: { Authorization: `Bearer ${key}`, Accept: 'application/json', 'Content-Type': 'application/json' },
 				body: JSON.stringify({ urls: [url.toString()], extract_depth: 'basic', format: 'markdown' }),
 			},
 			ctrl,
@@ -463,7 +468,7 @@ const READERS: Record<RemoteRenderer, Reader> = {
 			'https://api.exa.ai/contents',
 			{
 				method: 'POST',
-				headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-api-key': key! },
+				headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'x-api-key': key },
 				body: JSON.stringify({ urls: [url.toString()], text: { maxCharacters: 12000 } }),
 			},
 			ctrl,
@@ -493,7 +498,7 @@ const READERS: Record<RemoteRenderer, Reader> = {
 			'https://kagi.com/api/v0/summarize',
 			{
 				method: 'POST',
-				headers: { Authorization: `Bot ${key!}`, 'Content-Type': 'application/json' },
+				headers: { Authorization: `Bot ${key}`, 'Content-Type': 'application/json' },
 				body: JSON.stringify({ url: url.toString(), summary_type: 'takeaway' }),
 			},
 			ctrl,
@@ -511,7 +516,7 @@ const READERS: Record<RemoteRenderer, Reader> = {
 			'https://api.fetch.tinyfish.ai',
 			{
 				method: 'POST',
-				headers: { 'X-API-Key': key!, 'Content-Type': 'application/json' },
+				headers: { 'X-API-Key': key, 'Content-Type': 'application/json' },
 				body: JSON.stringify({ urls: [url.toString()] }),
 			},
 			ctrl,
@@ -525,15 +530,14 @@ const READERS: Record<RemoteRenderer, Reader> = {
 			'https://scrape.serper.dev/',
 			{
 				method: 'POST',
-				headers: { 'X-API-KEY': key!, 'Content-Type': 'application/json' },
+				headers: { 'X-API-KEY': key, 'Content-Type': 'application/json' },
 				body: JSON.stringify({ url: url.toString(), includeMarkdown: true }),
 			},
 			ctrl,
 		);
-		const data = (typeof d.data === 'object' && d.data ? (d.data as Record<string, unknown>) : {}) as Record<
-			string,
-			unknown
-		>;
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
+		const data = typeof d.data === 'object' && d.data ? (d.data as Record<string, unknown>) : {};
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
 		const md = (typeof data.markdown === 'string' ? data.markdown : (d.markdown ?? d.text ?? '')) as string | undefined;
 		const markdown = (md ?? '').trim();
 		if (markdown.length < 100) throw new Error('serper scrape returned no usable content');
@@ -544,7 +548,7 @@ const READERS: Record<RemoteRenderer, Reader> = {
 			'https://ydc-index.io/v1/contents',
 			{
 				method: 'POST',
-				headers: { 'X-API-Key': key!, 'Content-Type': 'application/json' },
+				headers: { 'X-API-Key': key, 'Content-Type': 'application/json' },
 				body: JSON.stringify({ urls: [url.toString()], formats: ['markdown'] }),
 			},
 			ctrl,
@@ -561,7 +565,7 @@ const READERS: Record<RemoteRenderer, Reader> = {
 			'https://api.parallel.ai/v1/extract',
 			{
 				method: 'POST',
-				headers: { 'x-api-key': key!, 'Content-Type': 'application/json' },
+				headers: { 'x-api-key': key, 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					urls: [url.toString()],
 					advanced_settings: { full_content: { max_chars_per_result: 50_000 } },
@@ -587,7 +591,7 @@ const READERS: Record<RemoteRenderer, Reader> = {
 		q.searchParams.set('max_chars', '50000');
 		const d = await readJson<{ title?: string | null; content?: string }>(
 			q.toString(),
-			{ method: 'GET', headers: { 'X-API-Key': key! } },
+			{ method: 'GET', headers: { 'X-API-Key': key } },
 			ctrl,
 		);
 		if (!d?.content?.trim()) throw new Error('keenable fetch returned no content');
@@ -615,6 +619,7 @@ function readerOrder(): RemoteRenderer[] {
 		for (const s of raw.split(',')) {
 			const t = s.trim().toLowerCase();
 			if (!t) continue;
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
 			if (Object.hasOwn(READERS, t)) kept.push(t as RemoteRenderer);
 		}
 		if (kept.length) return kept;
@@ -622,9 +627,9 @@ function readerOrder(): RemoteRenderer[] {
 	return REMOTE_ORDER;
 }
 
-export function stubReader(id: RemoteRenderer, reader: Reader): () => void {
+export function stubReader(id: RemoteRenderer, impl: Reader): () => void {
 	const saved = READERS[id];
-	READERS[id] = reader;
+	READERS[id] = impl;
 	return () => {
 		READERS[id] = saved;
 	};
@@ -644,10 +649,10 @@ export async function remoteChain(
 	for (const id of order) {
 		if (signal?.aborted) return { ok: false, aborted: true, error: ABORT_ERROR };
 		if (!readerAvailable(id)) continue;
-		const reader = READERS[id];
-		const { ctrl, done } = withTimeout(id, reader.timeoutMs, signal);
+		const active = READERS[id];
+		const { ctrl, done } = withTimeout(id, active.timeoutMs, signal);
 		try {
-			const doc = await reader.read(url, readerKey(id) ?? '', ctrl.signal);
+			const doc = await active.read(url, readerKey(id) ?? '', ctrl.signal);
 			if (!usable(doc.markdown)) continue;
 			return { ok: true, doc: { ...doc, renderer: id } };
 		} catch (e) {

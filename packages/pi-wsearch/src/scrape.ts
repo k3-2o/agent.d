@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/max-depth, eslint/no-await-in-loop -- sequential network/rendering loops: order and retry state are load-bearing */
 /**
  * Fetch orchestration: URL validation, GitHub README shortcuts, local
  * extraction, archive.org fallback for dead pages, reader chain dispatch.
@@ -206,6 +207,7 @@ async function archivedFetch(
 			headers: { Accept: 'application/json' },
 		});
 		if (res.ok) {
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
 			const d = (await res.json()) as {
 				archived_snapshots?: { closest?: { url?: string; status?: string; timestamp?: string } };
 			};

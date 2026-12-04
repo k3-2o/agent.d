@@ -85,6 +85,7 @@ export function colorizedResult(text: string, theme: Theme): string {
 }
 
 export function resultText(result: { content: { type: string; text?: string }[] }): string {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
 	return (result.content[0] as { type: string; text: string } | undefined)?.text ?? '';
 }
 

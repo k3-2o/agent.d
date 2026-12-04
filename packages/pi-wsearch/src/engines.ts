@@ -336,6 +336,7 @@ async function request<T>(
 			const txt = await res.text().catch(() => '');
 			throw new Error(`HTTP ${res.status}: ${txt.slice(0, 160)}`);
 		}
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
 		return (await res.json()) as T;
 	} finally {
 		clearTimeout(t);
@@ -363,7 +364,7 @@ function parseEngineList(raw: string | undefined): EngineName[] | undefined {
 	for (const s of raw.split(',')) {
 		const t = s.trim().toLowerCase();
 		if (!t) continue;
-		if (Object.hasOwn(ENGINES, t)) out.push(t as EngineName);
+		if (Object.hasOwn(ENGINES, t)) out.push(t);
 	}
 	return out.length ? out : undefined;
 }
@@ -378,9 +379,7 @@ export function clearDeadEngines(): void {
 export async function runEngines(opts: SearchOptions): Promise<EngineOutcome[]> {
 	const cfg = getConfig();
 	const wanted = opts.engines ?? parseEngineList(cfg.searchEngines);
-	const selected = Object.entries(ENGINES).filter(
-		([id, def]) => !!cfg[def.key] && (!wanted || wanted.includes(id as EngineName)),
-	);
+	const selected = Object.entries(ENGINES).filter(([id, def]) => !!cfg[def.key] && (!wanted || wanted.includes(id)));
 	const chosen = selected.filter(([id]) => !deadEngines.has(id));
 	if (chosen.length === 0) {
 		// selected-but-dead means KEYS EXIST and the engines were temp-banned
@@ -398,6 +397,7 @@ export async function runEngines(opts: SearchOptions): Promise<EngineOutcome[]> 
 			let hits: SearchHit[] = [];
 			let error: string | undefined;
 			try {
+				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
 				hits = await def.search(cfg[def.key] as string, opts, opts.signal);
 			} catch (e) {
 				error = sanitizeError(e);

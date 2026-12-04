@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/max-depth, eslint/no-await-in-loop -- sequential network/rendering loops: order and retry state are load-bearing */
 /**
  * Pure text pipeline: entity decoding, HTML → block text, junk/boilerplate
  * filters, section slicing. No I/O and no config — every function maps text

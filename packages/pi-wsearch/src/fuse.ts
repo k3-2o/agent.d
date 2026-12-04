@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/max-depth, eslint/no-await-in-loop -- sequential network/rendering loops: order and retry state are load-bearing */
 import type { EngineOutcome, SearchHit } from './engines';
 import { isJunk, normalizeUrl, hostOf } from './urls';
 

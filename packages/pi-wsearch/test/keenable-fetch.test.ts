@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resetConfigCache } from '../src/config';
 import { ABORT_ERROR } from '../src/config';
-import { remoteChain, stubReader, type Reader, type RemoteDoc, type RemoteRenderer } from '../src/transport';
+import { remoteChain, stubReader, type Reader, type RemoteRenderer } from '../src/transport';
 
 const savedFetch = globalThis.fetch;
 const savedSetTimeout = globalThis.setTimeout;
@@ -173,7 +173,7 @@ describe('keenable fetch reader', () => {
 		withChain('keenable');
 		stubFetch(() => json({ content: overGate }));
 		await remoteChain(new URL(PAGE), undefined, USABLE);
-		const call = calls[0]!;
+		const call = calls[0];
 		const url = new URL(call.url);
 		expect(url.origin + url.pathname).toBe('https://api.keenable.ai/v1/fetch');
 		expect(url.searchParams.get('url')).toBe(PAGE);

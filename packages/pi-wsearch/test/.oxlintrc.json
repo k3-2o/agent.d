@@ -1,0 +1,7 @@
+{
+	"rules": {
+		"typescript/no-unsafe-type-assertion": "off",
+		"typescript/await-thenable": "off",
+		"typescript/unbound-method": "off"
+	}
+}
