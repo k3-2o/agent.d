@@ -88,6 +88,7 @@ describe('tool lifecycle', () => {
 			hasUI: true,
 			ui,
 		} as never);
+		// oxlint-disable-next-line eslint/no-await-in-loop -- polling the async mount: sequential by nature
 		for (let i = 0; i < 5 && !isMounted(); i++) await sleep(2);
 		expect(isMounted()).toBe(true);
 		controller.abort();
@@ -104,6 +105,7 @@ describe('tool lifecycle', () => {
 			hasUI: true,
 			ui,
 		} as never);
+		// oxlint-disable-next-line eslint/no-await-in-loop -- polling the async mount: sequential by nature
 		for (let i = 0; i < 5 && !isMounted(); i++) await sleep(2);
 		finish(null);
 		const res = await exec;
@@ -118,6 +120,7 @@ describe('tool lifecycle', () => {
 			hasUI: true,
 			ui,
 		} as never);
+		// oxlint-disable-next-line eslint/no-await-in-loop -- polling the async mount: sequential by nature
 		for (let i = 0; i < 5 && !isMounted(); i++) await sleep(2);
 		expect(notifications).toEqual([['ask: waiting for your answer...', 'info']]);
 		finish({ results: [{ id: 'a', selectedLabels: ['SQLite'] }] });

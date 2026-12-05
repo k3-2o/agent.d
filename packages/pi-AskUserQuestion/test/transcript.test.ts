@@ -7,6 +7,67 @@ import { plainTheme } from './helpers';
 
 const def = createAskUserQuestionDefinition();
 
+function rowsOf(args: unknown, width = 60): string[] {
+	return (
+		(
+			def.renderCall!(args as never, plainTheme, {} as never) as {
+				render(w: number): readonly string[];
+			}
+		)
+			.render(width)
+		)
+			.map((line) => line.trimEnd());
+}
+
+function question(id: string, header: string | undefined, optionCount: number, multi = false) {
+	return {
+		id,
+		...(header ? { header } : {}),
+		question: `Q ${id}?`,
+		multi,
+		options: Array.from({ length: optionCount }, (_, index) => ({ label: `${id}${index}` })),
+	};
+}
+
+function barCount(lines: string[]): number {
+	return lines.filter((line) => line.includes('\u2500')).length;
+}
+
+function bar(id: string, index: number) {
+	return {
+		id,
+		header: `h${index}`,
+		question: `Question ${index}?`,
+		options: [{ label: `${index}a` }, { label: `${index}b` }],
+	};
+}
+
+function withLongDescription(description: string): string[] {
+	const component = def.renderCall!(
+		{
+			questions: [{ id: 'q1', header: 'Q?', question: 'Q?', options: [{ label: 'A', description }] }],
+		},
+		plainTheme,
+		{} as never,
+	) as { render(width: number): readonly string[] };
+	return component
+		.render(40)
+		.map((line) => line.trimEnd())
+		.filter((line) => line.startsWith('    \u21b3 ') || /^ {6}\S/.test(line));
+}
+
+function contextFor(state: AskRendererState, invalidate: () => void = () => {}) {
+	return { state, invalidate } as never;
+}
+
+function bars(rows: string[]): number {
+	return rows.filter((line) => line.startsWith('\u2500\u2500 [')).length;
+}
+
+function options(rows: string[]): number {
+	return rows.filter((line) => /^ {2}([^\u2500])/.test(line)).length;
+}
+
 function renderCount(component: { render(width: number): readonly string[] }, needle: string): number {
 	const lines = component.render(120);
 	return lines.join('\n').split(needle).length - 1;
@@ -312,7 +373,6 @@ describe('renderCall stays pure', () => {
 				],
 			},
 		};
-		const contextFor = (state: AskRendererState, invalidate: () => void = () => {}) => ({ state, invalidate }) as never;
 
 		test('renderResult shows the answer line on first arrival, then nothing once the menu paints it', async () => {
 			let invalidations = 0;
@@ -549,19 +609,6 @@ describe('option descriptions', () => {
 });
 
 describe('description row budget', () => {
-	const withLongDescription = (description: string) => {
-		const component = def.renderCall!(
-			{
-				questions: [{ id: 'q1', header: 'Q?', question: 'Q?', options: [{ label: 'A', description }] }],
-			},
-			plainTheme,
-			{} as never,
-		) as { render(width: number): readonly string[] };
-		return component
-			.render(40)
-			.map((line) => line.trimEnd())
-			.filter((line) => line.startsWith('    \u21b3 ') || /^ {6}\S/.test(line));
-	};
 
 	test('a description that needs 3 rows is capped at 2', () => {
 		const rows = withLongDescription(
@@ -582,29 +629,13 @@ describe('description row budget', () => {
 });
 
 describe('question divider bars', () => {
-	const rowsOf = (args: unknown, width = 60) =>
-		(
-			def.renderCall!(args as never, plainTheme, {} as never) as {
-				render(w: number): readonly string[];
-			}
-		)
-			.render(width)
-			.map((line) => line.trimEnd());
 
-	const question = (id: string, header: string | undefined, options: number, multi = false) => ({
-		id,
-		...(header ? { header } : {}),
-		question: `Q ${id}?`,
-		multi,
-		options: Array.from({ length: options }, (_, index) => ({ label: `${id}${index}` })),
-	});
 
-	const barCount = (lines: string[]) => lines.filter((line) => line.includes('\u2500')).length;
 
 	test('two questions draw one labelled bar each', () => {
 		const lines = rowsOf({ questions: [question('q1', 'mood', 4), question('q2', 'focus', 4)] });
-		const bars = lines.filter((line) => line.startsWith('\u2500\u2500 ['));
-		expect(bars).toEqual([
+		const labelled = lines.filter((line) => line.startsWith('\u2500\u2500 ['));
+		expect(labelled).toEqual([
 			`\u2500\u2500 [mood] ${'\u2500'.repeat(60 - 10)}`,
 			`\u2500\u2500 [focus] ${'\u2500'.repeat(60 - 11)}`,
 		]);
@@ -661,14 +692,6 @@ describe('question divider bars', () => {
 });
 
 describe('question line scope', () => {
-	const rowsOf = (args: unknown, width = 60) =>
-		(
-			def.renderCall!(args as never, plainTheme, {} as never) as {
-				render(w: number): readonly string[];
-			}
-		)
-			.render(width)
-			.map((line) => line.trimEnd());
 
 	const twoQuestions = {
 		questions: [
@@ -754,8 +777,6 @@ describe('render paths', () => {
 	});
 
 	test('both forms keep the same bars and options', () => {
-		const bars = (rows: string[]) => rows.filter((line) => line.startsWith('\u2500\u2500 [')).length;
-		const options = (rows: string[]) => rows.filter((line) => /^ {2}([^\u2500])/.test(line)).length;
 		const pending = callRows();
 		const painted = callRows({ stashed: answered, permanent: true });
 		expect(bars(pending)).toBe(2);
@@ -832,21 +853,7 @@ describe('render paths', () => {
 });
 
 describe('spec scenarios re-probed against reality', () => {
-	const rowsOf = (args: unknown, width = 60) =>
-		(
-			def.renderCall!(args as never, plainTheme, {} as never) as {
-				render(w: number): readonly string[];
-			}
-		)
-			.render(width)
-			.map((line) => line.trimEnd());
 
-	const bar = (id: string, index: number) => ({
-		id,
-		header: `h${index}`,
-		question: `Question ${index}?`,
-		options: [{ label: `${index}a` }, { label: `${index}b` }],
-	});
 
 	test('five questions draw five bars', () => {
 		const rows = rowsOf({ questions: [1, 2, 3, 4, 5].map((n) => bar(`q${n}`, n)) });
@@ -900,14 +907,6 @@ describe('spec scenarios re-probed against reality', () => {
 });
 
 describe('single question uses the same design', () => {
-	const rowsOf = (args: unknown, width = 60) =>
-		(
-			def.renderCall!(args as never, plainTheme, {} as never) as {
-				render(w: number): readonly string[];
-			}
-		)
-			.render(width)
-			.map((line) => line.trimEnd());
 
 	test('a lone question is opened by a bar and does not repeat its header inline', () => {
 		const rows = rowsOf({

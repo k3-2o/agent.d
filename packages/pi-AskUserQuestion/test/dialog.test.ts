@@ -3,9 +3,38 @@ import { visibleWidth } from '@earendil-works/pi-tui';
 import { componentFor } from '../src/dialog';
 import { executeWith, plainTheme, send, textOf } from './helpers';
 
-function single(question: unknown) {
+function single(option: unknown) {
 	return {
-		questions: [question],
+		questions: [option],
+	};
+}
+
+function join(lines: readonly string[]): string {
+	return lines.join('\n');
+}
+
+function renderOf(questions: unknown[], width = 60) {
+	const component = componentFor(questions as never, {
+		tui: { requestRender: () => {} } as never,
+		theme: plainTheme,
+		done: () => {},
+	});
+	return {
+		rows: component.render(width).map((line) => line.trimEnd()),
+		dispose: () => component.dispose(),
+	};
+}
+
+function question(multi: boolean) {
+	return {
+		id: 'q1',
+		header: 'Q?',
+		question: 'Q?',
+		multi,
+		options: [
+			{ label: 'A', description: 'Embedded, no server to operate at all' },
+			{ label: 'B', description: 'Needs a running server you operate' },
+		],
 	};
 }
 
@@ -131,7 +160,6 @@ describe('dialog interactions', () => {
 				send(component, 'enter'); // submit
 			},
 		);
-		const join = (lines: readonly string[]) => lines.join('\n');
 		expect(join(first)).toContain('Type of work');
 		expect(join(first)).toContain('Starting point');
 		expect(join(first)).toContain('Timeline');
@@ -190,7 +218,6 @@ describe('dialog interactions', () => {
 				send(component, 'enter'); // submit
 			},
 		);
-		const join = (lines: readonly string[]) => lines.join('\n');
 		expect(join(before)).toContain('Field 1 of 2 \u00b7 0/2 completed');
 		expect(join(before)).not.toContain('Submit');
 		expect(join(after)).toContain('Field 2 of 2 \u00b7 1/2 completed');
@@ -259,29 +286,6 @@ describe('dialog row and hint parity', () => {
 		expect(colors.filter((entry) => entry.text === 'Second')).toEqual([{ color: 'dim', text: 'Second' }]);
 		expect(colors.filter((entry) => entry.text === 'Submit')).toEqual([{ color: 'dim', text: 'Submit' }]);
 		expect(strip).toContain('First');
-	});
-
-	const renderOf = (questions: unknown[], width = 60) => {
-		const component = componentFor(questions as never, {
-			tui: { requestRender: () => {} } as never,
-			theme: plainTheme,
-			done: () => {},
-		});
-		return {
-			rows: component.render(width).map((line) => line.trimEnd()),
-			dispose: () => component.dispose(),
-		};
-	};
-
-	const question = (multi: boolean) => ({
-		id: 'q1',
-		header: 'Q?',
-		question: 'Q?',
-		multi,
-		options: [
-			{ label: 'A', description: 'Embedded, no server to operate at all' },
-			{ label: 'B', description: 'Needs a running server you operate' },
-		],
 	});
 
 	test('the cursor uses the heavy angle arrow', () => {

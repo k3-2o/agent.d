@@ -17,7 +17,6 @@ import type { RestoreResult } from '../src/engine/index.js';
 import {
 	capLinesForContext,
 	DEFAULT_MAX_OUTPUT_CHARS,
-	EngineManager,
 	MAX_OUTPUT_LINE_CHARS,
 	pruneOrphanedSnapshotDirs,
 	pruneSnapshotDirs,
@@ -184,19 +183,23 @@ describe('helpers loader: description is the truth', () => {
 	});
 });
 
-describe('helper boot announcements', () => {
-	function withEnv(key: string, value: string | undefined, fn: () => void) {
-		const prev = process.env[key];
-		if (value === undefined) delete process.env[key];
-		else process.env[key] = value;
-		try {
-			fn();
-		} finally {
-			if (prev === undefined) delete process.env[key];
-			else process.env[key] = prev;
-		}
-	}
+function restored(n: string[]): RestoreResult {
+	return { path: '/tmp/ns.snapshot', restored: n, failed: [] };
+}
 
+function withEnv(key: string, value: string | undefined, fn: () => void) {
+	const prev = process.env[key];
+	if (value === undefined) delete process.env[key];
+	else process.env[key] = value;
+	try {
+		fn();
+	} finally {
+		if (prev === undefined) delete process.env[key];
+		else process.env[key] = prev;
+	}
+}
+
+describe('helper boot announcements', () => {
 	test("the per-session prompt section lists the cwd's helpers, or is absent", () => {
 		const proj = mkdtempSync(join(tmpdir(), 'pi-repl-sec-'));
 		const global = mkdtempSync(join(tmpdir(), 'pi-repl-sec-global-'));
@@ -293,7 +296,6 @@ describe('helper boot announcements', () => {
 		expect(bullets.some((b) => b.includes('<repl_helpers_failed>'))).toBe(false); // ...and so does its marker note
 
 		const proj = mkdtempSync(join(tmpdir(), 'pi-repl-sec-'));
-		const globalDir = mkdtempSync(join(tmpdir(), 'pi-repl-sec-global-'));
 		mkdirSync(join(proj, '.pi', 'helpers'), { recursive: true });
 		writeFileSync(join(proj, '.pi', 'helpers', 'web.py'), 'helper_description = """web() the block."""\n');
 		const block = buildHelpersPromptSection(proj);
@@ -937,8 +939,6 @@ describe('EngineLifecycle reset notices', () => {
 			async dispose() {},
 		}) as EngineLifecycleDeps<FakeEngine>;
 
-	const restored = (n: string[]): RestoreResult => ({ path: '/tmp/ns.snapshot', restored: n, failed: [] });
-
 	// --- notices land once the (background) recovery settles; the fakes above resolve it on
 	// --- the microtask queue, so by the time acquire() has returned the notice is present ---
 
@@ -1306,21 +1306,26 @@ describe('pruneSnapshotDirs keeps only the newest snapshots', () => {
 	});
 });
 
+function forkWorld() {
+	const stateRoot = mkdtempSync(join(tmpdir(), 'pi-repl-fork-state-'));
+	const sessionsRoot = mkdtempSync(join(tmpdir(), 'pi-repl-fork-sessions-'));
+	const slugDir = join(sessionsRoot, 'proj-a');
+	mkdirSync(slugDir, { recursive: true });
+	const parentFile = join(slugDir, 'parent.jsonl');
+	const forkFile = join(slugDir, 'forked.jsonl');
+	writeFileSync(parentFile, '{"type":"session","version":3,"id":"parent"}\n');
+	return { stateRoot, parentFile, forkFile };
+}
+
+function parentSnap(stateRoot: string, parentFile: string): string {
+	return resolveStateDir(stateRoot, parentFile).snapshotPath;
+}
+
+function forkSnap(stateRoot: string, forkFile: string): string {
+	return resolveStateDir(stateRoot, forkFile).snapshotPath;
+}
+
 describe('fork inheritance', () => {
-	function forkWorld() {
-		const stateRoot = mkdtempSync(join(tmpdir(), 'pi-repl-fork-state-'));
-		const sessionsRoot = mkdtempSync(join(tmpdir(), 'pi-repl-fork-sessions-'));
-		const slugDir = join(sessionsRoot, 'proj-a');
-		mkdirSync(slugDir, { recursive: true });
-		const parentFile = join(slugDir, 'parent.jsonl');
-		const forkFile = join(slugDir, 'forked.jsonl');
-		writeFileSync(parentFile, '{"type":"session","version":3,"id":"parent"}\n');
-		return { stateRoot, parentFile, forkFile };
-	}
-
-	const parentSnap = (stateRoot: string, parentFile: string) => resolveStateDir(stateRoot, parentFile).snapshotPath;
-	const forkSnap = (stateRoot: string, forkFile: string) => resolveStateDir(stateRoot, forkFile).snapshotPath;
-
 	test("a fork with a parentSession copies the parent's snapshot exactly once", () => {
 		const { stateRoot, parentFile, forkFile } = forkWorld();
 		mkdirSync(dirname(parentSnap(stateRoot, parentFile)), { recursive: true });

@@ -283,7 +283,9 @@ print(os.getcwd() != ${JSON.stringify(d)})`);
 			const deadline = Date.now() + 30_000;
 			let seen = false;
 			while (Date.now() < deadline && !seen) {
+				// oxlint-disable-next-line eslint/no-await-in-loop -- polling the async restore
 				await new Promise((resolve) => setTimeout(resolve, 250));
+				// oxlint-disable-next-line eslint/no-await-in-loop -- polling the async restore
 				const r = await m2.execute("print('saved' in globals())");
 				seen = r.stdout.includes('True');
 			}
@@ -489,7 +491,9 @@ print(os.getcwd() != ${JSON.stringify(d)})`);
 			const deadline = Date.now() + 30_000;
 			let revived = false;
 			while (Date.now() < deadline && !revived) {
+				// oxlint-disable-next-line eslint/no-await-in-loop -- polling the async revive
 				await new Promise((resolve) => setTimeout(resolve, 250));
+				// oxlint-disable-next-line eslint/no-await-in-loop -- polling the async revive
 				const r = await m2.execute("print('forked_data' in globals())");
 				revived = r.stdout.includes('True');
 			}
@@ -553,8 +557,10 @@ print(os.getcwd() != ${JSON.stringify(d)})`);
 			// and the engine marks the restore skipped; the announcement follows once that settles
 			const noticeDeadline = Date.now() + slowFactor(30_000);
 			let notice: ReturnType<typeof lc.takeResetNotice> | undefined;
+			// oxlint-disable-next-line eslint/no-await-in-loop -- polling the notice queue
 			while (Date.now() < noticeDeadline && !notice) {
 				notice = lc.takeResetNotice();
+				// oxlint-disable-next-line eslint/no-await-in-loop -- polling the notice queue
 				if (!notice) await new Promise((resolve) => setTimeout(resolve, 200));
 			}
 			expect(notice?.notice).toContain('wedged');
@@ -812,7 +818,9 @@ print(os.getcwd() != ${JSON.stringify(d)})`);
 		const m = engine({ cwd: d });
 
 		await m.execute('x = 40');
+		// oxlint-disable-next-line eslint/no-await-in-loop -- each cell depends on the prior result binding
 		for (let i = 0; i < 8; i++) {
+			// oxlint-disable-next-line eslint/no-await-in-loop -- each cell depends on the prior binding
 			const r = await m.execute(`result_${i} = x + ${i}
 result_${i}`);
 			expect(r.status).toBe('ok');

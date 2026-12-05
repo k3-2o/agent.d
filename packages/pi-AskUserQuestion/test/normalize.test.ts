@@ -73,8 +73,8 @@ describe('displayOptionLabels', () => {
 	});
 });
 
-describe('validateCanonical', () => {
-	const two = (over: Record<string, unknown> = {}) => ({
+function two(over: Record<string, unknown> = {}) {
+	return {
 		questions: [
 			{
 				id: 'a',
@@ -88,8 +88,10 @@ describe('validateCanonical', () => {
 				...over,
 			},
 		],
-	});
+	};
+}
 
+describe('validateCanonical', () => {
 	test('rejects reserved labels', () => {
 		expect(isReservedLabel(OTHER_LABEL)).toBe(true);
 		const error = validateCanonical(
@@ -215,13 +217,15 @@ describe('sanitizeForDisplay', () => {
 	});
 });
 
+function rawWith(labels: string[]) {
+	return { questions: [{ id: 'a', header: 'Q', question: 'Q', options: labels.map((label) => ({ label })) }] };
+}
+
+function canonicalOf(labels: string[]) {
+	return canonicalize(rawWith(labels)).questions[0];
+}
+
 describe('option uniqueness gate', () => {
-	const rawWith = (labels: string[]) => ({
-		questions: [{ id: 'a', header: 'Q', question: 'Q', options: labels.map((label) => ({ label })) }],
-	});
-
-	const canonicalOf = (labels: string[]) => canonicalize(rawWith(labels)).questions[0];
-
 	test('labels differing only by trailing whitespace are rejected', () => {
 		const ask = { questions: [canonicalOf(['Retry now', 'Retry now  '])] };
 		expect(validateCanonical(ask)).toBe('Error: option labels must be unique within a question: Retry now');

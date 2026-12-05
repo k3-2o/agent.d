@@ -7,6 +7,31 @@ import { createAskUserQuestionDefinition } from '../index';
 
 const WIDE = '한국어 옵션과 이모지 🚀 를 테스트합니다 please wrap nicely';
 
+function brief() {
+	return componentFor(
+		[
+			{
+				id: 'w',
+				question: WIDE,
+				options: [
+					{
+						label: '옵션 하나: 한국어입니다 🚀✨',
+						value: 'korean',
+						description: '설명 텍스트도 한글과 ☑️ 이모지로 길게 작성해서 줄바꿈을 확인합니다',
+					},
+					{ label: 'Use ☑️ checkbox or 🚀 rocket now', value: 'emoji' },
+				],
+				multi: false,
+			},
+		],
+		{
+			tui: { requestRender: () => {} } as never,
+			theme: plainTheme,
+			done: () => {},
+		},
+	);
+}
+
 describe('wordWrap', () => {
 	test('every line fits the cell budget with wide characters', () => {
 		for (const width of [8, 16, 24, 40]) {
@@ -28,30 +53,6 @@ describe('wordWrap', () => {
 });
 
 describe('dialog render width audit', () => {
-	const brief = () =>
-		componentFor(
-			[
-				{
-					id: 'w',
-					question: WIDE,
-					options: [
-						{
-							label: '옵션 하나: 한국어입니다 🚀✨',
-							value: 'korean',
-							description: '설명 텍스트도 한글과 ☑️ 이모지로 길게 작성해서 줄바꿈을 확인합니다',
-						},
-						{ label: 'Use ☑️ checkbox or 🚀 rocket now', value: 'emoji' },
-					],
-					multi: false,
-				},
-			],
-			{
-				tui: { requestRender: () => {} } as never,
-				theme: plainTheme,
-				done: () => {},
-			},
-		);
-
 	test('no line exceeds the component width at any tested width', () => {
 		for (const width of [60, 46, 32, 24]) {
 			const component = brief();
