@@ -9,14 +9,12 @@ const def = createAskUserQuestionDefinition();
 
 function rowsOf(args: unknown, width = 60): string[] {
 	return (
-		(
-			def.renderCall!(args as never, plainTheme, {} as never) as {
-				render(w: number): readonly string[];
-			}
-		)
-			.render(width)
-		)
-			.map((line) => line.trimEnd());
+		def.renderCall!(args as never, plainTheme, {} as never) as {
+			render(w: number): readonly string[];
+		}
+	)
+		.render(width)
+		.map((line) => line.trimEnd());
 }
 
 function question(id: string, header: string | undefined, optionCount: number, multi = false) {
@@ -609,7 +607,6 @@ describe('option descriptions', () => {
 });
 
 describe('description row budget', () => {
-
 	test('a description that needs 3 rows is capped at 2', () => {
 		const rows = withLongDescription(
 			'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron',
@@ -629,9 +626,6 @@ describe('description row budget', () => {
 });
 
 describe('question divider bars', () => {
-
-
-
 	test('two questions draw one labelled bar each', () => {
 		const lines = rowsOf({ questions: [question('q1', 'mood', 4), question('q2', 'focus', 4)] });
 		const labelled = lines.filter((line) => line.startsWith('\u2500\u2500 ['));
@@ -692,7 +686,6 @@ describe('question divider bars', () => {
 });
 
 describe('question line scope', () => {
-
 	const twoQuestions = {
 		questions: [
 			{ id: 'q1', header: 'mood', question: 'How are you?', options: [{ label: 'A' }] },
@@ -853,8 +846,6 @@ describe('render paths', () => {
 });
 
 describe('spec scenarios re-probed against reality', () => {
-
-
 	test('five questions draw five bars', () => {
 		const rows = rowsOf({ questions: [1, 2, 3, 4, 5].map((n) => bar(`q${n}`, n)) });
 		expect(rows.filter((line) => line.startsWith('\u2500\u2500 ['))).toHaveLength(5);
@@ -907,7 +898,6 @@ describe('spec scenarios re-probed against reality', () => {
 });
 
 describe('single question uses the same design', () => {
-
 	test('a lone question is opened by a bar and does not repeat its header inline', () => {
 		const rows = rowsOf({
 			questions: [
