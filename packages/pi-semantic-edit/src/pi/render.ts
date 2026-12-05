@@ -25,7 +25,7 @@ interface EditCallComponent extends Box {
 
 function str(value: unknown): string | null {
 	if (typeof value === 'string') return value;
-	if (value == null) return '';
+	if (value === null || value === undefined) return '';
 	return null;
 }
 

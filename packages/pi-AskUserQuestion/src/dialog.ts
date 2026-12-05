@@ -84,7 +84,6 @@ export function componentFor(
 
 	let questionIndex = 0;
 	let mode: 'options' | 'custom' = 'options';
-	let finished = false;
 
 	const customInput = new Input({
 		prompt: '',
@@ -124,13 +123,11 @@ export function componentFor(
 	}
 
 	function finishCancel(): void {
-		if (finished) return;
 		signal?.removeEventListener('abort', onAbort);
 		done(null);
 	}
 
 	function finish(): void {
-		if (finished) return;
 		signal?.removeEventListener('abort', onAbort);
 		done(buildResult());
 	}
@@ -352,8 +349,6 @@ export function componentFor(
 	}
 
 	function handleInput(data: string): void {
-		if (finished) return;
-
 		if (mode === 'custom') {
 			if (isCtrlCData(data)) {
 				clearCustomAnswer();

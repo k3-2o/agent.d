@@ -26,24 +26,24 @@ function flushOversizeWord(out: string[], rawWord: string, maxWidth: number): vo
 }
 
 export function wordWrap(text: string, maxWidth: number): string[] {
-	if (maxWidth < 1) maxWidth = 1;
+	const width = Math.max(1, maxWidth);
 	const out: string[] = [];
 	let line = '';
 	let lineWidth = 0;
 	for (const rawWord of text.split(/\s+/)) {
 		if (rawWord === '') continue;
 		const wordWidth = visibleWidth(rawWord);
-		if (wordWidth > maxWidth) {
+		if (wordWidth > width) {
 			if (lineWidth > 0) {
 				out.push(line);
 				line = '';
 				lineWidth = 0;
 			}
-			flushOversizeWord(out, rawWord, maxWidth);
+			flushOversizeWord(out, rawWord, width);
 			continue;
 		}
 		const gap = lineWidth === 0 ? 0 : 1;
-		if (lineWidth + gap + wordWidth <= maxWidth) {
+		if (lineWidth + gap + wordWidth <= width) {
 			if (lineWidth > 0) line += ' ';
 			line += rawWord;
 			lineWidth += gap + wordWidth;

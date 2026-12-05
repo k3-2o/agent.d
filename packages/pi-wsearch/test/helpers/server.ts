@@ -6,9 +6,7 @@ export interface TestServer {
 }
 
 export async function startTestServer(): Promise<TestServer> {
-	let server: Server;
-	const port = () => (server.address() as { port: number }).port;
-	server = createServer((req, res) => {
+	const server: Server = createServer((req, res) => {
 		const u = new URL(req.url ?? '/', 'http://localhost');
 		if (u.pathname === '/docs') {
 			res.setHeader('content-type', 'text/html');
@@ -60,6 +58,7 @@ export async function startTestServer(): Promise<TestServer> {
 			res.end('not found');
 		}
 	});
+	const port = () => (server.address() as { port: number }).port;
 	await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
 	return {
 		port,

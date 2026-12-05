@@ -151,12 +151,13 @@ export function hashShapes(obfuscator: SecretObfuscator, text: string): string {
 		}
 	}
 
+	let out = text;
 	for (let i = merged.length - 1; i >= 0; i--) {
 		const span = merged[i];
 		const placeholder = obfuscator.placeholderForSpan(span.value, span.name);
-		text = text.slice(0, span.start) + placeholder + text.slice(span.end);
+		out = out.slice(0, span.start) + placeholder + out.slice(span.end);
 	}
-	return text;
+	return out;
 }
 
 type CaptureSource = 'ordinary-text' | 'decoded-dump';

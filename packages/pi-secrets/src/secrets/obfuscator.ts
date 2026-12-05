@@ -595,14 +595,15 @@ export class SecretObfuscator {
 		matches: RegexMatchLike[],
 	): { text: string; origin: string } {
 		let result = text;
+		let out = origin;
 		for (const match of matches) {
 			if (entry.mode === 'replace') {
-				({ text: result, origin } = this.#applyReplaceMatch(result, origin, entry, match));
+				({ text: result, origin: out } = this.#applyReplaceMatch(result, out, entry, match));
 			} else {
-				({ text: result, origin } = this.#applyObfuscateMatch(result, origin, entry, match));
+				({ text: result, origin: out } = this.#applyObfuscateMatch(result, out, entry, match));
 			}
 		}
-		return { text: result, origin };
+		return { text: result, origin: out };
 	}
 
 	#applyReplaceMatch(
@@ -1384,7 +1385,6 @@ export class SecretObfuscator {
 			const overlapsInputPlaceholder = knownPlaceholderRanges.some(
 				(range) => start < range.end && end > range.start && origin[range.start] === 'I',
 			);
-			let preserveInputPlaceholders = overlapsInputPlaceholder;
 			let inputPlaceholderOutside = '';
 			let inputPlaceholderOutsideIndependentlyMatches = false;
 			let inputPlaceholderOutsideStart = -1;
@@ -1452,7 +1452,7 @@ export class SecretObfuscator {
 				scanMatchLength,
 				recursive,
 				preserveGeneratedPlaceholders,
-				preserveInputPlaceholders,
+				preserveInputPlaceholders: overlapsInputPlaceholder,
 				inputPlaceholderOutside,
 				inputPlaceholderOutsideIndependentlyMatches,
 				inputPlaceholderOutsideStart,

@@ -112,7 +112,7 @@ function buildStatusLines(input: {
 	return [
 		`wall:     ${wallSize} entr${wallSize === 1 ? 'y' : 'ies'} stuck`,
 		`profile:  ${profile} (${source})`,
-		`context:  ${usage != null ? `${usage.tokens.toLocaleString()} / ${usage.contextWindow.toLocaleString()} tokens (${Math.round(usage.percent)}%)` : 'unknown'}`,
+		`context:  ${usage !== null && usage !== undefined ? `${usage.tokens.toLocaleString()} / ${usage.contextWindow.toLocaleString()} tokens (${Math.round(usage.percent)}%)` : 'unknown'}`,
 		lastLine,
 	];
 }
@@ -248,7 +248,7 @@ export function createShakeCommandSpec(pi: ExtensionAPI): {
 				const usageRaw = ctx.getContextUsage();
 				// pi may report null usage (e.g. post-compaction); print "unknown", never a fake 0%.
 				const usage =
-					usageRaw == null || usageRaw.tokens === null || usageRaw.percent === null
+					usageRaw === null || usageRaw === undefined || usageRaw.tokens === null || usageRaw.percent === null
 						? undefined
 						: {
 								tokens: usageRaw.tokens,

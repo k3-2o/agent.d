@@ -1,23 +1,26 @@
 {
-  "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
-  "categories": {
-    "correctness": "error",
-    "perf": "warn",
-    "suspicious": "warn"
-  },
-  "env": {
-    "node": true
-  },
-  "rules": {
-    "no-console": "off",
-    "no-unused-vars": ["warn", { "varsIgnorePattern": "^_", "argsIgnorePattern": "^_" }],
-    "typescript-eslint/no-unused-vars": ["warn", { "varsIgnorePattern": "^_", "argsIgnorePattern": "^_" }],
-    "oxc/no-map-spread": "off",
-    "max-params": ["warn", 5],
-    "max-depth": ["warn", 3],
-    "no-empty": "warn",
-    "typescript/no-floating-promises": "warn",
-    "no-underscore-dangle": ["warn", { "allow": ["_onUnexpectedExit"] }]
-  },
-  "ignorePatterns": ["node_modules/", "vendor/", "bun.lock"]
+	"$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
+	"categories": {
+		"correctness": "error",
+		"perf": "warn",
+		"suspicious": "warn"
+	},
+	"env": {
+		"node": true
+	},
+	"rules": {
+		"no-console": "off",
+		"no-unused-vars": ["warn", { "varsIgnorePattern": "^_", "argsIgnorePattern": "^_" }],
+		"typescript-eslint/no-unused-vars": ["warn", { "varsIgnorePattern": "^_", "argsIgnorePattern": "^_" }],
+		"oxc/no-map-spread": "off",
+		"max-params": ["warn", 5],
+		"max-depth": ["warn", 3],
+		"no-empty": "warn",
+		"eqeqeq": "warn",
+		"prefer-const": "warn",
+		"no-param-reassign": "warn",
+		"typescript/no-floating-promises": "warn",
+		"no-underscore-dangle": ["warn", { "allow": ["_onUnexpectedExit"] }]
+	},
+	"ignorePatterns": ["node_modules/", "vendor/", "bun.lock"]
 }
