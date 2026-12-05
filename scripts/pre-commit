@@ -1,0 +1,46 @@
+#!/bin/sh
+# guard: repo commit checks. Staged files only.
+# 1. oxfmt --check (run `just fmt` in the package to fix)
+# 2. private-key scan (BEGIN RSA/EC/OPENSSH/DSA PRIVATE KEY)
+#
+# Install (fresh clone):
+#   cp scripts/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit .git/hooks/guard
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+BIN="./node_modules/.bin"
+
+git diff --cached --name-only --diff-filter=ACM -z > /tmp/guard-staged.$$
+
+# --- 1. fmt check ---
+fmt_failed=0
+tr '\0' '\n' < /tmp/guard-staged.$$ | while IFS= read -r f; do
+	case "$f" in
+	*.ts | *.tsx | *.js | *.jsx | *.mjs | *.cjs | *.json | *.css | *.html)
+		"$BIN/oxfmt" --check "$f" >/dev/null 2>&1 || {
+			echo "guard: not formatted: $f  (run: just fmt)"
+			echo 1 > /tmp/guard-fmt.$$
+		}
+		;;
+	esac
+done
+if [ -f /tmp/guard-fmt.$$ ]; then
+	fmt_failed=1
+	rm -f /tmp/guard-fmt.$$
+fi
+if [ "$fmt_failed" -eq 1 ]; then
+	rm -f /tmp/guard-staged.$$
+	exit 1
+fi
+
+# --- 2. private-key scan ---
+leaks=$(tr '\0' '\n' < /tmp/guard-staged.$$ | while IFS= read -r f; do
+	[ -f "$f" ] && grep -lE "BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY" "$f" 2>/dev/null
+done)
+rm -f /tmp/guard-staged.$$
+if [ -n "$leaks" ]; then
+	echo "guard: private key detected in staged files - commit aborted:"
+	echo "$leaks"
+	exit 1
+fi
+
+exit 0
