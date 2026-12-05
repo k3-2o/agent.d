@@ -16,12 +16,11 @@ function sqlText(n: number): string {
 describe('real SessionManager integration', () => {
 	test('appendContextEdit shrinks the projection; undo restores it; raw stays', () => {
 		const sm = SessionManager.inMemory('/tmp');
-		const user1 = sm.appendMessage({
+		const _user1 = sm.appendMessage({
 			role: 'user',
 			content: 'set up the schema',
 			timestamp: Date.now(),
 		});
-		user1;
 
 		// Huge fenced block in an assistant reply.
 		const asst1 = sm.appendMessage({

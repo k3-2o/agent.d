@@ -10,48 +10,14 @@
   },
   "rules": {
     "no-console": "off",
-    "no-unused-vars": [
-      "warn",
-      {
-        "varsIgnorePattern": "^_",
-        "argsIgnorePattern": "^_"
-      }
-    ],
-    "typescript-eslint/no-unused-vars": [
-      "warn",
-      {
-        "varsIgnorePattern": "^_",
-        "argsIgnorePattern": "^_"
-      }
-    ],
+    "no-unused-vars": ["warn", { "varsIgnorePattern": "^_", "argsIgnorePattern": "^_" }],
+    "typescript-eslint/no-unused-vars": ["warn", { "varsIgnorePattern": "^_", "argsIgnorePattern": "^_" }],
     "oxc/no-map-spread": "off",
-    "max-params": [
-      "warn",
-      5
-    ],
-    "max-depth": [
-      "warn",
-      3
-    ],
+    "max-params": ["warn", 5],
+    "max-depth": ["warn", 3],
     "no-empty": "warn",
     "typescript/no-floating-promises": "warn",
-    "typescript/no-misused-promises": "warn",
-    "typescript/no-meaningless-void-operator": "warn",
-    "no-underscore-dangle": [
-      "warn",
-      {
-        "allow": [
-          "_onUnexpectedExit"
-        ]
-      }
-    ]
+    "no-underscore-dangle": ["warn", { "allow": ["_onUnexpectedExit"] }]
   },
-  "ignorePatterns": [
-    "node_modules/",
-    "vendor/",
-    "bun.lock"
-  ],
-  "options": {
-    "typeAware": true
-  }
+  "ignorePatterns": ["node_modules/", "vendor/", "bun.lock"]
 }

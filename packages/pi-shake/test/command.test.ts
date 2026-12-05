@@ -62,10 +62,12 @@ describe('command wiring', () => {
 			},
 			getContextUsage: () => ({ tokens: 5000, contextWindow: 200000, percent: 2.5 }),
 		};
+		let commandOpts: { handler: (a: string, c: any) => Promise<void> } | undefined;
 		const pi = {
 			registerCommand: (name: string, opts: { handler: (a: string, c: any) => Promise<void> }) => {
 				if (name !== 'shake') throw new Error('expected /shake');
-				opts;
+				commandOpts = opts;
+				void commandOpts;
 			},
 			appendEntry: (customType: string, data: unknown) => {
 				logs.push({ customType, data });

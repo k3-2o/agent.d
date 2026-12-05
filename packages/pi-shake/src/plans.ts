@@ -47,13 +47,13 @@ function findFencedRanges(
 function splicePlaceholders(
 	content: string | Block[],
 	perBlock: Array<{ blockIndex: number; ranges: BlockRange[] }>,
-	newPlaceholder: (kind: 'fence' | 'xml', length: number) => string,
+	place: (kind: 'fence' | 'xml', length: number) => string,
 ): string | Block[] {
 	if (typeof content === 'string') {
 		let out = content;
 		for (let r = perBlock[0].ranges.length - 1; r >= 0; r--) {
 			const range = perBlock[0].ranges[r];
-			out = out.slice(0, range.start) + newPlaceholder(range.kind, range.end - range.start) + out.slice(range.end);
+			out = out.slice(0, range.start) + place(range.kind, range.end - range.start) + out.slice(range.end);
 		}
 		return out;
 	}
@@ -64,7 +64,7 @@ function splicePlaceholders(
 		let out = block.text;
 		for (let r = pb.ranges.length - 1; r >= 0; r--) {
 			const range = pb.ranges[r];
-			out = out.slice(0, range.start) + newPlaceholder(range.kind, range.end - range.start) + out.slice(range.end);
+			out = out.slice(0, range.start) + place(range.kind, range.end - range.start) + out.slice(range.end);
 		}
 		return { type: 'text' as const, text: out };
 	});

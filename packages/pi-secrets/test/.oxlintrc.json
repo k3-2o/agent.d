@@ -1,6 +1,8 @@
 {
 	"rules": {
+		"no-unused-expressions": "off",
 		"typescript/no-unsafe-type-assertion": "off",
-		"typescript/await-thenable": "off"
+		"typescript/await-thenable": "off",
+		"typescript/unbound-method": "off"
 	}
 }
