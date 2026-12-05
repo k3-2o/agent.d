@@ -174,7 +174,7 @@ describe('keenable search engine', () => {
 		withKey();
 		stubFetch(() => json({ results: [] }));
 		await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(Object.keys(searchBody(calls[0])).sort()).toEqual([
+		expect(Object.keys(searchBody(calls[0])).toSorted()).toEqual([
 			'disable_cards',
 			'max_results',
 			'mode',
@@ -189,7 +189,7 @@ describe('keenable search engine', () => {
 		await runEngines({ query: 'postgres docs site:postgresql.org', engines: ['keenable'] });
 		expect(searchBody(calls[0]).site).toBe('postgresql.org');
 		expect(searchBody(calls[0]).query).toBe('postgres docs');
-		expect(Object.keys(searchBody(calls[0])).sort()).toEqual([
+		expect(Object.keys(searchBody(calls[0])).toSorted()).toEqual([
 			'disable_cards',
 			'max_results',
 			'mode',
@@ -252,7 +252,7 @@ describe('keenable search engine', () => {
 		};
 		const fused = fuse([outcome, other], 'q');
 		expect(fused).toHaveLength(1);
-		expect([...fused[0].engines].sort()).toEqual(['keenable', 'tavily']);
+		expect([...fused[0].engines].toSorted()).toEqual(['keenable', 'tavily']);
 	});
 
 	test('WSEARCH_ENGINES can select keenable alone', async () => {

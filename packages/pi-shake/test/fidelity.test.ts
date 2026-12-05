@@ -49,7 +49,7 @@ describe('shake → undo round-trip fidelity (real SessionManager)', () => {
 			],
 			timestamp: Date.now(),
 		});
-		const tool2 = sm.appendMessage({
+		sm.appendMessage({
 			role: 'toolResult',
 			toolCallId: 'c2',
 			toolName: 'bash',
@@ -57,9 +57,8 @@ describe('shake → undo round-trip fidelity (real SessionManager)', () => {
 			content: [{ type: 'text', text: BIG }],
 			timestamp: Date.now(),
 		});
-		tool2; // keeps t1 outside the protect window
-		const tail = sm.appendMessage({ role: 'user', content: 'ok', timestamp: Date.now() });
-		tail;
+		// keeps t1 outside the protect window
+		sm.appendMessage({ role: 'user', content: 'ok', timestamp: Date.now() });
 
 		// baseline
 		const before = sm.buildSessionProjection();
@@ -147,8 +146,7 @@ describe('shake → undo round-trip fidelity (real SessionManager)', () => {
 			content: [{ type: 'text', text: 'q'.repeat(20000) }],
 			timestamp: Date.now(),
 		});
-		const tail = sm.appendMessage({ role: 'user', content: 'tail', timestamp: Date.now() });
-		tail;
+		sm.appendMessage({ role: 'user', content: 'tail', timestamp: Date.now() });
 
 		const entriesBefore = sm.getEntries().length;
 		const beforeShake = JSON.stringify(
@@ -184,8 +182,7 @@ describe('shake → undo round-trip fidelity (real SessionManager)', () => {
 			content: [{ type: 'text', text: 'look' }, img],
 			timestamp: Date.now(),
 		});
-		const tail = sm.appendMessage({ role: 'user', content: 'done', timestamp: Date.now() });
-		tail;
+		sm.appendMessage({ role: 'user', content: 'done', timestamp: Date.now() });
 
 		const before = JSON.stringify(sm.buildSessionProjection().messages);
 		const raw = (sm.getEntry(userMsg) as unknown as { message: { content: unknown } }).message.content as Array<{

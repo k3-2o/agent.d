@@ -117,6 +117,70 @@ function buildStatusLines(input: {
 	];
 }
 
+function undoShakes(
+	ctx: ExtensionCommandContext,
+	pi: ExtensionAPI,
+	branch: unknown[],
+	shakeState: { wall: Set<string>; logs: Array<{ action: string; targets?: string[] }> },
+): void {
+	const targets = new Set<string>();
+	for (const log of shakeState.logs) {
+		if (log.action !== 'shake') continue;
+		for (const t of log.targets ?? []) if (shakeState.wall.has(t)) targets.add(t);
+	}
+	let skipped = 0;
+	const restored: string[] = [];
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi session-entry boundary: structural view of untyped pi data
+	const sm = ctx.sessionManager as unknown as SessionManagerWithEdits;
+	// Snapshot: appendContextEdit mutates the branch while we iterate.
+	for (const entry of (branch as Array<{ id: string }>).slice()) {
+		if (!targets.has(entry.id)) continue;
+		const content = rawContent(entry as never);
+		if (content === undefined) {
+			skipped++;
+			continue;
+		}
+		sm.appendContextEdit(entry.id, { content }); // last-wins overlay → exact restore
+		restored.push(entry.id);
+	}
+	finishUndo(ctx, pi, restored, targets.size - skipped, skipped);
+}
+
+function finishUndo(
+	ctx: ExtensionCommandContext,
+	pi: ExtensionAPI,
+	restored: string[],
+	missing: number,
+	skipped: number,
+): void {
+	if (restored.length === 0) {
+		const divergence =
+			missing > 0 ? ` (${missing} entr${missing === 1 ? 'y' : 'ies'} on the wall missing from this branch)` : '';
+		ctx.ui.notify(
+			skipped > 0
+				? `Nothing to undo (${skipped} entr${skipped === 1 ? 'y' : 'ies'} with no stored content)${divergence}.`
+				: `Nothing to undo${divergence}.`,
+			'info',
+		);
+		return;
+	}
+	try {
+		pi.appendEntry(LOG_TYPE, { action: 'undo', targets: restored, at: Date.now() });
+	} catch {
+		ctx.ui.notify(
+			`Undid ${restored.length} context edit${restored.length === 1 ? '' : 's'}, restoring original content. WARNING: could not log the undo.`,
+			'warning',
+		);
+		return;
+	}
+	const skipClause =
+		skipped > 0 ? ` Skipped ${skipped} entr${skipped === 1 ? 'y' : 'ies'} with no stored content.` : '';
+	ctx.ui.notify(
+		`Undid ${restored.length} context edit${restored.length === 1 ? '' : 's'}, restoring original content.${skipClause}`,
+		'info',
+	);
+}
+
 export function createShakeCommandSpec(pi: ExtensionAPI): {
 	description: string;
 	getArgumentCompletions: (prefix: string) => Array<{ value: string; label: string }> | null;
@@ -206,56 +270,7 @@ export function createShakeCommandSpec(pi: ExtensionAPI): {
 			}
 
 			if (mode === 'undo') {
-				const wall = shakeState.wall;
-				const logs = shakeState.logs;
-				const targets = new Set<string>();
-				for (const log of logs) {
-					if (log.action !== 'shake') continue;
-					for (const t of log.targets ?? []) if (wall.has(t)) targets.add(t);
-				}
-				let skipped = 0;
-				const restored: string[] = [];
-				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi session-entry boundary: structural view of untyped pi data
-				const sm = ctx.sessionManager as unknown as SessionManagerWithEdits;
-				// Snapshot: appendContextEdit mutates the branch while we iterate.
-				for (const entry of branch.slice()) {
-					if (!targets.has(entry.id)) continue;
-					const content = rawContent(entry);
-					if (content === undefined) {
-						skipped++;
-						continue;
-					}
-					sm.appendContextEdit(entry.id, { content }); // last-wins overlay → exact restore
-					restored.push(entry.id);
-				}
-				if (restored.length === 0) {
-					const missing = targets.size - skipped;
-					const divergence =
-						missing > 0 ? ` (${missing} entr${missing === 1 ? 'y' : 'ies'} on the wall missing from this branch)` : '';
-					ctx.ui.notify(
-						skipped > 0
-							? `Nothing to undo (${skipped} entr${skipped === 1 ? 'y' : 'ies'} with no stored content)${divergence}.`
-							: `Nothing to undo${divergence}.`,
-						'info',
-					);
-					return;
-				}
-				try {
-					pi.appendEntry(LOG_TYPE, { action: 'undo', targets: restored, at: Date.now() });
-				} catch {
-					ctx.ui.notify(
-						`Undid ${restored.length} context edit${restored.length === 1 ? '' : 's'}, restoring original content. WARNING: could not log the undo.`,
-						'warning',
-					);
-					return;
-				}
-				const skipClause =
-					skipped > 0 ? ` Skipped ${skipped} entr${skipped === 1 ? 'y' : 'ies'} with no stored content.` : '';
-				ctx.ui.notify(
-					`Undid ${restored.length} context edit${restored.length === 1 ? '' : 's'}, restoring original content.${skipClause}`,
-					'info',
-				);
-				return;
+				return undoShakes(ctx, pi, branch, shakeState);
 			}
 
 			const plan = planScope(branch, mode, shakeState, config);

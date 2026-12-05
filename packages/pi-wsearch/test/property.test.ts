@@ -155,7 +155,7 @@ describe('urls properties', () => {
 					// Unparseable inputs (e.g. unbracketed IPv6 hosts) fall back to raw.toLowerCase() by design.
 					let parseable = true;
 					try {
-						new URL(url);
+						void new URL(url);
 					} catch {
 						parseable = false;
 					}

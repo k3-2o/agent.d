@@ -50,12 +50,14 @@ export function scanTextForBlockRanges(text: string): BlockRange[] {
 			tagStack.push(openMatch[1]);
 		} else {
 			const closingMatch = CLOSING_XML.exec(trimmedStart);
-			if (closingMatch && tagStack.length > 0 && tagStack[tagStack.length - 1] === closingMatch[1]) {
-				tagStack.pop();
-				if (tagStack.length === 0 && xmlStart >= 0) {
-					ranges.push({ start: xmlStart, end: lineEnd, kind: 'xml' });
-					xmlStart = -1;
-				}
+			if (!closingMatch || tagStack.length === 0 || tagStack[tagStack.length - 1] !== closingMatch[1]) {
+				lineStart = i + 1;
+				continue;
+			}
+			tagStack.pop();
+			if (tagStack.length === 0 && xmlStart >= 0) {
+				ranges.push({ start: xmlStart, end: lineEnd, kind: 'xml' });
+				xmlStart = -1;
 			}
 		}
 

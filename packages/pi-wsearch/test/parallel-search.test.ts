@@ -212,7 +212,7 @@ describe('parallel search engine', () => {
 		};
 		const fused = fuse([outcome, other], 'q');
 		expect(fused).toHaveLength(1);
-		expect([...fused[0].engines].sort()).toEqual(['parallel', 'tavily']);
+		expect([...fused[0].engines].toSorted()).toEqual(['parallel', 'tavily']);
 	});
 
 	test('WSEARCH_ENGINES can select parallel alone', async () => {
