@@ -71,36 +71,42 @@ function obfuscateAssistantContentForReplay(
 	return changed ? result : content;
 }
 
+function addAssistantBlocks(values: SecretValueSet, obfuscator: SecretObfuscator, content: readonly unknown[]): void {
+	for (const block of content) {
+		const b = block as { type?: string; text?: string; thinking?: string; arguments?: JsonValue };
+		if (b.type === 'text') addTextTo(values, obfuscator, b.text);
+		else if (b.type === 'thinking') addTextTo(values, obfuscator, b.thinking);
+		else if (b.type === 'toolCall') {
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi message content boundary
+			for (const value of collectJsonRegexSecretValues(obfuscator, b.arguments as JsonValue)) {
+				values.add(value);
+			}
+		}
+	}
+}
+
+function addTextTo(values: SecretValueSet, obfuscator: SecretObfuscator, text: string | undefined): void {
+	if (text === undefined) return;
+	for (const value of obfuscator.collectRegexSecretValuesForObfuscation(text)) {
+		values.add(value);
+	}
+}
+
 function collectMessageRegexSecretValues(obfuscator: SecretObfuscator, messages: AgentMessage[]): SecretValueSet {
 	const values = new SecretValueSet();
-	const addText = (text: string | undefined): void => {
-		if (text === undefined) return;
-		for (const value of obfuscator.collectRegexSecretValuesForObfuscation(text)) {
-			values.add(value);
-		}
-	};
 	for (const message of messages) {
 		if (message.role === 'assistant') {
-			for (const block of message.content) {
-				if (block.type === 'text') addText(block.text);
-				else if (block.type === 'thinking') addText(block.thinking);
-				else if (block.type === 'toolCall') {
-					// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi message content boundary
-					for (const value of collectJsonRegexSecretValues(obfuscator, block.arguments as JsonValue)) {
-						values.add(value);
-					}
-				}
-			}
+			addAssistantBlocks(values, obfuscator, message.content);
 			continue;
 		}
 		if (message.role !== 'user' && message.role !== 'toolResult') continue;
 		const target = message;
 		if (typeof target.content === 'string') {
-			addText(target.content);
+			addTextTo(values, obfuscator, target.content);
 			continue;
 		}
 		for (const block of target.content) {
-			if (block.type === 'text') addText(block.text);
+			if (block.type === 'text') addTextTo(values, obfuscator, block.text);
 		}
 	}
 	return values;

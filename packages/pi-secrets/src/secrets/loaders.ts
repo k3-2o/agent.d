@@ -96,24 +96,7 @@ export function getSecretPlaceholderKeySync(keyDir?: string): string {
 		cachedPlaceholderKeys.set(keyPath, generated);
 		return generated;
 	} catch (err) {
-		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- env and config file boundary
-		if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
-			try {
-				const winner = fs.readFileSync(keyPath, 'utf8').trim();
-				if (PLACEHOLDER_KEY_RE.test(winner)) {
-					cachedPlaceholderKeys.set(keyPath, winner);
-					return winner;
-				}
-			} catch {
-				// unreadable winner file: fall through to ephemeral key
-			}
-		}
-		logger.warn('Could not persist secret placeholder key, using a process-ephemeral key', {
-			path: keyPath,
-			error: String(err),
-		});
-		ephemeralSyncPlaceholderKey ??= crypto.randomBytes(32).toString('base64url');
-		return ephemeralSyncPlaceholderKey;
+		return recoverPersistedKey(keyPath, err);
 	}
 }
 
@@ -140,6 +123,27 @@ async function readPlaceholderKeyFile(keyPath: string, retry: boolean): Promise<
 }
 
 type RawSecretEntry = Omit<SecretEntry, 'friendlyName'> & { friendlyName?: unknown };
+
+function recoverPersistedKey(keyPath: string, err: unknown): string {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- env and config file boundary
+	if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+		try {
+			const winner = fs.readFileSync(keyPath, 'utf8').trim();
+			if (PLACEHOLDER_KEY_RE.test(winner)) {
+				cachedPlaceholderKeys.set(keyPath, winner);
+				return winner;
+			}
+		} catch {
+			// unreadable winner file: fall through to ephemeral key
+		}
+	}
+	logger.warn('Could not persist secret placeholder key, using a process-ephemeral key', {
+		path: keyPath,
+		error: String(err),
+	});
+	ephemeralSyncPlaceholderKey ??= crypto.randomBytes(32).toString('base64url');
+	return ephemeralSyncPlaceholderKey;
+}
 
 export { type SecretEntry, SecretObfuscator } from './obfuscator';
 export * from './patterns';

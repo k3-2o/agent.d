@@ -6,6 +6,8 @@ import { createStreamScrubber } from '../src/secrets/stream-scrub';
 
 const KEY = 'unit-test-key-0123456789abcdef';
 const FLOOR_HASH = /PASSWORD=\$\$PASSWORD_[A-Z0-9]{12}:[ULCM]\$\$/;
+const URL_LOCAL = (host = 'host\\.example', port = '') =>
+	new RegExp(`postgres://app:\\$\\$[A-Z0-9]{12}:[ULCM]\\$\\$@${host}${port}/db`);
 
 function obf(): SecretObfuscator {
 	return new SecretObfuscator([], KEY);
@@ -112,9 +114,6 @@ describe('hash-only at-rest - assignment spans', () => {
 });
 
 describe('hash-only at-rest - URL password spans', () => {
-	const URL_LOCAL = (host = 'host\\.example', port = '') =>
-		new RegExp(`postgres://app:\\$\\$[A-Z0-9]{12}:[ULCM]\\$\\$@${host}${port}/db`);
-
 	test('short URL password becomes a placeholder', () => {
 		const out = scrubString(obf(), 'postgres://app:hunter2@host.example:5432/db');
 		expect(out).toMatch(URL_LOCAL('host\\.example', ':5432'));
@@ -141,7 +140,7 @@ describe('hash-only at-rest - URL password spans', () => {
 	});
 
 	test('URL password containing @ is replaced whole', () => {
-		const input = 'postgres://app:pa' + 'ssw0rd!2024x@host.example:5432/db';
+		const input = 'postgres://app:password!2024x@host.example:5432/db';
 		const out = scrubString(obf(), input);
 		expect(out).toMatch(/^postgres:\/\/app:\$\$[A-Z0-9]{12}:[ULCM]\$\$@host\.example:5432\/db$/);
 		expect(out).not.toContain('ssw0rd!2024x');

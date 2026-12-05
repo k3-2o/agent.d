@@ -63,6 +63,50 @@ interface CompiledRegexEntry {
 	ignoreCase: boolean;
 }
 
+interface RegexMatchLike {
+	start: number;
+	end: number;
+	value: string;
+	canonicalValue: string;
+	scanMatchLength: number;
+	recursive: boolean;
+	preserveGeneratedPlaceholders: boolean;
+	preserveInputPlaceholders: boolean;
+	inputPlaceholderOutside: string;
+	inputPlaceholderOutsideIndependentlyMatches: boolean;
+	inputPlaceholderOutsideStart: number;
+	inputPlaceholderOutsideChunkCount: number;
+	inputPlaceholderInnerIndependentlyMatches: boolean;
+	defaultReplacement: string | undefined;
+	scanContext: RegexMatchContext;
+}
+
+type RegexEntryLike = CompiledRegexEntry;
+
+interface ExpandContext {
+	match: RegExpExecArray;
+	regex: RegExp;
+	text: string;
+	mode: 'obfuscate' | 'replace';
+	replacement: string | undefined;
+}
+
+interface CutScan {
+	regex: RegExp;
+	scanText: string;
+	segments: ReplaceRegexScan['segments'];
+}
+
+type ReplaceRegexScanResult = ReturnType<typeof mapReplaceRegexMatch>;
+
+interface CutResolution {
+	start: number;
+	end: number;
+	scanMatchValue: string;
+	scanMatchLength: number;
+	mapped: ReplaceRegexScanResult;
+}
+
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue | undefined };
 export type JsonRecord = { [key: string]: JsonValue | undefined };
 
@@ -312,14 +356,13 @@ export class SecretObfuscator {
 	#willMintRegexPlaceholder(...valueSets: ReadonlySet<string>[]): boolean {
 		for (const entry of this.#regexEntries) {
 			if (entry.mode !== 'obfuscate') continue;
-			for (const secretValues of valueSets) {
-				for (const value of secretValues) {
+			const hit = valueSets.some((secretValues) =>
+				[...secretValues].some((value) => {
 					entry.regex.lastIndex = 0;
-					const matches = entry.regex.test(value);
-					entry.regex.lastIndex = 0;
-					if (matches) return true;
-				}
-			}
+					return entry.regex.test(value);
+				}),
+			);
+			if (hit) return true;
 		}
 		return false;
 	}
@@ -368,10 +411,7 @@ export class SecretObfuscator {
 			const mapping = this.#obfuscateMappings.get(index);
 			if (mapping !== undefined) {
 				this.#generatedPlaceholders.delete(mapping.placeholder);
-
-				for (const [placeholder, entry] of this.#deobfuscateMap) {
-					if (entry.secret === value) this.#deobfuscateMap.delete(placeholder);
-				}
+				this.#dropDeobfuscateEntriesFor(value);
 			}
 			this.#obfuscateMappings.delete(index);
 		}
@@ -390,6 +430,12 @@ export class SecretObfuscator {
 	autoCaptureReport(): { count: number; labels: string[] } {
 		const labels = new Set(this.#autoCaptureLabels.values());
 		return { count: this.#autoCaptureLabels.size, labels: [...labels].toSorted() };
+	}
+
+	#dropDeobfuscateEntriesFor(secret: string): void {
+		for (const [placeholder, entry] of this.#deobfuscateMap) {
+			if (entry.secret === secret) this.#deobfuscateMap.delete(placeholder);
+		}
 	}
 
 	obfuscates(): boolean {
@@ -529,88 +575,8 @@ export class SecretObfuscator {
 			entry.regex.lastIndex = 0;
 			const matches = this.#collectRegexMatches(result, entry.regex, entry.mode, origin, entry.replacement);
 
-			for (const match of matches) {
-				if (entry.mode === 'replace') {
-					if (match.preserveGeneratedPlaceholders) {
-						if (
-							match.preserveInputPlaceholders &&
-							entry.replacement === undefined &&
-							match.inputPlaceholderOutsideChunkCount === 1 &&
-							match.inputPlaceholderOutsideStart >= 0 &&
-							origin
-								.slice(
-									match.inputPlaceholderOutsideStart,
-									match.inputPlaceholderOutsideStart + match.inputPlaceholderOutside.length,
-								)
-								.includes('F') &&
-							this.#generatedReplaceChunks.has(match.inputPlaceholderOutside)
-						) {
-							continue;
-						}
+			({ text: result, origin } = this.#applyRegexMatches(result, origin, entry, matches));
 
-						if (match.inputPlaceholderInnerIndependentlyMatches && !match.inputPlaceholderOutsideIndependentlyMatches) {
-							continue;
-						}
-						let replaceEnd = match.end;
-						let span = result.slice(match.start, replaceEnd);
-						if (entry.replacement !== undefined) {
-							const trailingChunk = trailingOutsidePreservedPlaceholderChunk(span, (placeholder) =>
-								this.#isGeneratedPlaceholder(placeholder),
-							);
-							if (trailingChunk.length > 0 && entry.replacement.startsWith(trailingChunk)) {
-								const trailingSuffix = entry.replacement.slice(trailingChunk.length);
-								if (trailingSuffix.length > 0 && result.slice(replaceEnd).startsWith(trailingSuffix)) {
-									replaceEnd += trailingSuffix.length;
-									span = result.slice(match.start, replaceEnd);
-								}
-							}
-						}
-
-						const spanOrigin = origin.slice(match.start, replaceEnd);
-						const redacted =
-							entry.replacement !== undefined
-								? redactWithFixedReplacementOutsidePlaceholders(span, spanOrigin, entry.replacement, (placeholder) =>
-										this.#isGeneratedPlaceholder(placeholder),
-									)
-								: this.#redactRegexMatchOutsidePlaceholders(span, spanOrigin, entry.regex, match.scanContext);
-						result = replaceRange(result, match.start, replaceEnd, redacted.text);
-						origin = replaceRange(origin, match.start, replaceEnd, redacted.origin);
-					} else {
-						const replacement = entry.replacement ?? match.defaultReplacement;
-						if (replacement === undefined) {
-							throw new Error('regex replace match missing a generated replacement');
-						}
-						result = replaceRange(result, match.start, match.end, replacement);
-						origin = replaceRange(origin, match.start, match.end, 'I'.repeat(replacement.length));
-					}
-				} else {
-					if (match.scanMatchLength < MIN_OBFUSCATE_SECRET_LEN) {
-						continue;
-					}
-					if (match.preserveInputPlaceholders) {
-						if (match.inputPlaceholderInnerIndependentlyMatches && !match.inputPlaceholderOutsideIndependentlyMatches) {
-							continue;
-						}
-						const span = result.slice(match.start, match.end);
-						const spanOrigin = origin.slice(match.start, match.end);
-						const obfuscated = this.#obfuscateOutsidePlaceholdersTracked(span, spanOrigin, entry.friendlyName);
-						result = replaceRange(result, match.start, match.end, obfuscated.text);
-						origin = replaceRange(origin, match.start, match.end, obfuscated.origin);
-						continue;
-					}
-
-					let index = this.#findObfuscateIndex(match.canonicalValue);
-					if (index === undefined) {
-						index = this.#nextIndex++;
-						const placeholder = this.#createPlaceholder(match.canonicalValue, entry.friendlyName, match.recursive);
-						this.#registerObfuscateMapping(index, match.canonicalValue, placeholder);
-					}
-					const mapping = this.#obfuscateMappings.get(index)!;
-					const placeholder = this.#placeholderForCurrentInput(mapping.placeholder);
-					result = replaceRange(result, match.start, match.end, placeholder);
-					origin = replaceRange(origin, match.start, match.end, 'F'.repeat(placeholder.length));
-				}
-			}
 			if (entry.mode === 'replace') {
 				for (const secretValue of this.#collectRegexSecretValues(result)) {
 					this.#currentRegexSecretValues.add(secretValue);
@@ -620,6 +586,123 @@ export class SecretObfuscator {
 		({ text: result, origin } = this.#stabilizeReplaceRegexPlaceholderSpillover(result, origin));
 
 		return result;
+	}
+
+	#applyRegexMatches(
+		text: string,
+		origin: string,
+		entry: RegexEntryLike,
+		matches: RegexMatchLike[],
+	): { text: string; origin: string } {
+		let result = text;
+		for (const match of matches) {
+			if (entry.mode === 'replace') {
+				({ text: result, origin } = this.#applyReplaceMatch(result, origin, entry, match));
+			} else {
+				({ text: result, origin } = this.#applyObfuscateMatch(result, origin, entry, match));
+			}
+		}
+		return { text: result, origin };
+	}
+
+	#applyReplaceMatch(
+		text: string,
+		origin: string,
+		entry: RegexEntryLike,
+		match: RegexMatchLike,
+	): { text: string; origin: string } {
+		if (!match.preserveGeneratedPlaceholders) {
+			const replacement = entry.replacement ?? match.defaultReplacement;
+			if (replacement === undefined) {
+				throw new Error('regex replace match missing a generated replacement');
+			}
+			return {
+				text: replaceRange(text, match.start, match.end, replacement),
+				origin: replaceRange(origin, match.start, match.end, 'I'.repeat(replacement.length)),
+			};
+		}
+		if (
+			match.preserveInputPlaceholders &&
+			entry.replacement === undefined &&
+			match.inputPlaceholderOutsideChunkCount === 1 &&
+			match.inputPlaceholderOutsideStart >= 0 &&
+			origin
+				.slice(
+					match.inputPlaceholderOutsideStart,
+					match.inputPlaceholderOutsideStart + match.inputPlaceholderOutside.length,
+				)
+				.includes('F') &&
+			this.#generatedReplaceChunks.has(match.inputPlaceholderOutside)
+		) {
+			return { text, origin };
+		}
+
+		if (match.inputPlaceholderInnerIndependentlyMatches && !match.inputPlaceholderOutsideIndependentlyMatches) {
+			return { text, origin };
+		}
+		const replaceEnd = this.#trailingReplaceEnd(text, entry, match);
+		const span = text.slice(match.start, replaceEnd);
+		const spanOrigin = origin.slice(match.start, replaceEnd);
+		const redacted =
+			entry.replacement !== undefined
+				? redactWithFixedReplacementOutsidePlaceholders(span, spanOrigin, entry.replacement, (placeholder) =>
+						this.#isGeneratedPlaceholder(placeholder),
+					)
+				: this.#redactRegexMatchOutsidePlaceholders(span, spanOrigin, entry.regex, match.scanContext);
+		return {
+			text: replaceRange(text, match.start, replaceEnd, redacted.text),
+			origin: replaceRange(origin, match.start, replaceEnd, redacted.origin),
+		};
+	}
+
+	#trailingReplaceEnd(text: string, entry: RegexEntryLike, match: RegexMatchLike): number {
+		let replaceEnd = match.end;
+		if (entry.replacement === undefined) return replaceEnd;
+		const trailingChunk = trailingOutsidePreservedPlaceholderChunk(text.slice(match.start, replaceEnd), (placeholder) =>
+			this.#isGeneratedPlaceholder(placeholder),
+		);
+		if (trailingChunk.length === 0 || !entry.replacement.startsWith(trailingChunk)) return replaceEnd;
+		const trailingSuffix = entry.replacement.slice(trailingChunk.length);
+		if (trailingSuffix.length > 0 && text.slice(replaceEnd).startsWith(trailingSuffix)) {
+			replaceEnd += trailingSuffix.length;
+		}
+		return replaceEnd;
+	}
+
+	#applyObfuscateMatch(
+		text: string,
+		origin: string,
+		entry: RegexEntryLike,
+		match: RegexMatchLike,
+	): { text: string; origin: string } {
+		if (match.scanMatchLength < MIN_OBFUSCATE_SECRET_LEN) {
+			return { text, origin };
+		}
+		if (match.preserveInputPlaceholders) {
+			if (match.inputPlaceholderInnerIndependentlyMatches && !match.inputPlaceholderOutsideIndependentlyMatches) {
+				return { text, origin };
+			}
+			const span = text.slice(match.start, match.end);
+			const spanOrigin = origin.slice(match.start, match.end);
+			const obfuscated = this.#obfuscateOutsidePlaceholdersTracked(span, spanOrigin, entry.friendlyName);
+			return {
+				text: replaceRange(text, match.start, match.end, obfuscated.text),
+				origin: replaceRange(origin, match.start, match.end, obfuscated.origin),
+			};
+		}
+
+		let index = this.#findObfuscateIndex(match.canonicalValue);
+		if (index === undefined) {
+			index = this.#nextIndex++;
+			const placeholder = this.#createPlaceholder(match.canonicalValue, entry.friendlyName, match.recursive);
+			this.#registerObfuscateMapping(index, match.canonicalValue, placeholder);
+		}
+		const mapping = this.#obfuscateMappings.get(index)!;
+		const placeholder = this.#placeholderForCurrentInput(mapping.placeholder);
+		return {
+			text: replaceRange(text, match.start, match.end, placeholder),
+			origin: replaceRange(origin, match.start, match.end, 'F'.repeat(placeholder.length)),
+		};
 	}
 
 	deobfuscate(text: string): string {
@@ -1163,6 +1246,72 @@ export class SecretObfuscator {
 		return ranges;
 	}
 
+	#expandEndForReplacement(ctx: ExpandContext, start: number, end: number): number {
+		if (ctx.mode !== 'replace' || ctx.replacement === undefined) return end;
+		const ranges = this.#knownPlaceholderRanges(ctx.text);
+		const firstOutside = firstOutsidePlaceholderRange(start, end, ranges);
+		if (firstOutside === undefined) return end;
+		if (ctx.text.slice(firstOutside.start, firstOutside.start + ctx.replacement.length) !== ctx.replacement) return end;
+		const expandedEnd = firstOutside.start + ctx.replacement.length;
+		if (expandedEnd <= end) return end;
+		ctx.regex.lastIndex = Math.max(ctx.regex.lastIndex, ctx.match.index + ctx.match[0].length + expandedEnd - end);
+		return expandedEnd;
+	}
+
+	#resolvePartialCut(
+		scan: CutScan,
+		mapped: ReplaceRegexScanResult,
+		match: RegExpExecArray,
+		end: number,
+	): CutResolution | null {
+		const { regex, scanText, segments } = scan;
+		const prefixCut = this.#tryPrefixCut(scan, mapped, match);
+		if (prefixCut !== null) return prefixCut;
+
+		const cutResumeIndex = mapped.cutResumeIndex;
+		if (cutResumeIndex >= end) {
+			regex.lastIndex = extendPastAdjacentPlaceholders(segments, cutResumeIndex);
+			return null;
+		}
+		const suffixMapped = mapReplaceRegexMatch(segments, cutResumeIndex, end);
+		if (suffixMapped.partialPlaceholderCut) {
+			regex.lastIndex = extendPastAdjacentPlaceholders(segments, cutResumeIndex);
+			return null;
+		}
+		regex.lastIndex = extendPastAdjacentPlaceholders(segments, end);
+		return {
+			start: cutResumeIndex,
+			end,
+			scanMatchValue: scanText.slice(cutResumeIndex, end),
+			scanMatchLength: match[0].length,
+			mapped: suffixMapped,
+		};
+	}
+
+	#tryPrefixCut(scan: CutScan, mapped: ReplaceRegexScanResult, match: RegExpExecArray): CutResolution | null {
+		const { regex, scanText, segments } = scan;
+		const prefixScanEnd = mapped.firstPlaceholderScanStart;
+		if (prefixScanEnd <= match.index) return null;
+
+		regex.lastIndex = match.index;
+		const prefixMatch = regex.exec(scanText);
+		if (prefixMatch === null || prefixMatch[0].length === 0 || prefixMatch.index >= prefixScanEnd) return null;
+
+		const prefixStart = prefixMatch.index;
+		const prefixEnd = Math.min(prefixMatch.index + prefixMatch[0].length, prefixScanEnd);
+		const prefixMapped = mapReplaceRegexMatch(segments, prefixStart, prefixEnd);
+		if (prefixMapped.partialPlaceholderCut || prefixEnd <= prefixStart) return null;
+
+		regex.lastIndex = extendPastAdjacentPlaceholders(segments, prefixEnd);
+		return {
+			start: prefixStart,
+			end: prefixEnd,
+			scanMatchValue: scanText.slice(prefixStart, prefixEnd),
+			scanMatchLength: match[0].length,
+			mapped: prefixMapped,
+		};
+	}
+
 	#collectRegexMatches(
 		text: string,
 		regex: RegExp,
@@ -1217,58 +1366,12 @@ export class SecretObfuscator {
 			let end = match.index + match[0].length;
 			let scanMatchLength = match[0].length;
 			let scanMatchValue = match[0];
-			let canonicalValue = '';
-			let recursive = false;
-			let preserveGeneratedPlaceholders = false;
-			let preserveInputPlaceholders = false;
-			let inputPlaceholderOutside = '';
-			let inputPlaceholderOutsideIndependentlyMatches = false;
-			let inputPlaceholderOutsideStart = -1;
-			let inputPlaceholderOutsideChunkCount = 0;
-			let inputPlaceholderInnerIndependentlyMatches = false;
 
 			let mapped = mapReplaceRegexMatch(regexScan.segments, start, end);
 			if (mapped.partialPlaceholderCut) {
-				const cutResumeIndex = mapped.cutResumeIndex;
-				const prefixScanEnd = mapped.firstPlaceholderScanStart;
-				let handledOutside = false;
-				if (prefixScanEnd > match.index) {
-					regex.lastIndex = match.index;
-					const prefixMatch = regex.exec(scanText);
-					if (prefixMatch !== null && prefixMatch[0].length > 0 && prefixMatch.index < prefixScanEnd) {
-						const prefixStart = prefixMatch.index;
-						const prefixEnd = Math.min(prefixMatch.index + prefixMatch[0].length, prefixScanEnd);
-						const prefixMapped = mapReplaceRegexMatch(regexScan.segments, prefixStart, prefixEnd);
-						if (!prefixMapped.partialPlaceholderCut && prefixEnd > prefixStart) {
-							start = prefixStart;
-							end = prefixEnd;
-							scanMatchValue = scanText.slice(prefixStart, prefixEnd);
-
-							scanMatchLength = match[0].length;
-							mapped = prefixMapped;
-							regex.lastIndex = extendPastAdjacentPlaceholders(regexScan.segments, prefixEnd);
-							handledOutside = true;
-						}
-					}
-				}
-				if (!handledOutside && cutResumeIndex < end) {
-					const suffixStart = cutResumeIndex;
-					const suffixEnd = end;
-					const suffixMapped = mapReplaceRegexMatch(regexScan.segments, suffixStart, suffixEnd);
-					if (!suffixMapped.partialPlaceholderCut) {
-						start = suffixStart;
-						end = suffixEnd;
-						scanMatchValue = scanText.slice(suffixStart, suffixEnd);
-						scanMatchLength = match[0].length;
-						mapped = suffixMapped;
-						regex.lastIndex = extendPastAdjacentPlaceholders(regexScan.segments, suffixEnd);
-						handledOutside = true;
-					}
-				}
-				if (!handledOutside) {
-					regex.lastIndex = extendPastAdjacentPlaceholders(regexScan.segments, cutResumeIndex);
-					continue;
-				}
+				const cut = this.#resolvePartialCut({ regex, scanText, segments: regexScan.segments }, mapped, match, end);
+				if (cut === null) continue;
+				({ start, end, scanMatchValue, scanMatchLength, mapped } = cut);
 			}
 
 			const scanMatchStart = start;
@@ -1276,30 +1379,24 @@ export class SecretObfuscator {
 			let defaultReplacement: string | undefined;
 			start = mapped.start;
 			end = mapped.end;
-			preserveGeneratedPlaceholders = mapped.preserveGeneratedPlaceholders;
+			const preserveGeneratedPlaceholders = mapped.preserveGeneratedPlaceholders;
 
 			const overlapsInputPlaceholder = knownPlaceholderRanges.some(
 				(range) => start < range.end && end > range.start && origin[range.start] === 'I',
 			);
-			preserveInputPlaceholders = overlapsInputPlaceholder;
+			let preserveInputPlaceholders = overlapsInputPlaceholder;
+			let inputPlaceholderOutside = '';
+			let inputPlaceholderOutsideIndependentlyMatches = false;
+			let inputPlaceholderOutsideStart = -1;
+			let inputPlaceholderOutsideChunkCount = 0;
+			let inputPlaceholderInnerIndependentlyMatches = false;
 			if (overlapsInputPlaceholder) {
-				const firstOutside = firstOutsidePlaceholderRange(start, end, knownPlaceholderRanges);
-				if (
-					mode === 'replace' &&
-					replacement !== undefined &&
-					firstOutside !== undefined &&
-					text.slice(firstOutside.start, firstOutside.start + replacement.length) === replacement
-				) {
-					const expandedEnd = firstOutside.start + replacement.length;
-					if (expandedEnd > end) {
-						regex.lastIndex = Math.max(regex.lastIndex, match.index + match[0].length + expandedEnd - end);
-						end = expandedEnd;
-					}
-				}
-				inputPlaceholderOutside = textOutsidePlaceholderRanges(text, start, end, knownPlaceholderRanges);
+				end = this.#expandEndForReplacement({ match, regex, text, mode, replacement }, start, end);
+				const outside = textOutsidePlaceholderRanges(text, start, end, knownPlaceholderRanges);
+				if (outside.length === 0) continue;
+				inputPlaceholderOutside = outside;
 				inputPlaceholderOutsideStart = firstOutsidePlaceholderRange(start, end, knownPlaceholderRanges)?.start ?? -1;
 				inputPlaceholderOutsideChunkCount = countOutsidePlaceholderRanges(start, end, knownPlaceholderRanges);
-				if (inputPlaceholderOutside.length === 0) continue;
 				const resumeIndex = regex.lastIndex;
 
 				inputPlaceholderOutsideIndependentlyMatches = outsidePlaceholderRangesAnyIndependentlyMatch(
@@ -1313,6 +1410,9 @@ export class SecretObfuscator {
 				inputPlaceholderInnerIndependentlyMatches = innerText.length > 0 && regex.test(innerText);
 				regex.lastIndex = resumeIndex;
 			}
+
+			let canonicalValue = '';
+			let recursive = false;
 			if (mode === 'replace') {
 				canonicalValue = scanMatchValue;
 				recursive = mapped.recursive;

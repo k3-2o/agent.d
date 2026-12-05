@@ -21,6 +21,23 @@ function hexPairsToBytes(run: string): string {
 	return out;
 }
 
+function odCRowTokens(line: string, addressLength: number): string[] {
+	return line
+		.slice(addressLength)
+		.split(/\s{2,}/)
+		.filter(Boolean);
+}
+
+function appendOdCToken(folded: string, t: string): string {
+	if (t.length === 1 && t.charCodeAt(0) >= 32 && t.charCodeAt(0) < 127) return folded + t;
+	if (t === 'sp') return folded + ' ';
+	if (t === '\\n') return folded + '\n';
+	if (t === '\\t') return folded + '\t';
+	if (t === '\\r') return folded + '\r';
+	if (t === '\\\\') return folded + '\\';
+	return folded;
+}
+
 function odCFoldRegions(text: string): Region[] {
 	const out: Region[] = [];
 	const lines = text.split('\n');
@@ -36,16 +53,8 @@ function odCFoldRegions(text: string): Region[] {
 		for (let k = li; k < lines.length; k++) {
 			const a = OCTAL_ADDR_RE.exec(lines[k]);
 			if (a === null) break;
-			for (const t of lines[k]
-				.slice(a[0].length)
-				.split(/\s{2,}/)
-				.filter(Boolean)) {
-				if (t.length === 1 && t.charCodeAt(0) >= 32 && t.charCodeAt(0) < 127) folded += t;
-				else if (t === 'sp') folded += ' ';
-				else if (t === '\\n') folded += '\n';
-				else if (t === '\\t') folded += '\t';
-				else if (t === '\\r') folded += '\r';
-				else if (t === '\\\\') folded += '\\';
+			for (const t of odCRowTokens(lines[k], a[0].length)) {
+				folded = appendOdCToken(folded, t);
 			}
 			lastIdx = k;
 		}
@@ -60,6 +69,23 @@ function odCFoldRegions(text: string): Region[] {
 	return out;
 }
 
+function parseXxdRow(line: string): { groups: string; bytes: string } | undefined {
+	const head = /^([0-9a-fA-F]{7,8}): (.*)$/.exec(line);
+	if (head === null) return undefined;
+	const rest = head[2];
+	const candidates: Array<{ groups: string; ascii: string }> = [];
+	const grouped = /((?:\b[0-9a-fA-F]{2,4}\b[ \t]+)*\b[0-9a-fA-F]{2,4}\b)[ \t]+([ -~]{1,})$/.exec(rest);
+	if (grouped !== null) candidates.push({ groups: grouped[1], ascii: grouped[2].trimEnd() });
+	const gap = / {2,}/.exec(rest);
+	if (gap !== null)
+		candidates.push({ groups: rest.slice(0, gap.index).trim(), ascii: rest.slice(gap.index).trimStart().trimEnd() });
+	for (const c of candidates) {
+		const bytes = hexPairsToBytes(c.groups);
+		if (bytes.length > 0 && bytes.length === c.ascii.length) return { groups: c.groups, bytes };
+	}
+	return undefined;
+}
+
 function hexFoldRegions(text: string): Region[] {
 	const out: Region[] = [];
 
@@ -71,22 +97,6 @@ function hexFoldRegions(text: string): Region[] {
 		if (bytes.length >= 4 && /[ -~]/.test(bytes)) out.push([m.index, m.index + m[0].length, bytes]);
 	}
 
-	function parseXxdRow(line: string): { groups: string; bytes: string } | undefined {
-		const head = /^([0-9a-fA-F]{7,8}): (.*)$/.exec(line);
-		if (head === null) return undefined;
-		const rest = head[2];
-		const candidates: Array<{ groups: string; ascii: string }> = [];
-		const grouped = /((?:\b[0-9a-fA-F]{2,4}\b[ \t]+)*\b[0-9a-fA-F]{2,4}\b)[ \t]+([ -~]{1,})$/.exec(rest);
-		if (grouped !== null) candidates.push({ groups: grouped[1], ascii: grouped[2].trimEnd() });
-		const gap = / {2,}/.exec(rest);
-		if (gap !== null)
-			candidates.push({ groups: rest.slice(0, gap.index).trim(), ascii: rest.slice(gap.index).trimStart().trimEnd() });
-		for (const c of candidates) {
-			const bytes = hexPairsToBytes(c.groups);
-			if (bytes.length > 0 && bytes.length === c.ascii.length) return { groups: c.groups, bytes };
-		}
-		return undefined;
-	}
 	const lines = text.split('\n');
 	for (let li = 0; li < lines.length; li++) {
 		const first = parseXxdRow(lines[li]);

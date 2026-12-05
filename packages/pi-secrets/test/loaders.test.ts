@@ -13,6 +13,22 @@ import {
 
 const SECRET_NAME_RE = /(?:KEY|SECRET|TOKEN|PASSWORD|PASS|AUTH|CREDENTIAL|PRIVATE|OAUTH)(?:_|$)/i;
 
+function withEnv<T>(vars: Array<[string, string]>, run: () => T): T {
+	const saved = new Map<string, string | undefined>();
+	try {
+		for (const [k, v] of vars) {
+			saved.set(k, process.env[k]);
+			process.env[k] = v;
+		}
+		return run();
+	} finally {
+		for (const [k, v] of saved) {
+			if (v === undefined) delete process.env[k];
+			else process.env[k] = v;
+		}
+	}
+}
+
 function scrubSecretEnv(): Array<[string, string | undefined]> {
 	const saved: Array<[string, string | undefined]> = [];
 	for (const name of Object.keys(process.env)) {
@@ -137,21 +153,6 @@ describe('collectEnvSecrets', () => {
 });
 
 describe('env declaration trust', () => {
-	const withEnv = <T>(vars: Array<[string, string]>, run: () => T): T => {
-		const saved = new Map<string, string | undefined>();
-		try {
-			for (const [k, v] of vars) {
-				saved.set(k, process.env[k]);
-				process.env[k] = v;
-			}
-			return run();
-		} finally {
-			for (const [k, v] of saved) {
-				if (v === undefined) delete process.env[k];
-				else process.env[k] = v;
-			}
-		}
-	};
 	test('credential-named values register regardless of shape', () => {
 		const vars: Array<[string, string]> = [
 			['PSTEST_TOKEN_COUNT', '12345678'],

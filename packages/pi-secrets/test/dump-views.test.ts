@@ -38,13 +38,13 @@ function xxd(body: string): string {
 describe('phase 10 - dump-format decode views', () => {
 	test('xxd ascii column of an unknown credential-named assignment folds (capture path)', () => {
 		const o = obf();
-		const xxd =
+		const dump =
 			'00000000: 6578 706f 7274 2053 4552 5045 525f 4150  export SERPER_AP\n' +
 			'00000010: 495f 4b45 593d 2265 3334 3761 3137 3563  I_KEY="e347a175c\n' +
 			'00000020: 6330 6136 3532 3663 3239 3635 3436 3130  c0a6526c29654610\n' +
 			'00000030: 6133 6132 6164 6435 3665 3161 6563 3422  a3a2add56e1aec4"\n' +
 			'00000040: 0a                                            .\n';
-		const out = scrubString(o, xxd);
+		const out = scrubString(o, dump);
 		expect(out).not.toContain('e347a175cc0a6526c29654610a3a2add56e1aec4');
 		expect(out).toContain('$$');
 	});
@@ -179,8 +179,7 @@ describe('phase 10 - od -c control tokens fold to real control chars', () => {
 	test('control tokens in a secret-free dump leave the output byte-identical', () => {
 		const o = obf();
 		const dump = odC('a\nb\nc\n');
-		const before = scrubString(o, 'plain prose');
-		before;
+		expect(scrubString(o, 'plain prose')).not.toContain('$$');
 		expect(scrubString(o, dump)).toBe(dump);
 	});
 });
@@ -188,7 +187,7 @@ describe('phase 10 - od -c control tokens fold to real control chars', () => {
 describe('phase 10 - xxd LINE_RE over-consumption (ASCII column as hex)', () => {
 	test('a built-in secret dumped with xxd folds once; tail rows keep their ASCII column', () => {
 		const o = new SecretObfuscator(builtinCredentialSecretEntries(), KEY);
-		const secret = 'sk_live_' + 'Xq7mZ2xK9pL4vN8cB1T6wY3sH5jF0dG123456';
+		const secret = 'sk_live_Xq7mZ2xK9pL4vN8cB1T6wY3sH5jF0dG123456';
 		const body = `prefix ${secret} suffix`;
 		const dump = xxd(body);
 		const full = `HEADER LINE\n${dump}TAIL LINE\n`;
@@ -202,7 +201,7 @@ describe('phase 10 - xxd LINE_RE over-consumption (ASCII column as hex)', () => 
 
 	test('two identical dumps in one output are both folded (no stale offsets)', () => {
 		const o = new SecretObfuscator(builtinCredentialSecretEntries(), KEY);
-		const secret = 'sk_live_' + 'Xq7mZ2xK9pL4vN8cB1T6wY3sH5jF0dG123456';
+		const secret = 'sk_live_Xq7mZ2xK9pL4vN8cB1T6wY3sH5jF0dG123456';
 		const dump = xxd(`token ${secret}`);
 		const full = dump + dump;
 		const out = scrubString(o, full);
