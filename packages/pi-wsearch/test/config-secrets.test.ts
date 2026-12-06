@@ -77,6 +77,9 @@ describe('config / secrets', () => {
 		expect(resolveStoredValue('abc')).toBeUndefined(); // too short to be a key
 	});
 	test('dedicated wsearch/env file is read when present', async () => {
+		// other test files set these fixtures; env wins over the file by design
+		const saved = ['TINYFISH_API_KEY', 'TINYFISH_KEY'].map((k) => [k, process.env[k]] as const);
+		for (const [k] of saved) delete process.env[k];
 		process.env.WSEARCH_CACHE_DIR = join(tmpdir(), 'pi-wsearch-key-test');
 		await Bun.write(join(tmpdir(), 'pi-wsearch-key-test', 'env'), ['TINYFISH_API_KEY=zzzz9999'].join('\n'));
 		resetConfigCache();
@@ -85,6 +88,10 @@ describe('config / secrets', () => {
 			expect(keyOrigins().tinyfish).toBe('wsearch');
 		} finally {
 			delete process.env.WSEARCH_CACHE_DIR;
+			for (const [k, v] of saved) {
+				if (v === undefined) delete process.env[k];
+				else process.env[k] = v;
+			}
 			resetConfigCache();
 		}
 	});
