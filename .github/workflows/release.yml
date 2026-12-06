@@ -24,8 +24,11 @@ jobs:
 
       - name: Install workspace deps
         run: bun install --frozen-lockfile
-      - name: Install just
-        run: curl -fsSL https://just.systems/install.sh | sudo bash -s -- --to /usr/local/bin
+      - name: Install just and ripgrep
+        run: |
+          sudo apt-get -qq update && sudo apt-get -qq install -y ripgrep
+          curl -fsSL https://github.com/Casey/just/releases/download/1.51.0/just-x86_64-unknown-linux-musl.tar.gz \
+            | sudo tar -xj -C /usr/local/bin just && sudo chmod +x /usr/local/bin/just
 
       - name: Check every package
         run: |
