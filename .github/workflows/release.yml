@@ -1,0 +1,59 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write # create the GitHub Release
+  id-token: write # npm provenance via OIDC
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install workspace deps
+        run: bun install --frozen-lockfile
+
+      - name: Check every package
+        run: |
+          for p in packages/*/; do
+            echo "==> just check: $p"
+            (cd "$p" && just check) || exit 1
+          done
+
+      - name: Tag must match exactly one package version
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          matches=$(for p in packages/*/; do
+            v=$(jq -r .version "$p/package.json")
+            [ "v$v" = "$tag" ] && echo "${p#packages/}"
+          done)
+          count=$(printf '%s' "$matches" | grep -c . || true)
+          if [ "$count" -ne 1 ]; then
+            echo "::error::tag $tag matches $count package versions:"
+            printf '%s\n' "$matches"
+            exit 1
+          fi
+          echo "package=$matches" >> "$GITHUB_ENV"
+
+      - name: Publish to npm (provenance via OIDC)
+        run: npm publish --provenance --access public
+        working-directory: packages/${{ env.package }}
+        env:
+          NPM_CONFIG_QUIET: true
+
+      - name: GitHub Release
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

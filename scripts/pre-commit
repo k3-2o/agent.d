@@ -1,7 +1,6 @@
 #!/bin/sh
-# guard: repo commit checks. Staged files only.
-# 1. oxfmt --check (run `just fmt` in the package to fix)
-# 2. private-key scan (BEGIN RSA/EC/OPENSSH/DSA PRIVATE KEY)
+# guard: staged-file checks. 1. oxfmt (just fmt to fix) 2. private-key scan
+# 3. actionlint on .github/workflows (skipped if not installed)
 #
 # Install (fresh clone):
 #   cp scripts/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit .git/hooks/guard
@@ -30,6 +29,17 @@ fi
 if [ "$fmt_failed" -eq 1 ]; then
 	rm -f /tmp/guard-staged.$$
 	exit 1
+fi
+
+# --- 3. actionlint (only when a workflow file is staged) ---
+if command -v actionlint >/dev/null 2>&1; then
+	wf=$(tr '\0' '\n' < /tmp/guard-staged.$$ | grep '^\.github/workflows/')
+	if [ -n "$wf" ]; then
+		actionlint $wf || {
+			rm -f /tmp/guard-staged.$$
+			exit 1
+		}
+	fi
 fi
 
 # --- 2. private-key scan ---
