@@ -36,6 +36,8 @@ jobs:
           bun-version: 1.4.5
       - name: Install workspace deps
         run: bun install --frozen-lockfile
+      - name: Install just
+        run: curl -fsSL https://just.systems/install.sh | sudo bash -s -- --to /usr/local/bin
       - name: Just check
         run: just check
         working-directory: packages/${{ matrix.package }}

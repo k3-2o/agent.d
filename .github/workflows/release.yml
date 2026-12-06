@@ -24,6 +24,8 @@ jobs:
 
       - name: Install workspace deps
         run: bun install --frozen-lockfile
+      - name: Install just
+        run: curl -fsSL https://just.systems/install.sh | sudo bash -s -- --to /usr/local/bin
 
       - name: Check every package
         run: |
