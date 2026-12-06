@@ -28,7 +28,7 @@ jobs:
         run: |
           sudo apt-get -qq update && sudo apt-get -qq install -y ripgrep
           curl -fsSL https://github.com/Casey/just/releases/download/1.51.0/just-1.51.0-x86_64-unknown-linux-musl.tar.gz \
-            | sudo tar -xj -C /usr/local/bin just && sudo chmod +x /usr/local/bin/just
+            | sudo tar -xz -C /usr/local/bin just && sudo chmod +x /usr/local/bin/just
 
       - name: Check every package
         run: |
