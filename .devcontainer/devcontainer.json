@@ -1,0 +1,13 @@
+{
+	"name": "agent.d",
+	"image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+	"features": {
+		"ghcr.io/devcontainers/features/git:1": {},
+		"ghcr.io/devcontainers/features/node:1": {}
+	},
+	"remoteEnv": {
+		"PATH": "/home/vscode/.local/bin:${containerEnv:PATH}"
+	},
+	"postCreateCommand": "npm i -g bun@1.4.5 && curl -fsSL https://just.systems/install.sh | bash -s -- --to ~/.local/bin",
+	"postStartCommand": "bun install --frozen-lockfile"
+}
