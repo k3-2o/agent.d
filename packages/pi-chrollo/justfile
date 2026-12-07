@@ -30,5 +30,3 @@ knip:
     bun ../../scripts/knip.mjs
 
 check: fmt-check lint knip types smoke test
-
-ci: check

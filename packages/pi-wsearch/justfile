@@ -32,7 +32,5 @@ knip:
 
 check: fmt-check lint types knip test
 
-ci: check
-
 install:
 	pi install {{justfile_directory()}}

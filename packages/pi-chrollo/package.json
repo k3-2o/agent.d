@@ -1,40 +1,45 @@
 {
-  "name": "@k3_2o/pi-chrollo",
-  "version": "0.4.4",
-  "description": "Retrieval layer over Pi's native sessions — search past conversations, read matched windows. No capture, no storage, no injection.",
-  "keywords": [
-    "pi-package",
-    "retrieval",
-    "search",
-    "sessions"
-  ],
-  "author": "k3-2o",
-  "license": "MIT",
-  "type": "module",
-  "publishConfig": {
-    "access": "public"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/k3-2o/pi-chrollo.git"
-  },
-  "scripts": {
-    "smoke": "bun -e \"import('./index').then(() => console.log('OK')).catch((e) => { console.error(e); process.exit(1); })\"",
-    "typecheck": "bunx tsrs --noEmit"
-  },
-  "devDependencies": {
-    "@earendil-works/pi-coding-agent": "^0.84.4",
-    "@earendil-works/pi-tui": "^0.84.4",
-    "typebox": "^1.1.38"
-  },
-  "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "*",
-    "@earendil-works/pi-tui": "*",
-    "typebox": "*"
-  },
-  "pi": {
-    "extensions": [
-      "./index.ts"
-    ]
-  }
+	"name": "@k3_2o/pi-chrollo",
+	"version": "0.4.4",
+	"description": "Retrieval layer over Pi's native sessions — search past conversations, read matched windows. No capture, no storage, no injection.",
+	"keywords": [
+		"pi-package",
+		"retrieval",
+		"search",
+		"sessions"
+	],
+	"license": "MIT",
+	"author": "k3-2o",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/k3-2o/pi-chrollo.git"
+	},
+	"files": [
+		"index.ts",
+		"src",
+		"CHANGELOG.md"
+	],
+	"type": "module",
+	"publishConfig": {
+		"access": "public"
+	},
+	"scripts": {
+		"smoke": "bun -e \"import('./index').then(() => console.log('OK')).catch((e) => { console.error(e); process.exit(1); })\"",
+		"typecheck": "bunx tsrs --noEmit"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-coding-agent": "^0.84.4",
+		"@earendil-works/pi-tui": "^0.84.4",
+		"typebox": "^1.1.38"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-coding-agent": "*",
+		"@earendil-works/pi-tui": "*",
+		"typebox": "*"
+	},
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	}
 }

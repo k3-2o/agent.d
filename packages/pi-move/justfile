@@ -43,7 +43,5 @@ security:
 
 check: fmt-check lint knip types test
 
-ci: check
-
 clean:
 	rm -rf dist

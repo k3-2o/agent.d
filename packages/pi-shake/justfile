@@ -33,5 +33,3 @@ publint:
 	bunx publint
 
 check: fmt-check lint knip types test publint
-
-ci: check
