@@ -1,47 +1,51 @@
 {
-  "name": "pi-semantic-edit",
-  "version": "0.7.0",
-  "description": "Edits[] edit tool for Pi: 10-pass fuzzy matcher, replaceAll escape hatch, stale-read guard, zero runtime deps. Replaces the built-in edit.",
-  "type": "module",
-  "main": "index.ts",
-  "types": "index.ts",
-  "pi": {
-    "extensions": [
-      "./index.ts"
-    ]
-  },
-  "scripts": {
-    "test": "bun test",
-    "test:watch": "bun test --watch",
-    "typecheck": "bunx tsrs --noEmit"
-  },
-  "devDependencies": {},
-  "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "*",
-    "@earendil-works/pi-ai": "*",
-    "@earendil-works/pi-tui": "*",
-    "typebox": "*"
-  },
-  "license": "MIT",
-  "author": "k3-2o",
-  "homepage": "https://github.com/k3-2o/pi-semantic-edit",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/k3-2o/pi-semantic-edit.git"
-  },
-  "bugs": {
-    "url": "https://github.com/k3-2o/pi-semantic-edit/issues"
-  },
-  "keywords": [
-    "pi-package",
-    "search-replace",
-    "replace-all",
-    "fuzzy-matching",
-    "model-agnostic",
-    "code-editing",
-    "intent-resolution",
-    "zero-dependencies",
-    "pi-coding-agent",
-    "semantic-edit"
-  ]
+	"name": "pi-semantic-edit",
+	"version": "0.7.0",
+	"description": "Edits[] edit tool for Pi: 10-pass fuzzy matcher, replaceAll escape hatch, stale-read guard, zero runtime deps. Replaces the built-in edit.",
+	"keywords": [
+		"code-editing",
+		"fuzzy-matching",
+		"intent-resolution",
+		"model-agnostic",
+		"pi-coding-agent",
+		"pi-package",
+		"replace-all",
+		"search-replace",
+		"semantic-edit",
+		"zero-dependencies"
+	],
+	"homepage": "https://github.com/k3-2o/pi-semantic-edit",
+	"bugs": {
+		"url": "https://github.com/k3-2o/pi-semantic-edit/issues"
+	},
+	"license": "MIT",
+	"author": "k3-2o",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/k3-2o/pi-semantic-edit.git"
+	},
+	"files": [
+		"index.ts",
+		"src"
+	],
+	"type": "module",
+	"main": "index.ts",
+	"types": "index.ts",
+	"scripts": {
+		"test": "bun test",
+		"test:watch": "bun test --watch",
+		"typecheck": "bunx tsrs --noEmit"
+	},
+	"devDependencies": {},
+	"peerDependencies": {
+		"@earendil-works/pi-ai": "*",
+		"@earendil-works/pi-coding-agent": "*",
+		"@earendil-works/pi-tui": "*",
+		"typebox": "*"
+	},
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	}
 }

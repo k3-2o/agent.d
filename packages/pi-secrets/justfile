@@ -32,5 +32,3 @@ knip:
 
 
 check: fmt-check lint knip types test
-
-ci: check

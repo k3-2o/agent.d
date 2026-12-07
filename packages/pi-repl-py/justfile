@@ -41,8 +41,6 @@ security:
 
 check: fmt-check lint knip types test
 
-ci: check
-
 clean:
 	rm -rf .venv .pytest_cache .ruff_cache dist __pycache__
 	find . -name __pycache__ -type d -prune -exec rm -rf {} +

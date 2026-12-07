@@ -48,7 +48,7 @@
 		"check": "bunx oxlint && bunx oxfmt --check && bunx tsrs --noEmit && bun run knip && bun test --jobs 1 test/",
 		"test": "bun test --jobs 1 test/",
 		"typecheck": "bunx tsrs --noEmit",
-		"knip": "bun scripts/knip.mjs",
+		"knip": "bun ../../scripts/knip.mjs",
 		"coverage": "bun test --jobs 1 test/ --coverage"
 	},
 	"dependencies": {

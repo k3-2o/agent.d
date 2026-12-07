@@ -34,5 +34,3 @@ knip:
 
 
 check: fmt-check lint knip types no-deps test
-
-ci: check
