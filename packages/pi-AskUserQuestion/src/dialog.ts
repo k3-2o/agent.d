@@ -44,6 +44,7 @@ interface TabToken {
 
 const SUBMIT_TAB_LABEL = 'Submit';
 const QUESTIONS_LABEL = 'Questions';
+const QUESTION_LABEL = 'Question';
 const TAB_LABEL_MAX_WIDTH = 24;
 
 const DESCRIPTION_GUTTER = '     ';
@@ -170,7 +171,9 @@ export function componentFor(
 			lines.push(`    ${theme.fg('accent', choice)}`);
 		});
 		lines.push('');
-		lines.push(`  ${theme.fg('text', 'Enter')} ${theme.fg('dim', 'to submit · ← to change an answer')}`);
+		lines.push(
+			`  ${theme.fg('text', 'Enter')} ${theme.fg('dim', 'to submit · ')}${theme.fg('text', '\u2190')} ${theme.fg('dim', 'to change an answer')}`,
+		);
 		return lines.map((line) => truncateToWidth(line, inner + 4));
 	}
 
@@ -502,10 +505,8 @@ export function componentFor(
 
 		add(theme.fg('accent', theme.bold('\u2500'.repeat(width))));
 
-		if (questions.length > 1) {
-			add(`  ${theme.fg('dim', QUESTIONS_LABEL)}`);
-			lines.push('');
-		}
+		add(`  ${theme.fg('dim', questions.length > 1 ? QUESTIONS_LABEL : QUESTION_LABEL)}`);
+		lines.push('');
 
 		const question = isReviewPage() ? undefined : questions[questionIndex];
 		const state = isReviewPage() ? undefined : states[questionIndex];

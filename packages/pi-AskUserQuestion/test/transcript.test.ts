@@ -302,7 +302,7 @@ describe('renderResult: answered results are pure and well-formed', () => {
 });
 
 describe('renderCall stays pure', () => {
-	test('adds breathing room and keeps multi-select secondary on the divider', () => {
+	test('a lone question skips the divider bar and keeps multi-select on the markers', () => {
 		const component = def.renderCall!(
 			{
 				questions: [
@@ -319,12 +319,11 @@ describe('renderCall stays pure', () => {
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		const lines = component.render(80).map((line) => line.trimEnd());
+		expect(lines[0]).toBe('Question');
 		expect(lines[1]).toBe('');
-		expect(lines[2]).toContain('[Features]');
-		expect(lines[2]).not.toContain('options:3');
-		expect(lines[2]).toContain('(multi) ');
-		expect(lines[3]).toBe('');
-		expect(lines[4]).toBe('Which features should the first release include?');
+		expect(lines[2]).toBe('Which features should the first release include?');
+		expect(lines.some((line) => line.startsWith('\u2500\u2500'))).toBe(false);
+		expect(lines).toContain('  \u2610 Offline mode');
 		for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(80);
 	});
 
@@ -575,9 +574,7 @@ describe('option descriptions', () => {
 
 	test('each description renders under its own option', () => {
 		expect(rows()).toEqual([
-			'ask',
-			'',
-			'\u2500\u2500 [Which DB?] ' + '\u2500'.repeat(60 - 15),
+			'Question',
 			'',
 			'Which DB?',
 			'  \u25cb SQLite',
@@ -677,11 +674,11 @@ describe('question divider bars', () => {
 		for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(11);
 	});
 
-	test('the title line carries question count without brackets', () => {
+	test('the batched title stays Questions with no count', () => {
 		const lines = rowsOf({
 			questions: [question('q1', 'mood', 2), question('q2', 'focus', 2)],
 		});
-		expect(lines[0]).toBe('ask 2 questions');
+		expect(lines[0]).toBe('Questions');
 	});
 });
 
@@ -708,10 +705,10 @@ describe('question line scope', () => {
 		expect(lines.find((line) => line.startsWith('\u2500\u2500 [focus]'))).toContain('(multi)');
 	});
 
-	test('a lone question carries its header on the bar instead of inline', () => {
+	test('a lone question draws no divider bar', () => {
 		const lines = rowsOf({ questions: [twoQuestions.questions[0] ?? {}] });
-		expect(lines.filter((line) => line.includes('[mood]'))).toHaveLength(1);
-		expect(lines.some((line) => line.startsWith('\u2500\u2500 [mood]'))).toBe(true);
+		expect(lines.some((line) => line.startsWith('\u2500\u2500'))).toBe(false);
+		expect(lines).toContain('How are you?');
 		expect(lines).not.toContain('[mood] How are you?');
 	});
 });
@@ -798,7 +795,7 @@ describe('render paths', () => {
 
 	test('partially streamed args degrade without throwing', () => {
 		const rows = callRows(undefined, { questions: [] });
-		expect(rows[0]).toBe('ask');
+		expect(rows[0]).toBe('Questions');
 		expect(rows[1]).toBe('  (no question details)');
 		expect(callRows(undefined, {})).toEqual(rows);
 	});
@@ -898,7 +895,7 @@ describe('spec scenarios re-probed against reality', () => {
 });
 
 describe('single question uses the same design', () => {
-	test('a lone question is opened by a bar and does not repeat its header inline', () => {
+	test('a lone question renders without a divider bar', () => {
 		const rows = rowsOf({
 			questions: [
 				{
@@ -909,19 +906,10 @@ describe('single question uses the same design', () => {
 				},
 			],
 		});
-		expect(rows).toEqual([
-			'ask',
-			'',
-			'\u2500\u2500 [mood] ' + '\u2500'.repeat(60 - 10),
-			'',
-			'How are you feeling?',
-			'  \u25cb A',
-			'    \u21b3 first',
-			'  \u25cb B',
-		]);
+		expect(rows).toEqual(['Question', '', 'How are you feeling?', '  \u25cb A', '    \u21b3 first', '  \u25cb B']);
 	});
 
-	test('a lone question without a header labels the bar with its meta only', () => {
+	test('a lone question never repeats its header inline', () => {
 		const rows = rowsOf({
 			questions: [
 				{
@@ -932,18 +920,15 @@ describe('single question uses the same design', () => {
 				},
 			],
 		});
-		expect(rows[2]).not.toContain('options:2');
-		expect(rows[2]).not.toContain('[q1]');
-		expect(rows[4]).toBe('Pick one?');
+		expect(rows[2]).toBe('Pick one?');
+		expect(rows.some((line) => line.includes('[q1]'))).toBe(false);
 	});
 
-	test('a lone multi question discloses multi on the bar', () => {
+	test('a lone multi question uses checkbox markers instead of a bar', () => {
 		const rows = rowsOf({
 			questions: [{ id: 'q1', header: 'scope', question: 'Which?', multi: true, options: [{ label: 'A' }] }],
 		});
-		expect(rows[2]).toContain('[scope]');
-		expect(rows[2]).toContain('(multi)');
-		expect(rows[2]).not.toContain('options:1');
-		expect(rows[4]).toBe('Which?');
+		expect(rows.some((line) => line.startsWith('\u2500\u2500'))).toBe(false);
+		expect(rows).toContain('  \u2610 A');
 	});
 });
