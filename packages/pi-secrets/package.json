@@ -18,7 +18,8 @@
 	"author": "k3-2o",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/k3-2o/pi-secrets.git"
+		"url": "git+https://github.com/k3-2o/agent.d.git",
+		"directory": "packages/pi-secrets"
 	},
 	"files": [
 		"index.ts",

@@ -17,7 +17,8 @@
 	"author": "k3-2o",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/k3-2o/pi-repl-py.git"
+		"url": "git+https://github.com/k3-2o/agent.d.git",
+		"directory": "packages/pi-repl-py"
 	},
 	"files": [
 		"src",
