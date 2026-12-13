@@ -169,16 +169,14 @@ export function renderCall(args: unknown, theme: Theme, context?: RenderContext)
 		}
 	})();
 	const lines: AskRow[] = [];
-	const title = theme.fg('toolTitle', theme.bold('Questions'));
 
 	if (!canonical || canonical.questions.length === 0) {
+		const title = theme.fg('toolTitle', theme.bold('Questions'));
 		return new AskBlock([textRow(title), textRow(theme.fg('warning', '  (no question details)'))], theme);
 	}
 
-	const meta = [canonical.questions.length > 1 ? `${canonical.questions.length} questions` : undefined]
-		.filter(Boolean)
-		.join(' \u00b7 ');
-	lines.push(textRow(`${title}${meta ? ` ${theme.fg('muted', meta)}` : ''}`));
+	const title = theme.fg('toolTitle', theme.bold(canonical.questions.length > 1 ? 'Questions' : 'Question'));
+	lines.push(textRow(title));
 	lines.push(textRow(''));
 
 	const state = context?.state;

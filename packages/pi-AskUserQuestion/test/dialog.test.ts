@@ -332,4 +332,13 @@ describe('dialog row and hint parity', () => {
 		expect(rail).not.toContain('...');
 		dispose();
 	});
+
+	test('the header label follows the question count', () => {
+		const lone = renderOf([question(false)]);
+		expect(lone.rows.some((line) => line.trim() === 'Question')).toBe(true);
+		lone.dispose();
+		const batch = renderOf([question(false), { ...question(false), id: 'q2', header: 'Q2?' }]);
+		expect(batch.rows.some((line) => line.trim() === 'Questions')).toBe(true);
+		batch.dispose();
+	});
 });

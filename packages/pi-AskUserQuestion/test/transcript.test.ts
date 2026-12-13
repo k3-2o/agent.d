@@ -319,7 +319,7 @@ describe('renderCall stays pure', () => {
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		const lines = component.render(80).map((line) => line.trimEnd());
-		expect(lines[0]).toBe('Questions');
+		expect(lines[0]).toBe('Question');
 		expect(lines[1]).toBe('');
 		expect(lines[2]).toBe('Which features should the first release include?');
 		expect(lines.some((line) => line.startsWith('\u2500\u2500'))).toBe(false);
@@ -574,7 +574,7 @@ describe('option descriptions', () => {
 
 	test('each description renders under its own option', () => {
 		expect(rows()).toEqual([
-			'Questions',
+			'Question',
 			'',
 			'Which DB?',
 			'  \u25cb SQLite',
@@ -674,11 +674,11 @@ describe('question divider bars', () => {
 		for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(11);
 	});
 
-	test('the title line carries question count without brackets', () => {
+	test('the batched title stays Questions with no count', () => {
 		const lines = rowsOf({
 			questions: [question('q1', 'mood', 2), question('q2', 'focus', 2)],
 		});
-		expect(lines[0]).toBe('Questions 2 questions');
+		expect(lines[0]).toBe('Questions');
 	});
 });
 
@@ -906,7 +906,7 @@ describe('single question uses the same design', () => {
 				},
 			],
 		});
-		expect(rows).toEqual(['Questions', '', 'How are you feeling?', '  \u25cb A', '    \u21b3 first', '  \u25cb B']);
+		expect(rows).toEqual(['Question', '', 'How are you feeling?', '  \u25cb A', '    \u21b3 first', '  \u25cb B']);
 	});
 
 	test('a lone question never repeats its header inline', () => {
