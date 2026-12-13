@@ -7,22 +7,24 @@ description: >-
 
 # ship
 
+Restricted by the branch ruleset: main rejects direct pushes. Obey it and PR.
+
 ## Verify first
 
-`just check` at root. Green or don't claim done. Commits pass the guard hook.
+`just check`, bare, from the package dir and repo root.
 
 ## PR flow
 
-`main` rejects direct pushes (ruleset). So:
+Never push to main. Branch, commit, PR, then stop:
 
-1. Branch from `main`, commit there
+1. MUST Branch from `main`
 2. `git push -u origin <branch>`, open PR with `gh pr create`
-3. All `check <package>` lanes must go green (~2 min), watch with `gh pr checks`
-4. Merge. Delete the branch.
+3. `gh pr checks` must go green, then stop. repo author merges.
+4. Once merge is confirmed: delete the branch.
 
 ## Release flow
 
-1. Bump the package's `version` in its `package.json`, commit
+1. MUST Bump the package's `version` in its `package.json` inside the release PR
 2. `git tag v<version>`, must match **exactly one** package version or CI refuses
 3. `git push origin v<version>`
 4. Watch: `gh run view $(gh run list -R k3-2o/agent.d -L 1 --json databaseId -q '.[0].databaseId')`
