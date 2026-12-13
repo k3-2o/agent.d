@@ -42,7 +42,7 @@ jobs:
           tag="${GITHUB_REF_NAME}"
           matches=$(for p in packages/*/; do
             v=$(jq -r .version "$p/package.json")
-            [ "v$v" = "$tag" ] && echo "${p#packages/}"
+            if [ "v$v" = "$tag" ]; then echo "${p#packages/}"; fi
           done)
           count=$(printf '%s' "$matches" | grep -c . || true)
           if [ "$count" -ne 1 ]; then
