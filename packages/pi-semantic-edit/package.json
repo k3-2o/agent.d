@@ -22,7 +22,8 @@
 	"author": "k3-2o",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/k3-2o/pi-semantic-edit.git"
+		"url": "git+https://github.com/k3-2o/agent.d.git",
+		"directory": "packages/pi-semantic-edit"
 	},
 	"files": [
 		"index.ts",
