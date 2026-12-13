@@ -111,6 +111,18 @@ describe('relocateSession', () => {
 		expect(lines).toHaveLength(1 + BODY_LINES.length);
 	});
 
+	test('creates the target bucket directory when it does not exist', () => {
+		const freshBucketFile = path.join(root, 'fresh-relocate-bucket', 'moved.jsonl');
+		relocateSession({
+			sourceFile,
+			targetFile: freshBucketFile,
+			targetCwd: root + '/fresh',
+			header,
+			currentLeafId: 'm2',
+		});
+		expect(fs.existsSync(freshBucketFile)).toBe(true);
+	});
+
 	test('empty source file is rejected cleanly', () => {
 		const empty = path.join(root, 'bucketA', 'empty.jsonl');
 		fs.writeFileSync(empty, '');

@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { CustomEntry, SessionHeader } from '@earendil-works/pi-coding-agent';
 import { removeFileBestEffort } from '../fs/cache.ts';
@@ -49,6 +50,7 @@ export function relocateSession(input: RelocateInput): RelocateResult {
 		}
 		const headerBytes = newlineAt + 1;
 
+		fs.mkdirSync(path.dirname(tmpFile), { recursive: true });
 		writeFd = fs.openSync(tmpFile, 'w');
 		fs.writeSync(writeFd, Buffer.from(JSON.stringify(nextHeader) + '\n', 'utf8'));
 

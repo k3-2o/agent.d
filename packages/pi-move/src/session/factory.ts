@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 import type { SessionHeader, SessionManager } from '@earendil-works/pi-coding-agent';
 import { removeFileBestEffort } from '../fs/cache.ts';
 
@@ -34,6 +35,7 @@ export function createSessionInDir(
 	const header = manager.getHeader();
 	const file = manager.getSessionFile();
 	if (!header || !file) throw new Error('Failed to allocate a new session');
+	fs.mkdirSync(path.dirname(file), { recursive: true });
 	fs.writeFileSync(file, JSON.stringify(header) + '\n', 'utf-8');
 	return { file, header, abandon: () => removeFileBestEffort(file) };
 }

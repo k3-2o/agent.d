@@ -34,6 +34,13 @@ beforeEach(() => {
 });
 
 describe('createSessionInDir', () => {
+	test('creates the bucket directory when it does not exist', () => {
+		const freshBucket = path.join(root, 'fresh-bucket');
+		const created = createSessionInDir(dirB, { sessionDir: freshBucket }, SessionManager);
+		expect(fs.existsSync(created.file)).toBe(true);
+		expect(fs.statSync(freshBucket).isDirectory()).toBe(true);
+	});
+
 	test('writes the header with the target cwd into the bucket', () => {
 		const created = createSessionInDir(dirB, { sessionDir: bucket }, SessionManager);
 		expect(fs.existsSync(created.file)).toBe(true);
