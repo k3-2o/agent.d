@@ -1,40 +1,40 @@
 {
-  "name": "@k3_2o/pi-move",
-  "version": "0.2.3",
-  "type": "module",
-  "description": "Pi extension - /cd to switch directories, /move to relocate the current session",
-  "keywords": [
-    "pi-package",
-    "extension",
-    "directory",
-    "navigation",
-    "session",
-    "relocation"
-  ],
-  "author": "k3-2o",
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/k3-2o/pi-move.git"
-  },
-  "publishConfig": {
-    "access": "public"
-  },
-  "files": [
-    "index.ts",
-    "src",
-    "README.md"
-  ],
-  "pi": {
-    "extensions": [
-      "./index.ts"
-    ]
-  },
-  "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "^1.0.1",
-    "@earendil-works/pi-tui": "^1.0.1"
-  },
-  "devDependencies": {
-    "fast-check": "4.10.2"
-  }
+	"name": "@k3_2o/pi-move",
+	"version": "0.3.0",
+	"description": "Pi extension - /cd to switch directories, /move to relocate the current session",
+	"keywords": [
+		"directory",
+		"extension",
+		"navigation",
+		"pi-package",
+		"relocation",
+		"session"
+	],
+	"license": "MIT",
+	"author": "k3-2o",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/k3-2o/pi-move.git"
+	},
+	"files": [
+		"index.ts",
+		"src",
+		"README.md"
+	],
+	"type": "module",
+	"publishConfig": {
+		"access": "public"
+	},
+	"devDependencies": {
+		"fast-check": "4.10.2"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-coding-agent": "^1.0.1",
+		"@earendil-works/pi-tui": "^1.0.1"
+	},
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	}
 }
