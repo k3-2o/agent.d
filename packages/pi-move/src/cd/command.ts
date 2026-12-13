@@ -1,6 +1,11 @@
 import type { ExtensionCommandContext, ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { shortenPath } from '../fs/path.ts';
-import { notifyBestEffort, waitWhenStreaming, switchToFreshSession } from '../session/switch.ts';
+import {
+	notifyBestEffort,
+	recordPreviousDirectory,
+	waitWhenStreaming,
+	switchToFreshSession,
+} from '../session/switch.ts';
 import { pickTarget } from '../ui/overlay.ts';
 import { resolveTarget, targetContext } from './executor.ts';
 
@@ -27,11 +32,13 @@ export async function cdTo(
 	await waitWhenStreaming(ctx, 'Switching when done');
 	const target = await resolveTarget(rawTarget, targetContext(ctx));
 	if (target === null) return;
+	const origin = ctx.cwd;
 	const outcome = await switchToFreshSession(
 		target,
 		ctx,
 		parentSessionFile ? { parentSessionFile } : undefined,
 		async (freshCtx) => {
+			recordPreviousDirectory(origin, freshCtx);
 			freshCtx.ui.notify(`cd → ${shortenPath(target)}`, 'info');
 		},
 	);

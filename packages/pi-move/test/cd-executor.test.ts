@@ -1,11 +1,14 @@
-import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
+import { describe, expect, test, beforeAll, afterAll, afterEach } from 'bun:test';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { resolveTarget, type TargetContext } from '../src/cd/executor.ts';
+import { writePreviousCwd } from '../src/fs/oldpwd.ts';
 
 let root: string;
 let cwd: string;
+let agentDir: string;
+let previousAgentDir: string | undefined;
 
 function makeCtx(overrides: Partial<TargetContext> = {}): TargetContext & { notified: Array<[string, string]> } {
 	const notified: Array<[string, string]> = [];
@@ -22,10 +25,19 @@ beforeAll(() => {
 	root = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-move-exec-'));
 	cwd = path.join(root, 'cwd');
 	fs.mkdirSync(cwd);
+	agentDir = path.join(root, 'agent');
+	previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+	process.env.PI_CODING_AGENT_DIR = agentDir;
 });
 
 afterAll(() => {
 	fs.rmSync(root, { recursive: true, force: true });
+	if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+	else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+});
+
+afterEach(() => {
+	fs.rmSync(agentDir, { recursive: true, force: true });
 });
 
 describe('resolveTarget', () => {
@@ -76,5 +88,45 @@ describe('resolveTarget', () => {
 		const target = await resolveTarget(abs, ctx);
 		expect(target).toBe(abs);
 		expect(fs.statSync(abs).isDirectory()).toBe(true);
+	});
+
+	describe('shell-style targets', () => {
+		test("'..' resolves to the parent directory", async () => {
+			const ctx = makeCtx();
+			const target = await resolveTarget('..', ctx);
+			expect(target).toBe(path.dirname(cwd));
+		});
+
+		test("'..' at the filesystem root resolves to the root", async () => {
+			const ctx = makeCtx({ cwd: path.parse(cwd).root });
+			const target = await resolveTarget('..', ctx);
+			expect(target).toBe(path.parse(cwd).root);
+		});
+
+		test("'-' without a recorded previous directory errors and resolves nowhere", async () => {
+			const ctx = makeCtx();
+			const target = await resolveTarget('-', ctx);
+			expect(target).toBeNull();
+			expect(ctx.notified.some(([m]) => m.includes('No previous directory'))).toBe(true);
+		});
+
+		test("'-' resolves to the recorded previous directory", async () => {
+			fs.mkdirSync(agentDir, { recursive: true });
+			const elsewhere = path.join(root, 'elsewhere');
+			fs.mkdirSync(elsewhere);
+			writePreviousCwd(elsewhere);
+			const ctx = makeCtx();
+			const target = await resolveTarget('-', ctx);
+			expect(target).toBe(elsewhere);
+		});
+
+		test("'-' with a deleted previous directory errors and resolves nowhere", async () => {
+			fs.mkdirSync(agentDir, { recursive: true });
+			writePreviousCwd(path.join(root, 'gone'));
+			const ctx = makeCtx();
+			const target = await resolveTarget('-', ctx);
+			expect(target).toBeNull();
+			expect(ctx.notified.some(([m]) => m.includes('no longer exists'))).toBe(true);
+		});
 	});
 });
