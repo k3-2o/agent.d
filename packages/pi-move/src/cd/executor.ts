@@ -1,7 +1,9 @@
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 import type { ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 import { probeDirectory, type Existence } from '../fs/cache.ts';
 import { shortenPath } from '../fs/path.ts';
+import { readPreviousCwd } from '../fs/oldpwd.ts';
 import { candidateFor, planTarget } from './planner.ts';
 
 export interface TargetContext {
@@ -20,6 +22,19 @@ export function targetContext(ctx: ExtensionCommandContext): TargetContext {
 }
 
 export async function resolveTarget(input: string, ctx: TargetContext): Promise<string | null> {
+	if (input === '-') {
+		const previous = readPreviousCwd();
+		if (previous === undefined) {
+			ctx.notify('No previous directory to return to', 'error');
+			return null;
+		}
+		if (probeDirectory(previous) !== 'dir') {
+			ctx.notify(`Previous directory no longer exists: ${shortenPath(previous)}`, 'error');
+			return null;
+		}
+		return previous;
+	}
+
 	const candidate = candidateFor(input, ctx.cwd);
 	const existence: Existence = probeDirectory(candidate);
 	const plan = planTarget(candidate, { existence });

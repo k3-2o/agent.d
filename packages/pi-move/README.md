@@ -17,6 +17,11 @@ Type `/cd`, an overlay pops up with a path input. Start typing, tab to
 autocomplete directories as you go. Press Enter and Pi creates a new empty
 session in that directory and switches to it.
 
+Shell-style shortcuts work as arguments: `/cd ..` goes to the parent directory,
+and `/cd -` returns to the directory you last switched or moved from — repeated
+uses toggle between the two, like `cd -` in a shell. Every successful `/cd` or
+`/move` records the directory you came from.
+
 If the directory doesn't exist, Pi asks if you want to create it. To make a new
 directory for your project you don't need to exit first.
 
@@ -28,8 +33,8 @@ id and full history, then switch to it in-process. Because the moved session's
 its settings, context files (AGENTS.md), MCP servers, skills, themes, and
 project trust all load as if the session had started there.
 
-Usage is the same as `/cd`. Pass an argument or use the autocomplete overlay.
-Useful for:
+Usage is the same as `/cd` — including `..` and `-` as arguments. Pass an
+argument or use the autocomplete overlay. Useful for:
 
 - the project you're working in moved or was cloned elsewhere
 - hopping between a repo's worktrees

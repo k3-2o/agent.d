@@ -1,5 +1,6 @@
 import { getKeybindings } from '@earendil-works/pi-tui';
 import type { ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
+import { writePreviousCwd } from '../fs/oldpwd.ts';
 import { createSessionInDir, sessionManagerFactoryFor, type CreateSessionOptions } from './factory.ts';
 
 export type CdOutcome = 'switched' | 'cancelled' | 'failed';
@@ -20,6 +21,15 @@ export function notifyBestEffort(
 		ctx.ui.notify(message, level);
 	} catch {
 		// best effort
+	}
+}
+
+export function recordPreviousDirectory(origin: string, freshCtx: ExtensionCommandContext): void {
+	if (origin === freshCtx.cwd) return;
+	try {
+		writePreviousCwd(origin);
+	} catch {
+		notifyBestEffort(freshCtx, 'Could not record previous directory for /cd -', 'warning');
 	}
 }
 

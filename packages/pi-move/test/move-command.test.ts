@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { SessionManager, type ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import { readPreviousCwd } from '../src/fs/oldpwd.ts';
 import { registerMoveCommand } from '../src/move-session/command.ts';
 
 function str(v: string | undefined): string {
@@ -79,7 +80,7 @@ async function invokeMove(switchBehavior: 'success' | 'cancel' | 'fail') {
 	};
 
 	await command.handler(targetCwd, ctx);
-	return { destinationExistedWhileWaiting, destinationFile, notifications, sourceFile };
+	return { destinationExistedWhileWaiting, destinationFile, notifications, sourceFile, sourceCwd };
 }
 
 describe('/move', () => {
@@ -88,6 +89,11 @@ describe('/move', () => {
 		expect(result.destinationExistedWhileWaiting).toBe(false);
 		expect(fs.readFileSync(str(result.destinationFile), 'utf8')).toContain('final streaming contents');
 		expect(fs.existsSync(result.sourceFile)).toBe(false);
+	});
+
+	test('a successful /move records the directory it came from', async () => {
+		const result = await invokeMove('success');
+		expect(readPreviousCwd()).toBe(result.sourceCwd);
 	});
 
 	test('keeps the source and removes the destination when switching is cancelled', async () => {

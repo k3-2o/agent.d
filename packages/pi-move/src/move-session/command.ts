@@ -8,7 +8,7 @@ import { removeFileBestEffort } from '../fs/cache.ts';
 import { shortenPath } from '../fs/path.ts';
 import { hasRealMessages } from '../session/cleanup.ts';
 import { sessionManagerFactoryFor } from '../session/factory.ts';
-import { notifyBestEffort, switchSessionFile, waitWhenStreaming } from '../session/switch.ts';
+import { notifyBestEffort, recordPreviousDirectory, switchSessionFile, waitWhenStreaming } from '../session/switch.ts';
 import { pickTarget } from '../ui/overlay.ts';
 
 export function registerMoveCommand(pi: ExtensionAPI): void {
@@ -66,6 +66,7 @@ async function moveToDirectory(rawTarget: string, ctx: ExtensionCommandContext):
 	}
 
 	ctx.ui.notify(`Relocating session to ${shortenPath(target)}…`, 'info');
+	const origin = ctx.cwd;
 
 	await waitWhenStreaming(ctx, 'Moving when done');
 
@@ -79,6 +80,7 @@ async function moveToDirectory(rawTarget: string, ctx: ExtensionCommandContext):
 	const switchResult = await switchSessionFile(destFile, ctx, {
 		onSwitched: (freshCtx) => {
 			removeFileBestEffort(sourceFile);
+			recordPreviousDirectory(origin, freshCtx);
 			freshCtx.ui.notify(`Moved session to ${shortenPath(target)}`, 'info');
 		},
 		onDiscarded: () => removeFileBestEffort(destFile),
