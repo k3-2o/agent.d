@@ -170,7 +170,9 @@ export function componentFor(
 			lines.push(`    ${theme.fg('accent', choice)}`);
 		});
 		lines.push('');
-		lines.push(`  ${theme.fg('text', 'Enter')} ${theme.fg('dim', 'to submit · ← to change an answer')}`);
+		lines.push(
+			`  ${theme.fg('text', 'Enter')} ${theme.fg('dim', 'to submit · ')}${theme.fg('text', '\u2190')} ${theme.fg('dim', 'to change an answer')}`,
+		);
 		return lines.map((line) => truncateToWidth(line, inner + 4));
 	}
 
