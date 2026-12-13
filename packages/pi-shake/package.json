@@ -1,29 +1,34 @@
 {
-  "name": "pi-shake",
-  "version": "0.1.0",
-  "type": "module",
-  "description": "Elide heavy context (tool results, large blocks, images, thinking) via pi context_edit overlays",
-  "keywords": [
-    "pi-package"
-  ],
-  "pi": {
-    "extensions": [
-      "./index.ts"
-    ]
-  },
-  "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "*"
-  },
-  "files": [
-    "index.ts",
-    "src",
-    "docs",
-    "README.md"
-  ],
-  "license": "MIT",
-  "author": "k3-2o",
-  "devDependencies": {
-    "fast-check": "^4.10.2",
-    "publint": "^0.3.25"
-  }
+	"name": "pi-shake",
+	"version": "0.1.0",
+	"description": "Elide heavy context (tool results, large blocks, images, thinking) via pi context_edit overlays",
+	"keywords": [
+		"pi-package"
+	],
+	"license": "MIT",
+	"author": "k3-2o",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/k3-2o/agent.d.git",
+		"directory": "packages/pi-shake"
+	},
+	"files": [
+		"index.ts",
+		"src",
+		"docs",
+		"README.md"
+	],
+	"type": "module",
+	"devDependencies": {
+		"fast-check": "^4.10.2",
+		"publint": "^0.3.25"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-coding-agent": "*"
+	},
+	"pi": {
+		"extensions": [
+			"./index.ts"
+		]
+	}
 }
