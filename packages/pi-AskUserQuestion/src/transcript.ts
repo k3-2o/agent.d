@@ -155,10 +155,9 @@ interface RenderContext {
 	invalidate?: () => void;
 }
 
-function barLabel(question: CanonicalQuestion, sharedHeaders: string[], named: boolean): string {
+function barLabel(question: CanonicalQuestion, sharedHeaders: string[]): string {
 	const uniqueHeader = question.header && !sharedHeaders.includes(question.header) ? question.header : undefined;
-	const name = uniqueHeader ?? (named ? question.id : undefined);
-	return name ? `[${name}]` : '';
+	return `[${uniqueHeader ?? question.id}]`;
 }
 
 export function renderCall(args: unknown, theme: Theme, context?: RenderContext): Component {
@@ -170,7 +169,7 @@ export function renderCall(args: unknown, theme: Theme, context?: RenderContext)
 		}
 	})();
 	const lines: AskRow[] = [];
-	const title = theme.fg('toolTitle', theme.bold('ask'));
+	const title = theme.fg('toolTitle', theme.bold('Questions'));
 
 	if (!canonical || canonical.questions.length === 0) {
 		return new AskBlock([textRow(title), textRow(theme.fg('warning', '  (no question details)'))], theme);
@@ -196,8 +195,10 @@ export function renderCall(args: unknown, theme: Theme, context?: RenderContext)
 	);
 	const batched = canonical.questions.length > 1;
 	for (const question of canonical.questions) {
-		lines.push(ruleRow(barLabel(question, sharedHeaders, batched), question.multi ? '(multi)' : undefined));
-		lines.push(textRow(''));
+		if (batched) {
+			lines.push(ruleRow(barLabel(question, sharedHeaders), question.multi ? '(multi)' : undefined));
+			lines.push(textRow(''));
+		}
 		const display = displayOptionLabels(question.options, question.recommended);
 		lines.push(textRow(theme.fg('text', question.question)));
 
