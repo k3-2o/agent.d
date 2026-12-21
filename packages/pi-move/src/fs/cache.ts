@@ -21,10 +21,20 @@ function evictOverCapacity<K, V>(map: Map<K, V>): void {
 	}
 }
 
+function markUsed<K, V>(map: Map<K, V>, key: K): void {
+	const value = map.get(key);
+	if (value === undefined) return;
+	map.delete(key);
+	map.set(key, value);
+}
+
 function listDirentsCached(dir: string): fs.Dirent[] {
 	const now = Date.now();
 	const cached = direntCache.get(dir);
-	if (cached && now - cached.time < cacheTTL) return cached.entries;
+	if (cached && now - cached.time < cacheTTL) {
+		markUsed(direntCache, dir);
+		return cached.entries;
+	}
 	try {
 		const entries = fs.readdirSync(dir, { withFileTypes: true });
 		direntCache.set(dir, { time: now, entries });
@@ -38,7 +48,10 @@ function listDirentsCached(dir: string): fs.Dirent[] {
 export function readSubdirsCached(dir: string): DirEntry[] {
 	const now = Date.now();
 	const cached = subdirCache.get(dir);
-	if (cached && now - cached.time < cacheTTL) return cached.entries;
+	if (cached && now - cached.time < cacheTTL) {
+		markUsed(subdirCache, dir);
+		return cached.entries;
+	}
 
 	const subdirs: DirEntry[] = [];
 	for (const dirent of listDirentsCached(dir)) {
@@ -69,8 +82,8 @@ export type Existence = 'dir' | 'not-dir' | 'missing';
 export function probeDirectory(dir: string): Existence {
 	const parent = path.dirname(dir);
 	const base = path.basename(dir);
-	const parentCache = direntCache.get(parent);
-	const entry = parentCache?.entries.find((e) => e.name === base);
+	const cached = direntCache.get(parent);
+	const entry = cached && Date.now() - cached.time < cacheTTL ? cached.entries.find((e) => e.name === base) : undefined;
 	if (entry) {
 		if (entry.isSymbolicLink()) {
 			try {
@@ -81,7 +94,6 @@ export function probeDirectory(dir: string): Existence {
 		}
 		return entry.isDirectory() ? 'dir' : 'not-dir';
 	}
-	if (parentCache && Date.now() - parentCache.time < cacheTTL) return 'missing';
 	try {
 		return fs.statSync(dir).isDirectory() ? 'dir' : 'not-dir';
 	} catch {
