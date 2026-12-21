@@ -48,7 +48,6 @@ touches them.
 ## Requirements
 
 - Pi 1.0.1+
-- `fd` (pi usually demands you have this on start-up, as a pi user you probably already have it)
 
 ## Install
 
