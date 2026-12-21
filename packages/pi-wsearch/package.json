@@ -43,12 +43,12 @@
 		"access": "public"
 	},
 	"scripts": {
-		"lint": "bunx oxlint",
-		"format": "bunx oxfmt",
-		"format:check": "bunx oxfmt --check",
-		"check": "bunx oxlint && bunx oxfmt --check && bunx tsrs --noEmit && bun run knip && bun test --jobs 1 test/",
+		"lint": "bun lint",
+		"format": "bun fmt",
+		"format:check": "bun fmt --check",
+		"check": "bun lint && bun fmt --check && bun check && bun run knip && bun test --jobs 1 test/",
 		"test": "bun test --jobs 1 test/",
-		"typecheck": "bunx tsrs --noEmit",
+		"typecheck": "bun check",
 		"knip": "bun ../../scripts/knip.mjs",
 		"coverage": "bun test --jobs 1 test/ --coverage"
 	},
@@ -66,6 +66,11 @@
 		"@earendil-works/pi-coding-agent": "^1.3.0",
 		"@earendil-works/pi-tui": "^1.3.0",
 		"typebox": "*"
+	},
+	"knip": {
+		"ignoreBinaries": [
+			"fmt"
+		]
 	},
 	"pi": {
 		"extensions": [

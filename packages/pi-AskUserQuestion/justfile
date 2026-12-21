@@ -5,20 +5,20 @@ default:
     @just --list
 
 fmt:
-    bunx oxfmt --write index.ts src test
+    bun fmt index.ts src test
 
 fmt-check:
-    bunx oxfmt --check index.ts src test
+    bun fmt --check index.ts src test
 
 lint:
-    bunx oxlint
+    bun lint
 
 knip:
     bun ../../scripts/knip.mjs
 
 
 types:
-    bunx tsrs --noEmit
+    bun check
 
 test:
     bun test

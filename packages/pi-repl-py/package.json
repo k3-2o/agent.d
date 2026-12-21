@@ -31,11 +31,11 @@
 	],
 	"type": "module",
 	"scripts": {
-		"typecheck": "bunx tsrs --noEmit",
-		"format": "oxfmt --write .",
-		"lint": "bunx oxlint",
-		"knip": "bunx knip",
-		"check": "bunx oxlint && bun run test:ts",
+		"typecheck": "bun check",
+		"format": "bun fmt .",
+		"lint": "bun lint",
+		"knip": "bun ../../scripts/knip.mjs",
+		"check": "bun lint && bun run test:ts",
 		"test:ts": "bun test test/units.test.ts test/preview-core.test.ts",
 		"test:integ": "bun test test/engine.integration.test.ts",
 		"postinstall": "node scripts/setup-venv.mjs"
@@ -53,6 +53,11 @@
 	},
 	"engines": {
 		"node": ">=22"
+	},
+	"knip": {
+		"ignoreBinaries": [
+			"fmt"
+		]
 	},
 	"pi": {
 		"extensions": [

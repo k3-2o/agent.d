@@ -1,9 +1,9 @@
 # pi-repl-py — justfile
 # TypeScript host driving a real ipykernel over the Jupyter protocol.
-# Host tooling: bun test, oxfmt, oxlint. The Python venv is package-local (setup).
+# Host tooling: bun test, bun fmt, bun lint. The Python venv is package-local (setup).
 
-FMT := "bunx oxfmt"
-LINT := "bunx oxlint"
+FMT := "bun fmt"
+LINT := "bun lint"
 
 default:
     @just --list
@@ -19,7 +19,7 @@ lint:
 
 
 types:
-	bunx tsrs --noEmit
+	bun check
 
 test:
 	bun test test/units.test.ts test/preview-core.test.ts
