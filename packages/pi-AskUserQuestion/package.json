@@ -29,11 +29,11 @@
 	},
 	"scripts": {
 		"test": "bun test",
-		"typecheck": "bunx tsrs --noEmit",
-		"lint": "bunx oxlint",
-		"fmt": "bunx oxfmt --write",
-		"fmt:check": "bunx oxfmt --check",
-		"knip": "bunx knip",
+		"typecheck": "bun check",
+		"lint": "bun lint",
+		"fmt": "bun fmt",
+		"fmt:check": "bun fmt --check",
+		"knip": "bun ../../scripts/knip.mjs",
 		"prepublishOnly": "bun test && bun run typecheck && bun run lint && bun run fmt:check && bun run knip"
 	},
 	"devDependencies": {},
@@ -49,6 +49,9 @@
 		"project": [
 			"src/**/*.ts",
 			"test/**/*.ts"
+		],
+		"ignoreBinaries": [
+			"check"
 		]
 	},
 	"pi": {

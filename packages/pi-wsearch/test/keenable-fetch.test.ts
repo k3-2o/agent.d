@@ -92,6 +92,7 @@ afterEach(() => {
 	delete process.env.WSEARCH_CACHE_DIR;
 	delete process.env.TINYFISH_API_KEY;
 	delete process.env.TAVILY_API_KEY;
+	delete process.env.WSEARCH_FETCH_CHAIN;
 	if (tmpDir) rmSync(tmpDir, { recursive: true, force: true });
 	tmpDir = undefined;
 	resetConfigCache();

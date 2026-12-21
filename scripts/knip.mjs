@@ -2,7 +2,7 @@
 // Usage from any package dir: bun ../../scripts/knip.mjs [knip args...]
 import { spawnSync } from 'node:child_process';
 
-const r = spawnSync('bunx', ['knip', ...process.argv.slice(2)], { encoding: 'utf8' });
+const r = spawnSync('bun', ['x', 'knip', ...process.argv.slice(2)], { encoding: 'utf8' });
 const out = `${r.stdout ?? ''}${r.stderr ?? ''}`;
 
 // 0 = clean, 1 = findings — both pass straight through

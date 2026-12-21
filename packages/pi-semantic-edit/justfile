@@ -5,16 +5,16 @@ default:
     @just --list
 
 fmt:
-	bunx oxfmt --write index.ts src tests
+	bun fmt index.ts src tests
 
 fmt-check:
-	bunx oxfmt --check index.ts src tests
+	bun fmt --check index.ts src tests
 
 lint:
-	bunx oxlint
+	bun lint
 
 types:
-	bunx tsrs --noEmit
+	bun check
 
 # this package must never declare runtime dependencies
 no-deps:

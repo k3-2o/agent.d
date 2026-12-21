@@ -8,17 +8,17 @@ prepare:
 	bun install --frozen-lockfile
 
 fmt:
-	bunx oxfmt
+	bun fmt
 
 fmt-check:
-	bunx oxfmt --check
+	bun fmt --check
 
 lint:
-	bunx oxlint
+	bun lint
 
 
 types:
-	bunx tsrs --noEmit
+	bun check
 
 test:
 	bun test --jobs 1 test/

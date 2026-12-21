@@ -1,8 +1,8 @@
 # pi-secrets — justfile
 # Pipeline: fmt (writes) · check (read-only) · types · test
 
-FMT := "bunx oxfmt"
-LINT := "bunx oxlint"
+FMT := "bun fmt"
+LINT := "bun lint"
 
 default:
     @just --list
@@ -18,7 +18,7 @@ lint:
 
 
 types:
-	bunx tsrs --noEmit
+	bun check
 
 test:
 	bun test

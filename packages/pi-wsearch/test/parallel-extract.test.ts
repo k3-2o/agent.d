@@ -90,6 +90,7 @@ afterEach(() => {
 	globalThis.fetch = savedFetch;
 	globalThis.setTimeout = savedSetTimeout;
 	delete process.env.WSEARCH_CACHE_DIR;
+	delete process.env.WSEARCH_FETCH_CHAIN;
 	if (tmpDir) rmSync(tmpDir, { recursive: true, force: true });
 	tmpDir = undefined;
 	resetConfigCache();

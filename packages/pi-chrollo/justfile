@@ -6,19 +6,19 @@ default:
     @just --list
 
 fmt:
-    bunx oxfmt --write index.ts src test
+    bun fmt index.ts src test
 
 fmt-check:
-    bunx oxfmt --check index.ts src test
+    bun fmt --check index.ts src test
 
 lint:
-    bunx oxlint
+    bun lint
 
 smoke:
     bun -e "import('./index').then(() => console.log('OK')).catch((e) => { console.error(e); process.exit(1); })"
 
 types:
-    bunx tsrs --noEmit
+    bun check
 
 test:
     bun test test/

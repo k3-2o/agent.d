@@ -1,8 +1,8 @@
 # pi-shake — justfile
 # Pipeline: fmt (writes) · check (read-only) · types · test · publint
 
-FMT := "bunx oxfmt"
-LINT := "bunx oxlint"
+FMT := "bun fmt"
+LINT := "bun lint"
 
 default:
     @just --list
@@ -17,7 +17,7 @@ lint:
 	{{LINT}}
 
 types:
-	bunx tsrs --noEmit -p tsconfig.json
+	bun check -p tsconfig.json
 
 test:
 	bun test
@@ -30,6 +30,6 @@ knip:
 
 
 publint:
-	bunx publint
+	bun x publint
 
 check: fmt-check lint knip types test publint
