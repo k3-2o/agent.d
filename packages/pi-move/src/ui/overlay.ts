@@ -1,5 +1,5 @@
 import type { ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
-import { type Focusable, matchesKey } from '@earendil-works/pi-tui';
+import { decodePrintableKey, type Focusable, matchesKey } from '@earendil-works/pi-tui';
 import type { DirEntry } from '../search/suggest.ts';
 import { findDirectories, prefetchDirectory } from '../search/suggest.ts';
 import { InputModel } from './input-model.ts';
@@ -12,6 +12,14 @@ export interface PickedDirectory {
 
 export interface MoveOverlayOptions {
 	title: string;
+}
+
+function containsControlChars(data: string): boolean {
+	for (const ch of data) {
+		const code = ch.codePointAt(0) ?? 0;
+		if (code < 32 || code === 0x7f || (code >= 0x80 && code <= 0x9f)) return true;
+	}
+	return false;
 }
 
 export class MoveOverlay implements Focusable {
@@ -116,7 +124,13 @@ export class MoveOverlay implements Focusable {
 			return;
 		}
 
-		if (data.length === 1 && data.charCodeAt(0) >= 32) {
+		const printable = decodePrintableKey(data);
+		if (printable !== undefined) {
+			this.model.insert(printable);
+			this.afterEdit();
+			return;
+		}
+		if (!containsControlChars(data)) {
 			this.model.insert(data);
 			this.afterEdit();
 		}

@@ -102,3 +102,35 @@ describe('MoveOverlay rendering', () => {
 		expect(picked?.directory).toBe(path.join(cwd, 'alpha'));
 	});
 });
+
+function modelText(overlay: MoveOverlay): string {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- reaching into the private model to assert input handling
+	return (overlay as unknown as { model: { text: string } }).model.text;
+}
+
+describe('MoveOverlay input handling', () => {
+	test('inserts non-BMP characters like emoji', () => {
+		const overlay = new MoveOverlay(th, cwd, () => {});
+		overlay.handleInput('🎉');
+		expect(modelText(overlay)).toBe('🎉');
+	});
+
+	test('inserts a pasted multi-character string in one go', () => {
+		const overlay = new MoveOverlay(th, cwd, () => {});
+		overlay.handleInput(path.join(cwd, 'alpha'));
+		expect(modelText(overlay)).toBe(path.join(cwd, 'alpha'));
+	});
+
+	test('rejects C1 control characters', () => {
+		const overlay = new MoveOverlay(th, cwd, () => {});
+		overlay.handleInput('a');
+		overlay.handleInput('\x85');
+		expect(modelText(overlay)).toBe('a');
+	});
+
+	test('decodes kitty CSI-u printable sequences', () => {
+		const overlay = new MoveOverlay(th, cwd, () => {});
+		overlay.handleInput('\x1b[97u');
+		expect(modelText(overlay)).toBe('a');
+	});
+});
