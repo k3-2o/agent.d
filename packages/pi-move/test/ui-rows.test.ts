@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { CURSOR_MARKER } from '@earendil-works/pi-tui';
+import { CURSOR_MARKER, visibleWidth } from '@earendil-works/pi-tui';
 import type { DirEntry } from '../src/fs/cache.ts';
 import { InputModel } from '../src/ui/input-model.ts';
 import * as rows from '../src/ui/rows.ts';
@@ -7,8 +7,8 @@ import type { ThemeLike } from '../src/ui/rows.ts';
 
 function makeTheme(): ThemeLike {
 	return {
-		fg: (color, s) => `\x1b[fg:${color}]${s}\x1b[/]`,
-		bg: (color, s) => `\x1b[bg:${color}]${s}\x1b[/]`,
+		fg: (color, s) => `\x1b[38;5;${color.length % 256}m${s}\x1b[0m`,
+		bg: (color, s) => `\x1b[48;5;${color.length % 256}m${s}\x1b[0m`,
 	};
 }
 
@@ -63,6 +63,10 @@ describe('inputRow', () => {
 		const m = new InputModel();
 		expect(flat(inputRow(80, m, false))).toContain('Type a directory path…');
 	});
+	test('empty input row spans the inner width with styled placeholder', () => {
+		const line = cell(inputRow(70, new InputModel(), true));
+		expect(visibleWidth(line)).toBe(72);
+	});
 	test('typed text renders with cursor marker at the caret', () => {
 		const m = new InputModel();
 		m.setText('/home/user/proj');
@@ -74,7 +78,20 @@ describe('inputRow', () => {
 		m.setText('abc');
 		expect(inputRow(30, m, false)).not.toContain(CURSOR_MARKER);
 	});
+
+	test('cursor at end of a full field leaves the last column for the border', () => {
+		const m = new InputModel();
+		m.setText('/home/k2/.workspaces/projects/agent.d/packages/pi-chrollo/src/');
+		const line = cell(inputRow(70, m, true));
+		const markerCol = markerColumn(line);
+		expect(markerCol).toBeLessThan(71);
+	});
 });
+
+function markerColumn(line: string): number {
+	const idx = line.indexOf(CURSOR_MARKER);
+	return visibleWidth(line.slice(0, idx));
+}
 
 describe('resultRow', () => {
 	const item: DirEntry = { value: '/a/b/', label: 'b/', description: '~/a/b' };
