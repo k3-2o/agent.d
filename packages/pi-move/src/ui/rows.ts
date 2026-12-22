@@ -49,25 +49,31 @@ export function inputRow(th: ThemeLike, innerW: number, model: InputModel, focus
 	const availW = innerW - promptW;
 	if (availW <= 0) return truncateToWidth(prompt, innerW, '', true);
 
-	const offset = model.offsetFor(availW);
+	const cursorAtEnd = model.cursor >= model.text.length;
+	const fieldW = cursorAtEnd ? availW - 1 : availW;
+	const offset = model.offsetFor(fieldW);
 
 	const marker = focused ? CURSOR_MARKER : '';
-	const cursorChar = model.cursor < model.text.length ? (model.text[model.cursor] ?? ' ') : ' ';
+	const cursorCell = `\x1b[7m${cursorAtEnd ? ' ' : (model.text[model.cursor] ?? ' ')}\x1b[27m`;
 
-	let core: string;
 	if (model.text.length === 0) {
 		const placeholder = th.fg('dim', 'Type a directory path…');
-		core = `${marker}\x1b[7m${cursorChar}\x1b[27m${placeholder}`;
-	} else {
-		const before = model.text.slice(0, model.cursor);
-		const after = model.text.slice(model.cursor + 1);
-		core = `${before}${marker}\x1b[7m${cursorChar}\x1b[27m${after}`;
+		const placeholderW = Math.max(0, fieldW - visibleWidth(cursorCell));
+		const field = marker + cursorCell + truncateToWidth(placeholder, placeholderW, '', true);
+		const filled = visibleWidth(field);
+		return prompt + field + ' '.repeat(Math.max(0, availW - filled));
 	}
 
-	const field = sliceByColumn(core, offset, availW);
-	const fieldW = visibleWidth(field);
-	const padded = field + (fieldW < availW ? ' '.repeat(availW - fieldW) : '');
-	return prompt + padded;
+	const before = sliceByColumn(
+		model.text,
+		offset,
+		Math.min(fieldW, visibleWidth(model.text.slice(offset, model.cursor))),
+	);
+	const afterCap = fieldW - visibleWidth(before) - visibleWidth(cursorCell);
+	const field =
+		before + marker + cursorCell + truncateToWidth(model.text.slice(model.cursor + 1), Math.max(0, afterCap), '', true);
+	const filled = visibleWidth(field);
+	return prompt + field + ' '.repeat(Math.max(0, availW - filled));
 }
 
 export function resultRow(th: ThemeLike, innerW: number, item: DirEntry, isSelected: boolean): string {
