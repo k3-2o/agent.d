@@ -1,20 +1,18 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
-import { SessionManager, type ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { readPreviousCwd } from '../src/fs/oldpwd.ts';
 import { registerCdCommand } from '../src/cd/command.ts';
+import { removeTempAgentDir, useTempAgentDir } from './helpers/agent-dir.ts';
+import { commandRegisteringStub } from './helpers/pi-stub.ts';
 
 let root: string | undefined;
-let previousAgentDir: string | undefined;
 
 afterEach(() => {
 	if (root) fs.rmSync(root, { recursive: true, force: true });
 	root = undefined;
-	if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
-	else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
-	previousAgentDir = undefined;
+	removeTempAgentDir();
 });
 
 interface InvokeOptions {
@@ -24,9 +22,7 @@ interface InvokeOptions {
 
 async function invokeCd(options: InvokeOptions) {
 	if (!root) {
-		root = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-move-cd-command-'));
-		previousAgentDir = process.env.PI_CODING_AGENT_DIR;
-		process.env.PI_CODING_AGENT_DIR = path.join(root, 'agent');
+		root = path.dirname(useTempAgentDir('pi-move-cd-command-'));
 	}
 	const sourceCwd = path.join(root, 'source');
 	const targetCwd = path.join(root, 'target');
@@ -36,15 +32,10 @@ async function invokeCd(options: InvokeOptions) {
 
 	let switchedTo: string | undefined;
 	let switchedCwd: string | undefined;
-	let command: { handler(args: string, ctx: unknown): Promise<void> } | undefined;
-	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- partial test double of the pi API
-	const pi = {
-		registerCommand: (_name: string, definition: typeof command) => {
-			command = definition;
-		},
-	} as unknown as ExtensionAPI;
+	const { pi, command } = commandRegisteringStub<{ handler(args: string, ctx: unknown): Promise<void> }>();
 	registerCdCommand(pi);
-	if (!command) throw new Error('cd command was not registered');
+	const handler = command();
+	if (!handler) throw new Error('cd command was not registered');
 
 	const ui = { notify: () => {}, confirm: async () => true };
 	const ctx = {
@@ -63,7 +54,7 @@ async function invokeCd(options: InvokeOptions) {
 		},
 	};
 
-	await command.handler(args, ctx);
+	await handler.handler(args, ctx);
 	return { switchedTo, switchedCwd, sourceCwd, targetCwd };
 }
 

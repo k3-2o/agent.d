@@ -1,14 +1,13 @@
 import { describe, expect, test, beforeAll, afterAll, afterEach } from 'bun:test';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 import { resolveTarget, type TargetContext } from '../src/cd/executor.ts';
 import { writePreviousCwd } from '../src/fs/oldpwd.ts';
+import { removeTempAgentDir, useTempAgentDir } from './helpers/agent-dir.ts';
 
 let root: string;
 let cwd: string;
 let agentDir: string;
-let previousAgentDir: string | undefined;
 
 function makeCtx(overrides: Partial<TargetContext> = {}): TargetContext & { notified: Array<[string, string]> } {
 	const notified: Array<[string, string]> = [];
@@ -22,18 +21,14 @@ function makeCtx(overrides: Partial<TargetContext> = {}): TargetContext & { noti
 }
 
 beforeAll(() => {
-	root = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-move-exec-'));
+	root = path.dirname(useTempAgentDir('pi-move-exec-'));
 	cwd = path.join(root, 'cwd');
 	fs.mkdirSync(cwd);
 	agentDir = path.join(root, 'agent');
-	previousAgentDir = process.env.PI_CODING_AGENT_DIR;
-	process.env.PI_CODING_AGENT_DIR = agentDir;
 });
 
 afterAll(() => {
-	fs.rmSync(root, { recursive: true, force: true });
-	if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
-	else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+	removeTempAgentDir();
 });
 
 afterEach(() => {

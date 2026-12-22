@@ -3,39 +3,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { MoveOverlay, type PickedDirectory } from '../src/ui/overlay.ts';
-import type { ThemeLike } from '../src/ui/rows.ts';
+import { assertBordered, makeTheme, stripAnsi } from './helpers/ui.ts';
 
-const th: ThemeLike = {
-	fg: (color, s) => `\x1b[38;5;1m${s}\x1b[39m`,
-	bg: (color, s) => `\x1b[48;5;1m${s}\x1b[49m`,
-};
-
-// eslint-disable-next-line no-control-regex -- unicode box-drawing escapes for the border tests
-const LEFT = /[\u256d\u2502\u2570]/;
-// eslint-disable-next-line no-control-regex -- unicode box-drawing escapes for the border tests
-const RIGHT = /[\u256e\u2502\u256f]/;
+const th = makeTheme();
 
 function strip(s: string): string {
-	return (
-		s
-			// eslint-disable-next-line no-control-regex -- stripping ANSI codes in test output
-			.replace(/\x1b\[[0-9;]*m/g, '')
-			// eslint-disable-next-line no-control-regex -- stripping fake-theme tag opens
-			.replace(/\x1b\[[a-z/][^\]]*\]/g, '')
-			// eslint-disable-next-line no-control-regex -- stripping the OSC cursor marker
-			.replace(/\x1b_[^\x07]*\x07/g, '')
-			// eslint-disable-next-line no-control-regex -- stray ESC leaders
-			.replace(/\x1b/g, '')
-	);
-}
-
-function assertBordered(lines: string[], width: number): void {
-	expect(lines.length).toBeGreaterThan(0);
-	for (const [i, line] of lines.entries()) {
-		expect(line, `line ${i} left edge`).toMatch(LEFT);
-		expect(line, `line ${i} right edge`).toMatch(RIGHT);
-		expect(strip(line).length, `line ${i} total width`).toBeLessThanOrEqual(width);
-	}
+	return stripAnsi(s);
 }
 
 let root: string;
