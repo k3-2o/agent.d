@@ -7,63 +7,8 @@ import { plainTheme } from './helpers';
 
 const def = createAskUserQuestionDefinition();
 
-function rowsOf(args: unknown, width = 60): string[] {
-	return (
-		def.renderCall!(args as never, plainTheme, {} as never) as {
-			render(w: number): readonly string[];
-		}
-	)
-		.render(width)
-		.map((line) => line.trimEnd());
-}
-
-function question(id: string, header: string | undefined, optionCount: number, multi = false) {
-	return {
-		id,
-		...(header ? { header } : {}),
-		question: `Q ${id}?`,
-		multi,
-		options: Array.from({ length: optionCount }, (_, index) => ({ label: `${id}${index}` })),
-	};
-}
-
-function barCount(lines: string[]): number {
-	return lines.filter((line) => line.includes('\u2500')).length;
-}
-
-function bar(id: string, index: number) {
-	return {
-		id,
-		header: `h${index}`,
-		question: `Question ${index}?`,
-		options: [{ label: `${index}a` }, { label: `${index}b` }],
-	};
-}
-
-function withLongDescription(description: string): string[] {
-	const component = def.renderCall!(
-		{
-			questions: [{ id: 'q1', header: 'Q?', question: 'Q?', options: [{ label: 'A', description }] }],
-		},
-		plainTheme,
-		{} as never,
-	) as { render(width: number): readonly string[] };
-	return component
-		.render(40)
-		.map((line) => line.trimEnd())
-		.filter((line) => line.startsWith('    \u21b3 ') || /^ {6}\S/.test(line));
-}
-
 function contextFor(state: AskRendererState, invalidate: () => void = () => {}) {
 	return { state, invalidate } as never;
-}
-
-function bars(rows: string[]): number {
-	return rows.filter((line) => line.startsWith('\u2500\u2500 [')).length;
-}
-
-function options(rows: string[]): number {
-	return rows.filter((line) => /^ {2}([^\u2500])/.test(line)).length;
 }
 
 function renderCount(component: { render(width: number): readonly string[] }, needle: string): number {
@@ -301,531 +246,63 @@ describe('renderResult: answered results are pure and well-formed', () => {
 	});
 });
 
-describe('renderCall stays pure', () => {
-	test('a lone question skips the divider bar and keeps multi-select on the markers', () => {
-		const component = def.renderCall!(
-			{
-				questions: [
-					{
-						id: 'features',
-						header: 'Features',
-						question: 'Which features should the first release include?',
-						multi: true,
-						options: [{ label: 'Offline mode' }, { label: 'Dark theme' }, { label: 'Data export' }],
-					},
-				],
-			},
+function renderResultText(details: AskRendererState['stashed'], expanded: boolean): string {
+	return (
+		def.renderResult!(
+			{ content: [{ type: 'text', text: 'x' }], details } as never,
+			{ expanded, isPartial: false },
 			plainTheme,
-			undefined as never,
-		) as { render(width: number): readonly string[] };
-		const lines = component.render(80).map((line) => line.trimEnd());
-		expect(lines[0]).toBe('Question');
-		expect(lines[1]).toBe('');
-		expect(lines[2]).toBe('Which features should the first release include?');
-		expect(lines.some((line) => line.startsWith('\u2500\u2500'))).toBe(false);
-		expect(lines).toContain('  \u2610 Offline mode');
-		for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(80);
-	});
+			contextFor({}),
+		) as { render(w: number): readonly string[] }
+	)
+		.render(60)
+		.join('\n');
+}
 
-	test('renders question and options with empty markers and no result state', () => {
-		const component = def.renderCall!(
-			{
-				questions: [
-					{
-						id: 'a',
-						header: 'Pick?',
-						question: 'Pick?',
-						options: [{ label: 'A' }, { label: 'B' }],
-						recommended: 1,
-					},
-				],
-			},
-			plainTheme,
-			undefined as never,
-		) as { render(width: number): readonly string[] };
-		const text = component.render(120).join('\n');
-		expect(text).toContain('Pick?');
-		expect(text).toContain('B (Recommended)');
-		expect(renderCount(component, '\u25cb')).toBe(2);
-	});
-
-	describe('two-phase answered-in-place render (BUG-25)', () => {
-		const answeredResult = {
-			content: [],
-			details: {
-				results: [
-					{
-						id: 'a',
-						header: 'Pick?',
-						question: 'Pick?',
-						options: [
-							{ label: 'A', value: 'A' },
-							{ label: 'B', value: 'B' },
-						],
-						multi: false,
-						recommended: 0,
-						selected: ['B'],
-						selectedLabels: ['B'],
-					},
-				],
-			},
-		};
-
-		test('renderResult shows the answer line on first arrival, then nothing once the menu paints it', async () => {
-			let invalidations = 0;
-			const state: AskRendererState = {};
-			const context = contextFor(state, () => {
-				invalidations += 1;
-			});
-
-			const first = def.renderResult!(answeredResult, { expanded: false, isPartial: false }, plainTheme, context) as {
-				render(width: number): readonly string[];
-			};
-			expect(first.render(120).join('\n')).toContain('\u2713 B');
-			expect(state.stashed).toBe(answeredResult.details);
-			expect(state.permanent).toBeUndefined();
-
-			await new Promise((resolve) => setTimeout(resolve, 5));
-			expect(invalidations).toBe(1);
-
-			state.permanent = true;
-			const second = def.renderResult!(answeredResult, { expanded: false, isPartial: false }, plainTheme, context) as {
-				render(width: number): readonly string[];
-			};
-			expect(second.render(120).join('\n')).toBe('');
-			expect(invalidations).toBe(1);
-		});
-
-		test('keeps the answer line while the permanent menu is not painted (export/harness)', () => {
-			const state: AskRendererState = {};
-			const context = contextFor(state);
-			const first = def.renderResult!(answeredResult, { expanded: false, isPartial: false }, plainTheme, context) as {
-				render(width: number): readonly string[];
-			};
-			expect(first.render(120).join('\n')).toContain('\u2713 B');
-
-			const second = def.renderResult!(answeredResult, { expanded: true, isPartial: false }, plainTheme, context) as {
-				render(width: number): readonly string[];
-			};
-			expect(second.render(120).join('\n')).toContain('\u2713 B');
-		});
-
-		test('renderCall paints the picked option in place once stashed', () => {
-			const state: AskRendererState = {
-				stashed: answeredResult.details,
-				permanent: true,
-			};
-			const component = def.renderCall!(
-				{
-					questions: [
-						{
-							id: 'a',
-							header: 'Pick?',
-							question: 'Pick?',
-							options: [{ label: 'A' }, { label: 'B' }],
-							recommended: 0,
-						},
-					],
-				},
-				plainTheme,
-				{ state } as never,
-			) as { render(width: number): readonly string[] };
-			const text = component.render(120).join('\n');
-			expect(renderCount(component, '\u25c9')).toBe(1);
-			expect(renderCount(component, '\u25cb')).toBe(1);
-			expect(text).toContain('\u25c9 B');
-			expect(text).not.toContain('\u2713');
-		});
-
-		test('permanent render shows custom answers', () => {
-			const state: AskRendererState = {
-				stashed: {
-					results: [
-						{
-							id: 'a',
-							header: 'Pick?',
-							question: 'Pick?',
-							options: [{ label: 'A', value: 'A' }],
-							multi: false,
-							selected: [],
-							selectedLabels: [],
-							customInput: 'my answer',
-						},
-					],
-				},
-				permanent: true,
-			};
-			const component = def.renderCall!(
-				{
-					questions: [{ id: 'a', header: 'Pick?', question: 'Pick?', options: [{ label: 'A' }] }],
-				},
-				plainTheme,
-				{ state } as never,
-			) as { render(width: number): readonly string[] };
-			const text = component.render(120).join('\n');
-			expect(text).toContain('\u270e my answer');
-		});
-
-		test('permanent render shows a cancelled footnote and no marks', () => {
-			const state: AskRendererState = {
-				stashed: { results: [], cancelled: true },
-				permanent: true,
-			};
-			const component = def.renderCall!(
-				{
-					questions: [{ id: 'a', header: 'Pick?', question: 'Pick?', options: [{ label: 'A' }] }],
-				},
-				plainTheme,
-				{ state } as never,
-			) as { render(width: number): readonly string[] };
-			const text = component.render(120).join('\n');
-			expect(text).toContain('\u2717 Cancelled');
-			expect(renderCount(component, '\u25cb')).toBe(1);
-		});
-
-		test('renderCall without stashed state draws the unanswered menu', () => {
-			const component = def.renderCall!(
-				{
-					questions: [
-						{
-							id: 'a',
-							header: 'Pick?',
-							question: 'Pick?',
-							options: [{ label: 'A' }, { label: 'B' }],
-						},
-					],
-				},
-				plainTheme,
-				{ state: {} } as never,
-			) as { render(width: number): readonly string[] };
-			expect(renderCount(component, '\u25c9')).toBe(0);
-			expect(renderCount(component, '\u25cb')).toBe(2);
-		});
-	});
-
-	test('recommended option shows exactly one badge (BUG-23)', () => {
-		const component = def.renderCall!(
-			{
-				questions: [
-					{
-						id: 'a',
-						header: 'Pick?',
-						question: 'Pick?',
-						options: [{ label: 'A' }, { label: 'B' }],
-						recommended: 1,
-					},
-				],
-			},
-			plainTheme,
-			undefined as never,
-		) as { render(width: number): readonly string[] };
-		const text = component.render(120).join('\n');
-		expect(renderCount(component, '(Recommended)')).toBe(1);
-		expect(text).toContain('B (Recommended)');
-		expect(text).not.toContain('(Recommended) (Recommended)');
-	});
-
-	test('spoofed label ending in the suffix is never double-badged', () => {
-		const component = def.renderCall!(
-			{
-				questions: [
-					{
-						id: 'a',
-						header: 'Pick?',
-						question: 'Pick?',
-						options: [{ label: 'Foo (Recommended)' }, { label: 'Bar' }],
-						recommended: 0,
-					},
-				],
-			},
-			plainTheme,
-			undefined as never,
-		) as { render(width: number): readonly string[] };
-		const text = component.render(120).join('\n');
-		expect(renderCount(component, '(Recommended)')).toBe(1);
-		expect(text).not.toContain('(Recommended) (Recommended)');
-	});
-});
-
-describe('option descriptions', () => {
-	const described = {
-		questions: [
-			{
-				id: 'q1',
-				header: 'Which DB?',
-				question: 'Which DB?',
-				options: [
-					{ label: 'SQLite', description: 'Embedded, no server' },
-					{ label: 'Postgres', description: 'Needs a running server' },
-					{ label: 'Files' },
-				],
-			},
-		],
-	};
-
-	const rows = (width = 60) =>
-		(
-			def.renderCall!(described, plainTheme, {} as never) as {
-				render(w: number): readonly string[];
-			}
-		)
-			.render(width)
-			.map((line) => line.trimEnd());
-
-	test('each description renders under its own option', () => {
-		expect(rows()).toEqual([
-			'Question',
-			'',
-			'Which DB?',
-			'  \u25cb SQLite',
-			'    \u21b3 Embedded, no server',
-			'  \u25cb Postgres',
-			'    \u21b3 Needs a running server',
-			'  \u25cb Files',
-		]);
-	});
-
-	test('a whitespace-only description adds no row', () => {
-		const blank = {
-			questions: [
-				{
-					id: 'q1',
-					header: 'Q?',
-					question: 'Q?',
-					options: [{ label: 'A', description: '   ' }, { label: 'B' }],
-				},
-			],
-		};
-		const lines = (def.renderCall!(blank, plainTheme, {} as never) as { render(w: number): readonly string[] })
-			.render(60)
-			.map((line) => line.trimEnd());
-		expect(lines.filter((line) => line.includes('\u21b3'))).toEqual([]);
-	});
-});
-
-describe('description row budget', () => {
-	test('a description that needs 3 rows is capped at 2', () => {
-		const rows = withLongDescription(
-			'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron',
-		);
-		expect(rows).toHaveLength(2);
-	});
-
-	test('the capped row ends with an ellipsis', () => {
-		expect(
-			withLongDescription('alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron').at(-1),
-		).toContain('\u2026');
-	});
-
-	test('a description that fits emits no ellipsis', () => {
-		expect(withLongDescription('short one')).toEqual(['    \u21b3 short one']);
-	});
-});
-
-describe('question divider bars', () => {
-	test('two questions draw one labelled bar each', () => {
-		const lines = rowsOf({ questions: [question('q1', 'mood', 4), question('q2', 'focus', 4)] });
-		const labelled = lines.filter((line) => line.startsWith('\u2500\u2500 ['));
-		expect(labelled).toEqual([
-			`\u2500\u2500 [mood] ${'\u2500'.repeat(60 - 10)}`,
-			`\u2500\u2500 [focus] ${'\u2500'.repeat(60 - 11)}`,
-		]);
-		expect(barCount(lines)).toBe(2);
-	});
-
-	test('a question without a header labels the bar with its id', () => {
-		const lines = rowsOf({
-			questions: [question('q1', undefined, 2), question('q2', undefined, 2)],
-		});
-		expect(lines[2]).toContain('[q1]');
-	});
-
-	test('multi-select is disclosed in the label', () => {
-		const lines = rowsOf({
-			questions: [question('q1', 'mood', 3), question('q2', 'focus', 3, true)],
-		});
-		expect(lines[lines.findIndex((line) => line.includes('[focus]'))]).toContain('(multi)');
-		expect(lines.join('\n')).not.toContain('options:3');
-	});
-
-	test('two questions sharing a header fall back to their ids', () => {
-		const lines = rowsOf({ questions: [question('q1', 'mood', 2), question('q2', 'mood', 2)] });
-		expect(lines[2]).toContain('[q1]');
-		expect(lines[lines.findIndex((line) => line.includes('[q2]'))]).toContain('[q2]');
-	});
-
-	test('the bar truncates its label rather than overflowing', () => {
-		const lines = rowsOf(
-			{
-				questions: [question('q1', 'a very long feature header', 4), question('q2', 'focus', 4)],
-			},
-			22,
-		);
-		for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(22);
-		expect(lines.find((line) => line.startsWith('\u2500\u2500 ['))).toContain('\u2026');
-	});
-
-	test('below the threshold the label moves onto its own line', () => {
-		const lines = rowsOf({ questions: [question('q1', 'mood', 2), question('q2', 'focus', 2, true)] }, 11);
-		const ruleIndex = lines.findIndex((line) => line === '\u2500'.repeat(11));
-		expect(ruleIndex).toBeGreaterThan(0);
-		expect(lines[ruleIndex + 1] ?? '').toContain('[mood]');
-		expect(lines.join('\n')).toContain('multi');
-		for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(11);
-	});
-
-	test('the batched title stays Questions with no count', () => {
-		const lines = rowsOf({
-			questions: [question('q1', 'mood', 2), question('q2', 'focus', 2)],
-		});
-		expect(lines[0]).toBe('Questions');
-	});
-});
-
-describe('question line scope', () => {
-	const twoQuestions = {
-		questions: [
-			{ id: 'q1', header: 'mood', question: 'How are you?', options: [{ label: 'A' }] },
-			{
-				id: 'q2',
-				header: 'focus',
-				question: 'What next?',
-				multi: true,
-				options: [{ label: 'B' }],
-			},
-		],
-	};
-
-	test('a batched question line keeps the multi marker on its divider', () => {
-		const lines = rowsOf(twoQuestions);
-		expect(lines).toContain('How are you?');
-		expect(lines).toContain('What next?');
-		expect(lines.filter((line) => line.includes('[mood]'))).toHaveLength(1);
-		expect(lines.filter((line) => line.includes('(multi)'))).toHaveLength(1);
-		expect(lines.find((line) => line.startsWith('\u2500\u2500 [focus]'))).toContain('(multi)');
-	});
-
-	test('a lone question draws no divider bar', () => {
-		const lines = rowsOf({ questions: [twoQuestions.questions[0] ?? {}] });
-		expect(lines.some((line) => line.startsWith('\u2500\u2500'))).toBe(false);
-		expect(lines).toContain('How are you?');
-		expect(lines).not.toContain('[mood] How are you?');
-	});
-});
-
-describe('render paths', () => {
-	const moodOptions = [{ label: 'A', description: 'first' }, { label: 'B' }];
-	const focusOptions = [{ label: 'C', description: 'third' }];
-	const twoQuestions = {
-		questions: [
-			{ id: 'q1', header: 'mood', question: 'How are you?', options: moodOptions },
-			{ id: 'q2', header: 'focus', question: 'What next?', options: focusOptions },
-		],
-	};
+describe('renderResult stashing', () => {
 	const answered = {
 		results: [
 			{
 				id: 'q1',
 				header: 'How are you?',
 				question: 'How are you?',
-				options: moodOptions,
+				options: [{ label: 'A', value: 'A' }],
 				multi: false,
 				selected: ['A'],
 				selectedLabels: ['A'],
 			},
-			{
-				id: 'q2',
-				header: 'What next?',
-				question: 'What next?',
-				options: focusOptions,
-				multi: false,
-				selected: ['C'],
-				selectedLabels: ['C'],
-			},
 		],
 	};
 
-	const callRows = (state?: AskRendererState, args: unknown = twoQuestions, width = 60) =>
-		(
-			def.renderCall!(args as never, plainTheme, { state } as never) as {
-				render(w: number): readonly string[];
-			}
-		)
-			.render(width)
-			.map((line) => line.trimEnd());
+	test('first arrival shows the answer line and stashes the details', async () => {
+		let invalidations = 0;
+		const state: AskRendererState = {};
+		const context = contextFor(state, () => {
+			invalidations += 1;
+		});
 
-	test('no path emits a closed container', () => {
-		const pending = callRows().join('\n');
-		const painted = callRows({ stashed: answered, permanent: true }).join('\n');
-		for (const block of [pending, painted]) {
-			expect(block).not.toContain('\u256d');
-			expect(block).not.toContain('\u256e');
-			expect(block).not.toContain('\u2570');
-			expect(block).not.toContain('\u256f');
-			expect(block).not.toContain('\u2502');
-		}
+		const first = def.renderResult!(
+			{ content: [{ type: 'text', text: 'x' }], details: answered } as never,
+			{ expanded: false, isPartial: false },
+			plainTheme,
+			context,
+		) as { render(width: number): readonly string[] };
+		expect(first.render(120).join('\n')).toContain('\u2713 A');
+		expect(state.stashed).toBe(answered);
+		expect(state.permanent).toBeUndefined();
+
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		expect(invalidations).toBe(1);
 	});
 
-	test('both forms keep the same bars and options', () => {
-		const pending = callRows();
-		const painted = callRows({ stashed: answered, permanent: true });
-		expect(bars(pending)).toBe(2);
-		expect(bars(painted)).toBe(2);
-		expect(options(pending)).toBe(options(painted));
-	});
-
-	test('batch questions have space after each option list, including the last', () => {
-		const rows = callRows();
-		const firstLastOption = rows.indexOf('  \u25cb B');
-		const secondLastOption = rows.indexOf('  \u25cb C');
-		expect(rows[firstLastOption + 1]).toBe('');
-		expect(rows[firstLastOption + 2]).toStartWith('\u2500\u2500 [');
-		expect(rows[secondLastOption + 1]).toContain('third');
-		expect(rows[secondLastOption + 2]).toBe('');
-		expect(rows.at(-1)).toBe('');
-	});
-
-	test('the answered paint is idempotent across re-renders', () => {
-		const state: AskRendererState = { stashed: answered, permanent: true };
-		const first = callRows(state).join('\n');
-		expect(callRows(state).join('\n')).toBe(first);
-		expect(callRows(state).join('\n')).toBe(first);
-		expect(state.permanent).toBe(true);
-	});
-
-	test('partially streamed args degrade without throwing', () => {
-		const rows = callRows(undefined, { questions: [] });
-		expect(rows[0]).toBe('Questions');
-		expect(rows[1]).toBe('  (no question details)');
-		expect(callRows(undefined, {})).toEqual(rows);
-	});
-
-	test('a foreign stashed result marks nothing', () => {
-		const other = {
-			results: [
-				{
-					id: 'zz',
-					header: 'Unrelated?',
-					question: 'Unrelated?',
-					options: [{ label: 'A' }, { label: 'C' }],
-					multi: false,
-					selected: ['A', 'C'],
-					selectedLabels: ['A', 'C'],
-				},
-			],
-		};
-		const rows = callRows({ stashed: other, permanent: true });
-		expect(rows.join('\n')).not.toContain('\u25c9');
-	});
-
-	test('renderResult contributes nothing once painted', () => {
+	test('renderResult shows nothing once the row is permanent', () => {
 		const state: AskRendererState = { stashed: answered, permanent: true };
 		const component = def.renderResult!(
 			{ content: [{ type: 'text', text: 'x' }], details: answered } as never,
 			{ expanded: false, isPartial: false },
 			plainTheme,
-			{ state } as never,
-		) as { render(w: number): readonly string[] };
+			contextFor(state),
+		) as { render(width: number): readonly string[] };
 		expect(component.render(60)).toEqual([]);
 	});
 
@@ -835,100 +312,23 @@ describe('render paths', () => {
 			{ content: [{ type: 'text', text: 'x' }], details: answered } as never,
 			{ expanded: false, isPartial: false },
 			plainTheme,
-			{ state } as never,
-		) as { render(w: number): readonly string[] };
+			contextFor(state),
+		) as { render(width: number): readonly string[] };
 		expect(component.render(60).join('\n')).toContain('A');
 		expect(state.stashed).toBe(answered);
 	});
+
+	test('expanded and collapsed result renders are identical', () => {
+		expect(renderResultText(answered, true)).toBe(renderResultText(answered, false));
+	});
 });
 
-describe('spec scenarios re-probed against reality', () => {
-	test('five questions draw five bars', () => {
-		const rows = rowsOf({ questions: [1, 2, 3, 4, 5].map((n) => bar(`q${n}`, n)) });
-		expect(rows.filter((line) => line.startsWith('\u2500\u2500 ['))).toHaveLength(5);
-		expect(rows.filter((line) => /^ {2}\u25cb/.test(line))).toHaveLength(10);
-	});
-
+describe('question input contracts', () => {
 	test('a question with no options never reaches rendering (canonicalize throws)', () => {
 		expect(() =>
 			canonicalize({
 				questions: [{ id: 'q2', header: 'h2', question: 'Empty?', options: [] }],
 			}),
 		).toThrow(/labeled option/);
-	});
-
-	test('a long question wraps instead of truncating', () => {
-		const rows = rowsOf({
-			questions: [{ id: 'q1', question: `Start ${'word '.repeat(60)}End`, options: [{ label: 'A' }] }],
-		});
-		expect(rows.some((line) => line.includes('End'))).toBe(true);
-		expect(rows.some((line) => line.endsWith('\u2026'))).toBe(false);
-	});
-
-	test('expanded and collapsed result renders are identical', () => {
-		const details = {
-			results: [
-				{
-					id: 'q1',
-					header: 'Q?',
-					question: 'Q?',
-					options: [{ label: 'A', value: 'A' }],
-					multi: false,
-					selected: ['A'],
-					selectedLabels: ['A'],
-				},
-			],
-		};
-		const render = (expanded: boolean) =>
-			(
-				def.renderResult!(
-					{ content: [{ type: 'text', text: 'x' }], details } as never,
-					{ expanded, isPartial: false },
-					plainTheme,
-					{ state: {} } as never,
-				) as { render(w: number): readonly string[] }
-			)
-				.render(60)
-				.join('\n');
-		expect(render(true)).toBe(render(false));
-	});
-});
-
-describe('single question uses the same design', () => {
-	test('a lone question renders without a divider bar', () => {
-		const rows = rowsOf({
-			questions: [
-				{
-					id: 'q1',
-					header: 'mood',
-					question: 'How are you feeling?',
-					options: [{ label: 'A', description: 'first' }, { label: 'B' }],
-				},
-			],
-		});
-		expect(rows).toEqual(['Question', '', 'How are you feeling?', '  \u25cb A', '    \u21b3 first', '  \u25cb B']);
-	});
-
-	test('a lone question never repeats its header inline', () => {
-		const rows = rowsOf({
-			questions: [
-				{
-					id: 'q1',
-					header: 'Pick one?',
-					question: 'Pick one?',
-					options: [{ label: 'A' }, { label: 'B' }],
-				},
-			],
-		});
-		expect(rows[2]).toBe('Pick one?');
-		expect(rows.some((line) => line.includes('[q1]'))).toBe(false);
-	});
-
-	test('a lone multi question uses checkbox markers instead of a bar', () => {
-		const rows = rowsOf({
-			questions: [{ id: 'q1', header: 'scope', question: 'Which?', multi: true, options: [{ label: 'A' }] }],
-		});
-		expect(rows.some((line) => line.startsWith('\u2500\u2500'))).toBe(false);
-		expect(rows).toContain('  \u2610 A');
 	});
 });

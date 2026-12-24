@@ -11,22 +11,7 @@ function cancelledResult(): AskUserQuestionResult {
 	return { results: [], cancelled: true };
 }
 
-const ASK_WAITING_NOTIFY = 'ask: waiting for your answer...';
-const ANSWER_RECEIVED_NOTIFY = 'ask: answer received';
-
-function notifyBestEffort(
-	ctx: {
-		ui: { notify(message: string, level?: 'info' | 'warning' | 'error'): void };
-	},
-	message: string,
-): void {
-	try {
-		ctx.ui.notify(message, 'info');
-	} catch (error) {
-		// Boundary: the dialog is the source of truth; a failed toast must not fail the answer.
-		console.warn('ask: notify failed', message, error);
-	}
-}
+export const ASK_TOOL_NAME = 'ask';
 
 export function createAskUserQuestionDefinition(): ToolDefinition<
 	typeof askUserQuestionParamsSchema,
@@ -34,7 +19,7 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
 	AskRendererState
 > {
 	return {
-		name: 'ask',
+		name: ASK_TOOL_NAME,
 		label: 'Ask',
 		description:
 			'Pause to ask only when a real ambiguity could change your next action and guessing would be costly or hard to reverse. ' +
@@ -107,8 +92,6 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
 				};
 			}
 
-			notifyBestEffort(ctx, ASK_WAITING_NOTIFY);
-
 			try {
 				const result = await ctx.ui.custom<DialogResult | null>((tui, theme, _kb, done) =>
 					componentFor(canonical.questions, { tui, theme, signal, done }),
@@ -121,8 +104,6 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
 						isError: true,
 					};
 				}
-
-				notifyBestEffort(ctx, ANSWER_RECEIVED_NOTIFY);
 
 				const details: AskUserQuestionResult = { results: result.results };
 				if (canonical.questions.length === 1 && result.results.length === 1) {

@@ -30,7 +30,6 @@ function makeCtx(script: (component: DialogComponent) => unknown): never {
 	return {
 		hasUI: true,
 		ui: {
-			notify: () => {},
 			custom: (factory: (tui: unknown, theme: unknown, kb: unknown, done: (value: unknown) => void) => unknown) =>
 				new Promise((resolve) => {
 					const component = factory({ requestRender: () => {} }, plainTheme, null, resolve) as DialogComponent;

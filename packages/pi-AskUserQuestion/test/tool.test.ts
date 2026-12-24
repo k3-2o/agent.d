@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { createAskUserQuestionDefinition } from '../index';
-import { textOf } from './helpers';
+import { plainTheme, textOf } from './helpers';
 
 const def = createAskUserQuestionDefinition();
 
@@ -50,6 +50,15 @@ function stubUi() {
 	};
 	return { ui, isMounted: () => mounted, finish: resolveDone, notifications };
 }
+
+describe('call row rendering', () => {
+	test('renderCall renders nothing: no question, no options, no raw args', () => {
+		const component = def.renderCall?.(validParams, plainTheme, {} as never) as {
+			render(width: number): readonly string[];
+		};
+		expect(component.render(80)).toEqual([]);
+	});
+});
 
 describe('tool lifecycle', () => {
 	test('validation failures return isError with a precise message (BUG-12)', async () => {
@@ -114,7 +123,7 @@ describe('tool lifecycle', () => {
 		expect(res.isError).toBe(true);
 	});
 
-	test('notification state: waiting on ask, answer received on completion', async () => {
+	test('execute never notifies: answer completes silently', async () => {
 		const { ui, isMounted, finish, notifications } = stubUi();
 		const exec = def.execute('t7', validParams, undefined, undefined, {
 			hasUI: true,
@@ -122,14 +131,24 @@ describe('tool lifecycle', () => {
 		} as never);
 		// oxlint-disable-next-line eslint/no-await-in-loop -- polling the async mount: sequential by nature
 		for (let i = 0; i < 5 && !isMounted(); i++) await sleep(2);
-		expect(notifications).toEqual([['ask: waiting for your answer...', 'info']]);
 		finish({ results: [{ id: 'a', selectedLabels: ['SQLite'] }] });
 		const res = await exec;
 		expect(res.details?.results).toHaveLength(1);
 		expect(res.isError).toBeUndefined();
-		expect(notifications).toEqual([
-			['ask: waiting for your answer...', 'info'],
-			['ask: answer received', 'info'],
-		]);
+		expect(notifications).toEqual([]);
+	});
+
+	test('execute never notifies: cancel completes silently', async () => {
+		const { ui, isMounted, finish, notifications } = stubUi();
+		const exec = def.execute('t8', validParams, undefined, undefined, {
+			hasUI: true,
+			ui,
+		} as never);
+		// oxlint-disable-next-line eslint/no-await-in-loop -- polling the async mount: sequential by nature
+		for (let i = 0; i < 5 && !isMounted(); i++) await sleep(2);
+		finish(null);
+		const res = await exec;
+		expect(res.details?.cancelled).toBe(true);
+		expect(notifications).toEqual([]);
 	});
 });
