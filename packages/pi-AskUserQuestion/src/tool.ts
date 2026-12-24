@@ -27,10 +27,9 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
 		name: ASK_TOOL_NAME,
 		label: 'Ask',
 		description:
-			'Pause to ask only when a real ambiguity could change your next action and guessing would be costly or hard to reverse. ' +
-			'Otherwise, choose a safe, reversible default.',
+			'Ask only when a real ambiguity could change your next action and guessing would be costly or hard to reverse; otherwise proceed.',
 		parameters: askUserQuestionParamsSchema,
-		promptSnippet: 'Ask the user a question',
+		promptSnippet: 'Pause to ask the user a question',
 		executionMode: 'sequential',
 		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
 			let canonical: CanonicalAsk;
