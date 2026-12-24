@@ -104,7 +104,7 @@ function toOption(value: unknown): CanonicalOption {
 	const entry = value as Record<string, unknown>;
 	const label = clean(typeof entry.label === 'string' ? entry.label : undefined);
 	if (!label) throw new Error('Error: every option must have a label');
-	const result: CanonicalOption = { label, value: label };
+	const result: CanonicalOption = { label };
 	const description = clean(typeof entry.description === 'string' ? entry.description : undefined);
 	if (description) result.description = description;
 	return result;

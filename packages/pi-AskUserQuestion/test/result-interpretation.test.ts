@@ -8,11 +8,7 @@ function item(partial: Partial<ResultItem>): ResultItem {
 		id: 'q1',
 		header: 'Q?',
 		question: 'Q?',
-		options: [
-			{ label: 'SQLite', value: 'sqlite' },
-			{ label: 'Postgres', value: 'pg' },
-		],
-		selected: [],
+		options: [{ label: 'SQLite' }, { label: 'Postgres' }],
 		selectedLabels: [],
 		...rest,
 		multi: multi ?? false,
@@ -31,12 +27,8 @@ describe('displayLabelsFor', () => {
 
 	test('never double-badges a label that already carries the suffix', () => {
 		const colliding = item({
-			options: [
-				{ label: 'Retry', value: 'Retry' },
-				{ label: 'Retry (Recommended)', value: 'Retry (Recommended)' },
-			],
+			options: [{ label: 'Retry' }, { label: 'Retry (Recommended)' }],
 			recommended: 0,
-			selected: [],
 			selectedLabels: [],
 		});
 		expect(displayLabelsFor(colliding)).toEqual(['Retry (Recommended)', 'Retry (Recommended) (2)']);

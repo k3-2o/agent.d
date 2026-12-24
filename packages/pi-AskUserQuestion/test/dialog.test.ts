@@ -55,6 +55,7 @@ describe('dialog interactions', () => {
 		);
 		expect(textOf(res)).toBe('User selected: Postgres');
 		expect(res.details.results[0]?.selectedLabels).toEqual(['Postgres']);
+		expect(Object.keys(res.details.results[0] ?? {})).not.toContain('selected');
 	});
 
 	test('down then enter picks the second option', async () => {
@@ -258,20 +259,14 @@ describe('dialog row and hint parity', () => {
 					header: 'First',
 					question: 'Q1?',
 					multi: false,
-					options: [
-						{ label: 'A', value: 'a' },
-						{ label: 'B', value: 'b' },
-					],
+					options: [{ label: 'A' }, { label: 'B' }],
 				},
 				{
 					id: 'q2',
 					header: 'Second',
 					question: 'Q2?',
 					multi: false,
-					options: [
-						{ label: 'X', value: 'x' },
-						{ label: 'Y', value: 'y' },
-					],
+					options: [{ label: 'X' }, { label: 'Y' }],
 				},
 			],
 			{

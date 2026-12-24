@@ -15,10 +15,7 @@ const validParams = {
 			id: 'a',
 			header: 'DB?',
 			question: 'DB?',
-			options: [
-				{ label: 'SQLite', value: 'sqlite' },
-				{ label: 'Postgres', value: 'pg' },
-			],
+			options: [{ label: 'SQLite' }, { label: 'Postgres' }],
 			recommended: 0,
 		},
 	],

@@ -16,10 +16,9 @@ function brief() {
 				options: [
 					{
 						label: '옵션 하나: 한국어입니다 🚀✨',
-						value: 'korean',
 						description: '설명 텍스트도 한글과 ☑️ 이모지로 길게 작성해서 줄바꿈을 확인합니다',
 					},
-					{ label: 'Use ☑️ checkbox or 🚀 rocket now', value: 'emoji' },
+					{ label: 'Use ☑️ checkbox or 🚀 rocket now' },
 				],
 				multi: false,
 			},
@@ -106,9 +105,8 @@ describe('dialog render width audit', () => {
 					options: [
 						{
 							label: '\ud83c\udf1f ZWJ \u200d joins: \ud83d\udc31\u200d\ud83d\udcb0, \u2728\ufe0f VS16',
-							value: 'z',
 						},
-						{ label: 'accentu\u0301 and pre\u0301composed', value: 'a' },
+						{ label: 'accentu\u0301 and pre\u0301composed' },
 					],
 					multi: false,
 				},

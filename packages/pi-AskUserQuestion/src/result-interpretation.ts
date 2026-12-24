@@ -9,7 +9,7 @@ type ResultInterpretation =
 	| { kind: 'empty'; reason: EmptyReason };
 
 export function displayLabelsFor(item: ResultItem): string[] {
-	const options = (item.options ?? []).map((option) => ({ label: option.label, value: option.label }));
+	const options = (item.options ?? []).map((option) => ({ label: option.label }));
 	return displayOptionLabels(options, item.recommended);
 }
 
