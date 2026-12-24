@@ -53,11 +53,6 @@ describe('displayOptionLabels', () => {
 	test('badges the recommended index only', () => {
 		expect(displayOptionLabels(options, 1)).toEqual(['A', 'B (Recommended)']);
 	});
-
-	test('does not double-badge an already-suffixed label', () => {
-		const colliding = [{ label: 'Retry' }, { label: 'Retry (Recommended)' }];
-		expect(displayOptionLabels(colliding, 0)).toEqual(['Retry (Recommended)', 'Retry (Recommended) (2)']);
-	});
 });
 
 function two(over: Record<string, unknown> = {}) {

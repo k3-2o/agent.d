@@ -78,14 +78,6 @@ describe('tool lifecycle', () => {
 		expect(res.details?.error).toBe('UI not available');
 	});
 
-	test('prepareArguments preserves multi so the dialog can offer multi-select', () => {
-		const prepared = def.prepareArguments?.({
-			questions: [{ question: 'Pick', options: [{ label: 'A' }, { label: 'B' }], multi: true }],
-		}) as never;
-		const first = (prepared as { questions: Array<Record<string, unknown>> }).questions[0];
-		expect(first?.multi).toBe(true);
-	});
-
 	test('abort closes an already-open dialog and releases the slot (BUG-09)', async () => {
 		const toolDef = createAskUserQuestionDefinition();
 		const controller = new AbortController();

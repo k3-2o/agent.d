@@ -32,31 +32,6 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
 		parameters: askUserQuestionParamsSchema,
 		promptSnippet: 'Ask the user a question',
 		executionMode: 'sequential',
-		prepareArguments(args) {
-			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- passthrough to schema type
-			if (!args || typeof args !== 'object') return args as never;
-			try {
-				const canonical = canonicalize(args);
-				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- passthrough to schema type
-				if (canonical.questions.length === 0) return args as never;
-				return {
-					questions: canonical.questions.map((question) => ({
-						...(question.id ? { id: question.id } : {}),
-						question: question.question,
-						...(question.header ? { header: question.header } : {}),
-						options: question.options.map((option) => ({
-							label: option.label,
-							...(option.description ? { description: option.description } : {}),
-						})),
-						...(question.recommended !== undefined ? { recommended: question.recommended } : {}),
-						...(question.multi ? { multi: true } : {}),
-					})),
-				};
-			} catch {
-				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- passthrough to schema type
-				return args as never;
-			}
-		},
 		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
 			let canonical: CanonicalAsk;
 			try {

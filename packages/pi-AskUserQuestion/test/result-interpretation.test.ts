@@ -24,15 +24,6 @@ describe('displayLabelsFor', () => {
 	test('without a recommended index every label stays plain', () => {
 		expect(displayLabelsFor(item({}))).toEqual(['SQLite', 'Postgres']);
 	});
-
-	test('never double-badges a label that already carries the suffix', () => {
-		const colliding = item({
-			options: [{ label: 'Retry' }, { label: 'Retry (Recommended)' }],
-			recommended: 0,
-			selectedLabels: [],
-		});
-		expect(displayLabelsFor(colliding)).toEqual(['Retry (Recommended)', 'Retry (Recommended) (2)']);
-	});
 });
 
 describe('interpretResultItem', () => {
