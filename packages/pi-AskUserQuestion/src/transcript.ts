@@ -24,8 +24,7 @@ function answerLines(result: AgentToolResult<AskUserQuestionResult>, theme: Them
 
 	const multiple = details.results.length > 1;
 	for (const item of details.results) {
-		const header = item.header ? theme.fg('muted', `[${item.header}] `) : '';
-		const scope = multiple ? `${header}${theme.fg('text', item.question)} \u2192 ` : '';
+		const scope = multiple ? `${theme.fg('text', item.question)} \u2192 ` : '';
 		const displayLabels = displayLabelsFor(item);
 		const interpretation = interpretResultItem(item, displayLabels);
 

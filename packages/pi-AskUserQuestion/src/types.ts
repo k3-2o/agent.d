@@ -19,7 +19,6 @@ export interface CanonicalAsk {
 export interface ResultItem {
 	id: string;
 	question: string;
-	header?: string;
 	options: { label: string; description?: string }[];
 	multi: boolean;
 	recommended?: number;

@@ -264,7 +264,6 @@ export function componentFor(
 				customInput: state?.customInput,
 				...(!answered ? { unanswered: true } : {}),
 			};
-			if (question.header) item.header = question.header;
 			if (question.recommended !== undefined) item.recommended = question.recommended;
 			return item;
 		});

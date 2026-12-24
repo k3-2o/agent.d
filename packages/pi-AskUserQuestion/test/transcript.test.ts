@@ -64,7 +64,6 @@ describe('renderResult: answered results are pure and well-formed', () => {
 					results: [
 						{
 							id: 'db',
-							header: 'Which database?',
 							question: 'Which database?',
 							options: [{ label: 'SQLite' }, { label: 'Postgres' }],
 							multi: false,
@@ -93,7 +92,6 @@ describe('renderResult: answered results are pure and well-formed', () => {
 					results: [
 						{
 							id: 'db',
-							header: 'Random question',
 							question: 'Which skill?',
 							options: [{ label: 'Play an instrument' }],
 							multi: false,
@@ -113,7 +111,7 @@ describe('renderResult: answered results are pure and well-formed', () => {
 		expect(text.trim()).toBe('\u2713 Play an instrument (Recommended)');
 	});
 
-	test('multi-question results keep the header and question prefix', () => {
+	test('multi-question results show question and answer without the header', () => {
 		const component = def.renderResult!(
 			{
 				content: [],
@@ -121,7 +119,6 @@ describe('renderResult: answered results are pure and well-formed', () => {
 					results: [
 						{
 							id: 'q1',
-							header: 'H1',
 							question: 'One?',
 							options: [{ label: 'A' }],
 							multi: false,
@@ -129,7 +126,6 @@ describe('renderResult: answered results are pure and well-formed', () => {
 						},
 						{
 							id: 'q2',
-							header: 'Two?',
 							question: 'Two?',
 							options: [{ label: 'B' }],
 							multi: false,
@@ -143,8 +139,9 @@ describe('renderResult: answered results are pure and well-formed', () => {
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		const text = component.render(120).join('\n');
-		expect(text).toContain('[H1] One? \u2192 \u2713 A');
+		expect(text).toContain('One? \u2192 \u2713 A');
 		expect(text).toContain('Two? \u2192 \u2713 B');
+		expect(text).not.toContain('[H1]');
 	});
 
 	test('custom input renders one line per question', () => {
@@ -155,7 +152,6 @@ describe('renderResult: answered results are pure and well-formed', () => {
 					results: [
 						{
 							id: 'a',
-							header: 'Ask?',
 							question: 'Ask?',
 							options: [{ label: 'A' }],
 							multi: false,
@@ -182,7 +178,6 @@ describe('renderResult: answered results are pure and well-formed', () => {
 					results: [
 						{
 							id: 'm',
-							header: 'Pick all?',
 							question: 'Pick all?',
 							options: [{ label: 'A' }, { label: 'B' }],
 							multi: true,
@@ -208,7 +203,6 @@ describe('renderResult: answered results are pure and well-formed', () => {
 					results: [
 						{
 							id: 'a',
-							header: 'A question',
 							question: 'A question'.repeat(20),
 							options: [{ label: '옵션 🚀 하나' }],
 							multi: false,
@@ -247,7 +241,6 @@ describe('renderResult is stateless', () => {
 		results: [
 			{
 				id: 'q1',
-				header: 'How are you?',
 				question: 'How are you?',
 				options: [{ label: 'A' }],
 				multi: false,

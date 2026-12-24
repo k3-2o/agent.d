@@ -6,7 +6,6 @@ function item(partial: Partial<ResultItem>): ResultItem {
 	const { multi, ...rest } = partial;
 	return {
 		id: 'q1',
-		header: 'Q?',
 		question: 'Q?',
 		options: [{ label: 'SQLite' }, { label: 'Postgres' }],
 		selectedLabels: [],

@@ -56,6 +56,7 @@ describe('dialog interactions', () => {
 		expect(textOf(res)).toBe('User selected: Postgres');
 		expect(res.details.results[0]?.selectedLabels).toEqual(['Postgres']);
 		expect(Object.keys(res.details.results[0] ?? {})).not.toContain('selected');
+		expect(Object.keys(res.details.results[0] ?? {})).not.toContain('header');
 	});
 
 	test('down then enter picks the second option', async () => {
