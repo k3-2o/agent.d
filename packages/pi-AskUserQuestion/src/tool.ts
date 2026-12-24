@@ -3,7 +3,7 @@ import { askUserQuestionParamsSchema } from './schema';
 import { canonicalize } from './normalize';
 import { validateCanonical } from './validate';
 import { componentFor } from './dialog';
-import { renderCall, renderResult, type AskRendererState } from './transcript';
+import { renderCall, renderResult } from './transcript';
 import {
 	CANCELLED_BEFORE_DISPLAY_TEXT,
 	CANCELLED_TEXT,
@@ -21,8 +21,7 @@ export const ASK_TOOL_NAME = 'ask';
 
 export function createAskUserQuestionDefinition(): ToolDefinition<
 	typeof askUserQuestionParamsSchema,
-	AskUserQuestionResult,
-	AskRendererState
+	AskUserQuestionResult
 > {
 	return {
 		name: ASK_TOOL_NAME,

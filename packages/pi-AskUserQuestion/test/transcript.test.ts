@@ -2,14 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { createAskUserQuestionDefinition } from '../index';
 import { canonicalize } from '../src/normalize';
-import type { AskRendererState } from '../src/transcript';
+import type { AskUserQuestionResult } from '../src/types';
 import { plainTheme } from './helpers';
 
 const def = createAskUserQuestionDefinition();
-
-function contextFor(state: AskRendererState, invalidate: () => void = () => {}) {
-	return { state, invalidate } as never;
-}
 
 function renderCount(component: { render(width: number): readonly string[] }, needle: string): number {
 	const lines = component.render(120);
@@ -246,20 +242,20 @@ describe('renderResult: answered results are pure and well-formed', () => {
 	});
 });
 
-function renderResultText(details: AskRendererState['stashed'], expanded: boolean): string {
+function renderResultText(details: AskUserQuestionResult | undefined, expanded: boolean): string {
 	return (
 		def.renderResult!(
 			{ content: [{ type: 'text', text: 'x' }], details } as never,
 			{ expanded, isPartial: false },
 			plainTheme,
-			contextFor({}),
+			undefined as never,
 		) as { render(w: number): readonly string[] }
 	)
 		.render(60)
 		.join('\n');
 }
 
-describe('renderResult stashing', () => {
+describe('renderResult is stateless', () => {
 	const answered = {
 		results: [
 			{
@@ -274,48 +270,16 @@ describe('renderResult stashing', () => {
 		],
 	};
 
-	test('first arrival shows the answer line and stashes the details', async () => {
-		let invalidations = 0;
-		const state: AskRendererState = {};
-		const context = contextFor(state, () => {
-			invalidations += 1;
-		});
-
-		const first = def.renderResult!(
-			{ content: [{ type: 'text', text: 'x' }], details: answered } as never,
-			{ expanded: false, isPartial: false },
-			plainTheme,
-			context,
-		) as { render(width: number): readonly string[] };
-		expect(first.render(120).join('\n')).toContain('\u2713 A');
-		expect(state.stashed).toBe(answered);
-		expect(state.permanent).toBeUndefined();
-
-		await new Promise((resolve) => setTimeout(resolve, 5));
-		expect(invalidations).toBe(1);
-	});
-
-	test('renderResult shows nothing once the row is permanent', () => {
-		const state: AskRendererState = { stashed: answered, permanent: true };
+	test('renders the answer and leaves renderer state untouched', () => {
+		const state: Record<string, unknown> = {};
 		const component = def.renderResult!(
 			{ content: [{ type: 'text', text: 'x' }], details: answered } as never,
 			{ expanded: false, isPartial: false },
 			plainTheme,
-			contextFor(state),
+			{ state } as never,
 		) as { render(width: number): readonly string[] };
-		expect(component.render(60)).toEqual([]);
-	});
-
-	test('a missing invalidate leaves the answer rows visible', () => {
-		const state: AskRendererState = {};
-		const component = def.renderResult!(
-			{ content: [{ type: 'text', text: 'x' }], details: answered } as never,
-			{ expanded: false, isPartial: false },
-			plainTheme,
-			contextFor(state),
-		) as { render(width: number): readonly string[] };
-		expect(component.render(60).join('\n')).toContain('A');
-		expect(state.stashed).toBe(answered);
+		expect(component.render(60).join('\n')).toContain('\u2713 A');
+		expect(state).toEqual({});
 	});
 
 	test('expanded and collapsed result renders are identical', () => {

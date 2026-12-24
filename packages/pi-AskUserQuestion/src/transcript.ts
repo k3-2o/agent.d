@@ -3,16 +3,6 @@ import { Container, Text, type Component } from '@earendil-works/pi-tui';
 import type { AskUserQuestionResult } from './types';
 import { displayLabelsFor, interpretResultItem } from './result-interpretation';
 
-export interface AskRendererState {
-	stashed?: AskUserQuestionResult;
-	permanent?: boolean;
-}
-
-interface RenderContext {
-	state?: AskRendererState;
-	invalidate?: () => void;
-}
-
 export function renderCall(): Component {
 	return new Container();
 }
@@ -62,27 +52,6 @@ export function renderResult(
 	result: AgentToolResult<AskUserQuestionResult>,
 	_options: ToolRenderResultOptions,
 	theme: Theme,
-	context?: RenderContext,
 ): Component {
-	const state = context?.state;
-	if (state && state.stashed === result.details) {
-		if (state.permanent) {
-			return new Text('', 0, 0);
-		}
-		return new Text(answerLines(result, theme).join('\n'), 0, 0);
-	}
-	if (state) {
-		state.stashed = result.details;
-		const invalidate = context?.invalidate;
-		if (invalidate) {
-			setTimeout(() => {
-				try {
-					invalidate();
-				} catch (error) {
-					console.warn('ask: transcript invalidation failed', error);
-				}
-			}, 0);
-		}
-	}
 	return new Text(answerLines(result, theme).join('\n'), 0, 0);
 }
