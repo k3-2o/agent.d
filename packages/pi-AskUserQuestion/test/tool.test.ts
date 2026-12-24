@@ -1,8 +1,19 @@
 import { describe, expect, test } from 'bun:test';
+import { Check } from 'typebox/value';
 import { createAskUserQuestionDefinition } from '../index';
+import { askUserQuestionParamsSchema } from '../src/schema';
 import { plainTheme, textOf } from './helpers';
 
 const def = createAskUserQuestionDefinition();
+
+test('schema accepts batches larger than five questions', () => {
+	const questions = Array.from({ length: 8 }, (_, index) => ({
+		id: `q${index}`,
+		question: 'Q?',
+		options: [{ label: 'A' }, { label: 'B' }],
+	}));
+	expect(Check(askUserQuestionParamsSchema, { questions })).toBe(true);
+});
 
 test('registers under the short tool name', () => {
 	expect(def.name).toBe('ask');

@@ -26,6 +26,5 @@ export const askUserQuestionParamsSchema = Type.Object({
 	questions: Type.Array(questionSchema, {
 		description: 'Ask one question by default. Batch only independent questions that each block progress.',
 		minItems: 1,
-		maxItems: 5,
 	}),
 });
