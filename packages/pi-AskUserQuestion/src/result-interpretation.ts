@@ -1,9 +1,17 @@
+import { displayOptionLabels } from './normalize';
 import type { ResultItem } from './types';
+
+type EmptyReason = 'skipped' | 'unanswered';
 
 type ResultInterpretation =
 	| { kind: 'custom'; text: string }
 	| { kind: 'selected'; labels: string[] }
-	| { kind: 'empty'; wasSkipped: boolean };
+	| { kind: 'empty'; reason: EmptyReason };
+
+export function displayLabelsFor(item: ResultItem): string[] {
+	const options = (item.options ?? []).map((option) => ({ label: option.label, value: option.label }));
+	return displayOptionLabels(options, item.recommended);
+}
 
 export function interpretResultItem(item: ResultItem, displayLabels: string[]): ResultInterpretation {
 	if (item.customInput !== undefined) {
@@ -16,5 +24,5 @@ export function interpretResultItem(item: ResultItem, displayLabels: string[]): 
 		});
 		return { kind: 'selected', labels };
 	}
-	return { kind: 'empty', wasSkipped: item.unanswered === true };
+	return { kind: 'empty', reason: item.unanswered === true ? 'skipped' : 'unanswered' };
 }

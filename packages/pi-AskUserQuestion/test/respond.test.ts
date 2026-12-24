@@ -16,20 +16,14 @@ function item(partial: Partial<ResultItem>): ResultItem {
 	};
 }
 
-const canonical = {
-	id: 'q1',
-	header: 'Q?',
-	question: 'Q?',
-	options: [
-		{ label: 'SQLite', value: 'sqlite' },
-		{ label: 'Postgres', value: 'pg' },
-	],
-	multi: false,
-	recommended: 0,
-};
-
 function withOptions(partial: Partial<ResultItem>): ResultItem {
-	return { ...item(partial), options: canonical.options };
+	return {
+		...item(partial),
+		options: [
+			{ label: 'SQLite', value: 'sqlite' },
+			{ label: 'Postgres', value: 'pg' },
+		],
+	};
 }
 
 describe('buildSingleResponse', () => {
@@ -49,19 +43,17 @@ describe('buildSingleResponse', () => {
 
 describe('formatResultItem', () => {
 	test('shows display labels including the recommended badge', () => {
-		const choice = withOptions({ selectedLabels: ['SQLite'] });
-		expect(formatResultItem(choice, canonical)).toBe('q1: SQLite (Recommended)');
+		const choice = withOptions({ selectedLabels: ['SQLite'], recommended: 0 });
+		expect(formatResultItem(choice)).toBe('q1: SQLite (Recommended)');
 	});
 
 	test('custom input keeps every line, indented', () => {
-		expect(formatResultItem(item({ customInput: 'line one\nline two' }), canonical)).toBe(
-			'q1 (custom):\n  line one\n  line two',
-		);
+		expect(formatResultItem(item({ customInput: 'line one\nline two' }))).toBe('q1 (custom):\n  line one\n  line two');
 	});
 
-	test('skipped questions are reported as skipped, not cancelled', () => {
-		expect(formatResultItem(item({ unanswered: true }), canonical)).toBe('q1: (skipped, no answer)');
-		expect(formatResultItem(item({}), canonical)).toBe('q1: (cancelled)');
+	test('skipped questions are reported as skipped, unanswered otherwise', () => {
+		expect(formatResultItem(item({ unanswered: true }))).toBe('q1: (skipped, no answer)');
+		expect(formatResultItem(item({}))).toBe('q1: (unanswered)');
 	});
 });
 
@@ -87,15 +79,7 @@ describe('multi-select answers', () => {
 
 	test('each label keeps its own display form', () => {
 		const sel = picked(['Beta', 'Gamma']);
-		const canon = {
-			id: 'q1',
-			header: 'Pick several?',
-			question: 'Pick several?',
-			multi: true,
-			options: ['Alpha', 'Beta', 'Gamma'].map((label) => ({ label, value: label })),
-			recommended: 1,
-		};
-		expect(formatResultItem(sel, canon)).toBe('q1: Beta (Recommended), Gamma');
+		expect(formatResultItem({ ...sel, recommended: 1 })).toBe('q1: Beta (Recommended), Gamma');
 	});
 
 	test('one selection is unchanged', () => {

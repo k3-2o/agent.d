@@ -107,59 +107,41 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
 				};
 			}
 
+			notifyBestEffort(ctx, ASK_WAITING_NOTIFY);
+
 			try {
-				notifyBestEffort(ctx, ASK_WAITING_NOTIFY);
+				const result = await ctx.ui.custom<DialogResult | null>((tui, theme, _kb, done) =>
+					componentFor(canonical.questions, { tui, theme, signal, done }),
+				);
 
-				try {
-					const result = await ctx.ui.custom<DialogResult | null>((tui, theme, _kb, done) =>
-						componentFor(canonical.questions, { tui, theme, signal, done }),
-					);
-
-					if (!result) {
-						return {
-							content: [{ type: 'text' as const, text: CANCELLED_TEXT }],
-							details: cancelledResult(),
-							isError: true,
-						};
-					}
-
-					notifyBestEffort(ctx, ANSWER_RECEIVED_NOTIFY);
-
-					const details: AskUserQuestionResult = { results: result.results };
-					if (canonical.questions.length === 1 && result.results.length === 1) {
-						return {
-							content: [
-								{
-									type: 'text' as const,
-									text: buildSingleResponse(result.results[0]),
-								},
-							],
-							details,
-						};
-					}
-					const text = `User answers:\n${result.results
-						.map((item) =>
-							formatResultItem(
-								item,
-								canonical.questions.find((question) => question.id === item.id),
-							),
-						)
-						.join('\n')}`;
-					return { content: [{ type: 'text' as const, text }], details };
-				} catch (error) {
-					if (error instanceof Error && error.name === 'AbortError') {
-						return {
-							content: [{ type: 'text' as const, text: CANCELLED_TEXT }],
-							details: cancelledResult(),
-							isError: true,
-						};
-					}
-					throw error;
+				if (!result) {
+					return {
+						content: [{ type: 'text' as const, text: CANCELLED_TEXT }],
+						details: cancelledResult(),
+						isError: true,
+					};
 				}
+
+				notifyBestEffort(ctx, ANSWER_RECEIVED_NOTIFY);
+
+				const details: AskUserQuestionResult = { results: result.results };
+				if (canonical.questions.length === 1 && result.results.length === 1) {
+					return {
+						content: [
+							{
+								type: 'text' as const,
+								text: buildSingleResponse(result.results[0]),
+							},
+						],
+						details,
+					};
+				}
+				const text = `User answers:\n${result.results.map((item) => formatResultItem(item)).join('\n')}`;
+				return { content: [{ type: 'text' as const, text }], details };
 			} catch (error) {
 				if (error instanceof Error && error.name === 'AbortError') {
 					return {
-						content: [{ type: 'text' as const, text: CANCELLED_BEFORE_DISPLAY_TEXT }],
+						content: [{ type: 'text' as const, text: CANCELLED_TEXT }],
 						details: cancelledResult(),
 						isError: true,
 					};

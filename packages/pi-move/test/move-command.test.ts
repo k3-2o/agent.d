@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
-import { SessionManager, type ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { readPreviousCwd } from '../src/fs/oldpwd.ts';
 import { registerMoveCommand } from '../src/move-session/command.ts';
+import { removeTempAgentDir, useTempAgentDir } from './helpers/agent-dir.ts';
+import { commandRegisteringStub } from './helpers/pi-stub.ts';
 
 function str(v: string | undefined): string {
 	if (v === undefined) throw new Error('expected a string');
@@ -12,20 +13,15 @@ function str(v: string | undefined): string {
 }
 
 let root: string | undefined;
-let previousAgentDir: string | undefined;
 
 afterEach(() => {
 	if (root) fs.rmSync(root, { recursive: true, force: true });
 	root = undefined;
-	if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
-	else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
-	previousAgentDir = undefined;
+	removeTempAgentDir();
 });
 
 async function invokeMove(switchBehavior: 'success' | 'cancel' | 'fail') {
-	root = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-move-command-'));
-	previousAgentDir = process.env.PI_CODING_AGENT_DIR;
-	process.env.PI_CODING_AGENT_DIR = path.join(root, 'agent');
+	root = path.dirname(useTempAgentDir('pi-move-command-'));
 	const sourceCwd = path.join(root, 'source');
 	const sourceBucket = path.join(root, 'source-sessions');
 	const targetCwd = path.join(root, 'target');
@@ -44,15 +40,10 @@ async function invokeMove(switchBehavior: 'success' | 'cancel' | 'fail') {
 	let destinationFile: string | undefined;
 	let destinationExistedWhileWaiting: boolean | undefined;
 	const notifications: string[] = [];
-	let command: { handler(args: string, ctx: unknown): Promise<void> } | undefined;
-	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- partial test double of the pi API
-	const pi = {
-		registerCommand: (_name: string, definition: typeof command) => {
-			command = definition;
-		},
-	} as unknown as ExtensionAPI;
+	const { pi, command } = commandRegisteringStub<{ handler(args: string, ctx: unknown): Promise<void> }>();
 	registerMoveCommand(pi);
-	if (!command) throw new Error('Move command was not registered');
+	const handler = command();
+	if (!handler) throw new Error('Move command was not registered');
 
 	const ui = { notify: (message: string) => notifications.push(message), confirm: async () => true };
 	const ctx = {
@@ -79,7 +70,7 @@ async function invokeMove(switchBehavior: 'success' | 'cancel' | 'fail') {
 		},
 	};
 
-	await command.handler(targetCwd, ctx);
+	await handler.handler(targetCwd, ctx);
 	return { destinationExistedWhileWaiting, destinationFile, notifications, sourceFile, sourceCwd };
 }
 

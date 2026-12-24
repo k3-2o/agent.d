@@ -3,20 +3,12 @@ import { CURSOR_MARKER, visibleWidth } from '@earendil-works/pi-tui';
 import type { DirEntry } from '../src/fs/cache.ts';
 import { InputModel } from '../src/ui/input-model.ts';
 import * as rows from '../src/ui/rows.ts';
-import type { ThemeLike } from '../src/ui/rows.ts';
-
-function makeTheme(): ThemeLike {
-	return {
-		fg: (color, s) => `\x1b[38;5;${color.length % 256}m${s}\x1b[0m`,
-		bg: (color, s) => `\x1b[48;5;${color.length % 256}m${s}\x1b[0m`,
-	};
-}
+import { makeTheme, stripAnsi } from './helpers/ui.ts';
 
 const th = makeTheme();
 
 function flat(s: string): string {
-	// eslint-disable-next-line no-control-regex -- stripping ANSI codes in test output
-	return s.replace(/\x1b\[[0-9;]*m/g, '').replace(/\x1b\[[a-z/][^\]]*\]/g, '');
+	return stripAnsi(s);
 }
 
 describe('boxTop', () => {

@@ -10,7 +10,7 @@ import {
 } from '@earendil-works/pi-tui';
 import { wordWrap } from './text-layout';
 import type { CanonicalQuestion, DialogResult, ResultItem } from './types';
-import { OTHER_LABEL, RECOMMENDED_SUFFIX, displayOptionLabels, sanitizeForDisplay } from './normalize';
+import { OTHER_LABEL, displayOptionLabels, sanitizeForDisplay } from './normalize';
 
 interface PerQuestionState {
 	selected: Set<string>;
@@ -25,7 +25,6 @@ interface RowOption {
 	label: string;
 	value: string;
 	description?: string;
-	recommended: boolean;
 }
 
 interface RowOther {
@@ -102,7 +101,6 @@ export function componentFor(
 			label: display[i] ?? sanitizeForDisplay(option.label),
 			value: option.value,
 			description: option.description,
-			recommended: question.recommended === i,
 		}));
 		rows.push({ kind: 'other', label: OTHER_LABEL });
 		return rows;
@@ -184,9 +182,7 @@ export function componentFor(
 	}
 
 	function tabLabels(): string[] {
-		return questions.map((question, index) =>
-			truncateToWidth(sanitizeForDisplay(question.header ?? `Field ${index + 1}`), TAB_LABEL_MAX_WIDTH),
-		);
+		return questions.map((question) => truncateToWidth(sanitizeForDisplay(question.header ?? ''), TAB_LABEL_MAX_WIDTH));
 	}
 
 	function styledTab(labels: string[], index: number, shown: string): string {
@@ -353,66 +349,76 @@ export function componentFor(
 
 	function handleInput(data: string): void {
 		if (mode === 'custom') {
-			if (isCtrlCData(data)) {
-				clearCustomAnswer();
-				return;
-			}
-			if (matchesKey(data, Key.escape)) {
-				leaveInput();
-				return;
-			}
-			const isEnter = matchesKey(data, Key.enter) || matchesKey(data, Key.return) || data === '\n';
-			if (isEnter) {
-				commitCustomAnswer();
-				return;
-			}
-			// Navigation keys always leave the input; the draft is kept, never committed.
-			if (matchesKey(data, Key.tab) || matchesKey(data, Key.right)) {
-				leaveInput();
-				navigate(1);
-				return;
-			}
-			if (matchesKey(data, Key.left)) {
-				leaveInput();
-				navigate(-1);
-				return;
-			}
-			if (matchesKey(data, Key.up)) {
-				leaveInput();
-				moveCursor(-1);
-				return;
-			}
-			if (matchesKey(data, Key.down)) {
-				leaveInput();
-				moveCursor(1);
-				return;
-			}
-			customInput.handleInput(data);
-			refresh();
+			handleCustomMode(data);
 			return;
 		}
-
 		if (isReviewPage()) {
-			if (matchesKey(data, Key.escape)) {
-				finishCancel();
-				return;
-			}
-			const isEnter = matchesKey(data, Key.enter) || matchesKey(data, Key.return) || data === '\n';
-			if (isEnter) {
-				finish();
-				return;
-			}
-			if (matchesKey(data, Key.tab) || matchesKey(data, Key.right)) {
-				navigate(1);
-				return;
-			}
-			if (matchesKey(data, Key.left)) {
-				navigate(-1);
-				return;
-			}
+			handleReviewMode(data);
 			return;
 		}
+		handleOptionsMode(data);
+	}
 
+	function handleCustomMode(data: string): void {
+		if (isCtrlCData(data)) {
+			clearCustomAnswer();
+			return;
+		}
+		if (matchesKey(data, Key.escape)) {
+			leaveInput();
+			return;
+		}
+		const isEnter = matchesKey(data, Key.enter) || matchesKey(data, Key.return) || data === '\n';
+		if (isEnter) {
+			commitCustomAnswer();
+			return;
+		}
+		// Draft is kept, never committed.
+		if (matchesKey(data, Key.tab) || matchesKey(data, Key.right)) {
+			leaveInput();
+			navigate(1);
+			return;
+		}
+		if (matchesKey(data, Key.left)) {
+			leaveInput();
+			navigate(-1);
+			return;
+		}
+		if (matchesKey(data, Key.up)) {
+			leaveInput();
+			moveCursor(-1);
+			return;
+		}
+		if (matchesKey(data, Key.down)) {
+			leaveInput();
+			moveCursor(1);
+			return;
+		}
+		customInput.handleInput(data);
+		refresh();
+	}
+
+	function handleReviewMode(data: string): void {
+		if (matchesKey(data, Key.escape)) {
+			finishCancel();
+			return;
+		}
+		const isEnter = matchesKey(data, Key.enter) || matchesKey(data, Key.return) || data === '\n';
+		if (isEnter) {
+			finish();
+			return;
+		}
+		if (matchesKey(data, Key.tab) || matchesKey(data, Key.right)) {
+			navigate(1);
+			return;
+		}
+		if (matchesKey(data, Key.left)) {
+			navigate(-1);
+			return;
+		}
+	}
+
+	function handleOptionsMode(data: string): void {
 		const question = questions[questionIndex];
 		const state = states[questionIndex];
 		if (!question || !state) return;
@@ -464,7 +470,7 @@ export function componentFor(
 		const row = rows[state.cursor];
 		if (!row) return;
 
-		// Any printable character starts the custom input.
+		// A printable character on the custom row opens the input.
 		const isPaste = data.includes('\u001b[200~');
 		const isTypingKey =
 			isPaste || (data.length === 1 && data >= ' ' && data !== '\u001b' && !(data === ' ' && question.multi));
@@ -504,47 +510,53 @@ export function componentFor(
 		const add = (text: string) => lines.push(truncateToWidth(text, width));
 
 		add(theme.fg('accent', theme.bold('\u2500'.repeat(width))));
-
 		add(`  ${theme.fg('dim', questions.length > 1 ? QUESTIONS_LABEL : QUESTION_LABEL)}`);
 		lines.push('');
 
-		const question = isReviewPage() ? undefined : questions[questionIndex];
-		const state = isReviewPage() ? undefined : states[questionIndex];
-
-		// Without model-provided headers the strip cannot name tabs, so it degrades
-		// to a single dim progress line instead.
-		let stripNamesAllQuestions = false;
 		if (questions.length > 1) {
-			stripNamesAllQuestions = questions.every((q) => q.header?.trim() !== undefined);
-			if (stripNamesAllQuestions) {
-				add(tabStrip(width));
-			} else {
-				const completed = questions.filter((_q, index) => questionAnswered(index)).length;
-				add(
-					theme.fg(
-						'dim',
-						`  Field ${Math.min(questionIndex + 1, questions.length)} of ${questions.length} · ${completed}/${questions.length} completed`,
-					),
-				);
-			}
+			add(navigationLine());
 			lines.push('');
 		}
 		if (isReviewPage()) {
+			addReviewFace();
+		} else {
+			addQuestionFace();
+		}
+		return lines;
+
+		function navigationLine(): string {
+			if (tabsAreNamed()) return tabStrip(width);
+			const completed = questions.filter((_question, index) => questionAnswered(index)).length;
+			return theme.fg(
+				'dim',
+				`  Field ${Math.min(questionIndex + 1, questions.length)} of ${questions.length} · ${completed}/${questions.length} completed`,
+			);
+		}
+
+		function addReviewFace(): void {
 			lines.push('');
 			for (const line of reviewPageLines(inner)) add(line);
 			add(theme.fg('accent', theme.bold('\u2500'.repeat(width))));
-			return lines;
-		}
-		if (question?.header && !stripNamesAllQuestions) {
-			add(theme.fg('muted', `  ${question.header}`));
-		}
-		if (question) {
-			const wrapped = wordWrap(sanitizeForDisplay(question.question), inner).slice(0, MAX_QUESTION_ROWS);
-			for (const line of wrapped) add(`  ${theme.fg('text', line)}`);
-			lines.push('');
 		}
 
-		if (question && state) {
+		function addQuestionFace(): void {
+			const question = questions[questionIndex];
+			const state = states[questionIndex];
+			if (question?.header && !tabsAreNamed()) {
+				add(theme.fg('muted', `  ${question.header}`));
+			}
+			if (question) {
+				const wrapped = wordWrap(sanitizeForDisplay(question.question), inner).slice(0, MAX_QUESTION_ROWS);
+				for (const line of wrapped) add(`  ${theme.fg('text', line)}`);
+				lines.push('');
+			}
+			if (question && state) {
+				addOptionBlock(state);
+			}
+			add(theme.fg('accent', theme.bold('\u2500'.repeat(width))));
+		}
+
+		function addOptionBlock(state: PerQuestionState): void {
 			const block = optionBlock(state, inner);
 			const cursorStart = block.starts[state.cursor] ?? 0;
 			const cursorEnd =
@@ -567,9 +579,10 @@ export function componentFor(
 			lines.push('');
 			add(footerHints(width));
 		}
+	}
 
-		add(theme.fg('accent', theme.bold('\u2500'.repeat(width))));
-		return lines;
+	function tabsAreNamed(): boolean {
+		return questions.length > 1 && questions.every((question) => question.header?.trim() !== undefined);
 	}
 
 	function optionMarker(selected: boolean): string {
@@ -637,10 +650,7 @@ export function componentFor(
 				return;
 			}
 			const labelColor = isCursor ? 'accent' : selected ? 'toolOutput' : 'text';
-			let labelText = committedCustom || row.label;
-			if (row.kind === 'option' && row.recommended && !row.label.endsWith(RECOMMENDED_SUFFIX)) {
-				labelText += ' (Recommended)';
-			}
+			const labelText = committedCustom || row.label;
 			const available = Math.max(1, width - prefixWidth);
 			const wrapped = wordWrap(labelText, available);
 			lines.push(truncateToWidth(`${prefix}${theme.fg(labelColor, wrapped[0] ?? '')}`, width));
