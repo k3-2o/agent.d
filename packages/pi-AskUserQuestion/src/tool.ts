@@ -17,7 +17,7 @@ function cancelledResult(): AskUserQuestionResult {
 	return { results: [], cancelled: true };
 }
 
-export const ASK_TOOL_NAME = 'ask';
+export const ASK_TOOL_NAME = 'AskUserQuestion';
 
 export function createAskUserQuestionDefinition(): ToolDefinition<
 	typeof askUserQuestionParamsSchema,

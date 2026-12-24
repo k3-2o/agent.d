@@ -7,6 +7,11 @@ import { plainTheme } from './helpers';
 
 const def = createAskUserQuestionDefinition();
 
+const markedTheme = {
+	fg: (color: string, text: string) => `{${color}}${text}{/${color}}`,
+	bold: (text: string) => `{b}${text}{/b}`,
+} as never;
+
 function renderCount(component: { render(width: number): readonly string[] }, needle: string): number {
 	const lines = component.render(120);
 	return lines.join('\n').split(needle).length - 1;
@@ -81,7 +86,54 @@ describe('renderResult: answered results are pure and well-formed', () => {
 		const dupCount = text.split('Which database?').length - 1;
 		expect(dupCount).toBe(0);
 		expect(renderCount(component, '\u25cb')).toBe(0);
-		expect(text).toContain('\u2713 SQLite (Recommended)');
+		expect(text).toContain('\u2713 SQLite');
+		expect(text).not.toContain('(Recommended)');
+	});
+
+	test('question renders muted and answer renders text', () => {
+		const component = def.renderResult!(
+			{
+				content: [],
+				details: {
+					results: [
+						{ id: 'q1', question: 'One?', options: [{ label: 'A' }], multi: false, selectedLabels: ['A'] },
+						{ id: 'q2', question: 'Two?', options: [{ label: 'B' }], multi: false, selectedLabels: ['B'] },
+					],
+				},
+			} as never,
+			{ expanded: false, isPartial: false },
+			markedTheme,
+			undefined as never,
+		) as { render(width: number): readonly string[] };
+		const text = component.render(120).join('\n');
+		expect(text).toContain('{muted}One?{/muted}');
+		expect(text).toContain('{text}A{/text}');
+	});
+
+	test('renderResult never carries the recommended badge', () => {
+		const component = def.renderResult!(
+			{
+				content: [],
+				details: {
+					results: [
+						{
+							id: 'a',
+							question: 'Pick?',
+							options: [{ label: 'A' }, { label: 'B' }],
+							multi: false,
+							recommended: 1,
+							selectedLabels: ['B'],
+						},
+					],
+				},
+			} as never,
+			{ expanded: false, isPartial: false },
+			plainTheme,
+			undefined as never,
+		) as { render(width: number): readonly string[] };
+		const text = component.render(120).join('\n');
+		expect(text.trim()).toBe('\u2713 B');
+		expect(text).not.toContain('(Recommended)');
 	});
 
 	test('single-question result does not echo the header or question (BUG-24)', () => {
@@ -108,7 +160,7 @@ describe('renderResult: answered results are pure and well-formed', () => {
 		const text = component.render(120).join('\n');
 		expect(text).not.toContain('Random question');
 		expect(text).not.toContain('Which skill?');
-		expect(text.trim()).toBe('\u2713 Play an instrument (Recommended)');
+		expect(text.trim()).toBe('\u2713 Play an instrument');
 	});
 
 	test('multi-question results show question and answer without the header', () => {

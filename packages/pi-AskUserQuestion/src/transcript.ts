@@ -1,7 +1,7 @@
 import { type AgentToolResult, type Theme, type ToolRenderResultOptions } from '@earendil-works/pi-coding-agent';
 import { Container, Text, type Component } from '@earendil-works/pi-tui';
 import type { AskUserQuestionResult } from './types';
-import { displayLabelsFor, interpretResultItem } from './result-interpretation';
+import { interpretResultItem } from './result-interpretation';
 
 export function renderCall(): Component {
 	return new Container();
@@ -24,8 +24,8 @@ function answerLines(result: AgentToolResult<AskUserQuestionResult>, theme: Them
 
 	const multiple = details.results.length > 1;
 	for (const item of details.results) {
-		const scope = multiple ? `${theme.fg('text', item.question)} \u2192 ` : '';
-		const displayLabels = displayLabelsFor(item);
+		const scope = multiple ? `${theme.fg('muted', item.question)} \u2192 ` : '';
+		const displayLabels = (item.options ?? []).map((option) => option.label);
 		const interpretation = interpretResultItem(item, displayLabels);
 
 		if (interpretation.kind === 'custom') {
@@ -38,7 +38,7 @@ function answerLines(result: AgentToolResult<AskUserQuestionResult>, theme: Them
 			const answer = item.multi
 				? interpretation.labels.join(', ')
 				: (interpretation.labels[0] ?? item.selectedLabels[0] ?? '');
-			lines.push(`${scope}${theme.fg('success', '\u2713')} ${theme.fg('toolOutput', answer)}`);
+			lines.push(`${scope}${theme.fg('success', '\u2713')} ${theme.fg('text', answer)}`);
 		} else {
 			const reason = interpretation.reason === 'skipped' ? 'skipped - no answer' : 'unanswered';
 			lines.push(`${scope}${theme.fg('warning', `\u2717 ${reason}`)}`);

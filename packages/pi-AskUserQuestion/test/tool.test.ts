@@ -15,8 +15,8 @@ test('schema accepts batches larger than five questions', () => {
 	expect(Check(askUserQuestionParamsSchema, { questions })).toBe(true);
 });
 
-test('registers under the short tool name', () => {
-	expect(def.name).toBe('ask');
+test('registers under the full tool name', () => {
+	expect(def.name).toBe('AskUserQuestion');
 	expect(def.label).toBe('Ask');
 });
 

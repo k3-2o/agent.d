@@ -19,7 +19,7 @@ function setup() {
 
 const assistantStreamingAsk = {
 	role: 'assistant',
-	content: [{ type: 'toolCall', id: 'c1', name: 'ask', arguments: {} }],
+	content: [{ type: 'toolCall', id: 'c1', name: 'AskUserQuestion', arguments: {} }],
 };
 
 describe('working status while ask streams', () => {
@@ -44,7 +44,7 @@ describe('working status while ask streams', () => {
 		handlers['message_update']?.({ message: assistantStreamingAsk }, {
 			ui: { setWorkingMessage: (m?: string) => firstUi.push(m) },
 		} as never);
-		handlers['tool_execution_end']?.({ toolName: 'ask' }, {
+		handlers['tool_execution_end']?.({ toolName: 'AskUserQuestion' }, {
 			ui: { setWorkingMessage: (m?: string) => secondUi.push(m) },
 		} as never);
 		expect(firstUi).toHaveLength(1);
@@ -72,7 +72,7 @@ describe('working status while ask streams', () => {
 	test('ask execution end restores the default working message', () => {
 		const { handlers, workingMessages, ctx } = setup();
 		handlers['message_update']?.({ message: assistantStreamingAsk }, ctx);
-		handlers['tool_execution_end']?.({ toolName: 'ask' }, ctx);
+		handlers['tool_execution_end']?.({ toolName: 'AskUserQuestion' }, ctx);
 		expect(workingMessages).toHaveLength(2);
 		expect(workingMessages[0]).toBe('Asking Questions');
 		expect(workingMessages[1]).toBeUndefined();
@@ -97,7 +97,7 @@ describe('working status while ask streams', () => {
 	test('a second ask announces again after the first restored', () => {
 		const { handlers, workingMessages, ctx } = setup();
 		handlers['message_update']?.({ message: assistantStreamingAsk }, ctx);
-		handlers['tool_execution_end']?.({ toolName: 'ask' }, ctx);
+		handlers['tool_execution_end']?.({ toolName: 'AskUserQuestion' }, ctx);
 		handlers['message_update']?.({ message: assistantStreamingAsk }, ctx);
 		expect(workingMessages).toHaveLength(3);
 		expect(workingMessages[0]).toBe('Asking Questions');
