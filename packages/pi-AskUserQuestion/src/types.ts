@@ -1,7 +1,6 @@
 export interface CanonicalOption {
 	label: string;
 	description?: string;
-	value: string;
 }
 
 export interface CanonicalQuestion {
@@ -20,11 +19,9 @@ export interface CanonicalAsk {
 export interface ResultItem {
 	id: string;
 	question: string;
-	header?: string;
-	options: { label: string; value?: string; description?: string }[];
+	options: { label: string; description?: string }[];
 	multi: boolean;
 	recommended?: number;
-	selected: string[];
 	selectedLabels: string[];
 	customInput?: string;
 	unanswered?: boolean;

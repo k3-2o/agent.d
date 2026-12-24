@@ -1,4 +1,4 @@
-import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui';
+import { visibleWidth } from '@earendil-works/pi-tui';
 
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
@@ -59,18 +59,4 @@ export function wordWrap(text: string, maxWidth: number): string[] {
 	}
 	if (lineWidth > 0) out.push(line);
 	return out.length > 0 ? out : [''];
-}
-
-export function clipToCells(text: string, cells: number): string {
-	if (cells < 1) return '';
-	if (visibleWidth(text) <= cells) return text;
-	let clipped = '';
-	let width = 0;
-	for (const { segment } of graphemeSegmenter.segment(stripTerminalSequences(text))) {
-		const segmentWidth = visibleWidth(segment);
-		if (width + segmentWidth > cells - 1) break;
-		clipped += segment;
-		width += segmentWidth;
-	}
-	return `${clipped}\u2026`;
 }

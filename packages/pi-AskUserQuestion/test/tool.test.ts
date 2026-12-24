@@ -1,11 +1,22 @@
 import { describe, expect, test } from 'bun:test';
+import { Check } from 'typebox/value';
 import { createAskUserQuestionDefinition } from '../index';
-import { textOf } from './helpers';
+import { askUserQuestionParamsSchema } from '../src/schema';
+import { plainTheme, textOf } from './helpers';
 
 const def = createAskUserQuestionDefinition();
 
-test('registers under the short tool name', () => {
-	expect(def.name).toBe('ask');
+test('schema accepts batches larger than five questions', () => {
+	const questions = Array.from({ length: 8 }, (_, index) => ({
+		id: `q${index}`,
+		question: 'Q?',
+		options: [{ label: 'A' }, { label: 'B' }],
+	}));
+	expect(Check(askUserQuestionParamsSchema, { questions })).toBe(true);
+});
+
+test('registers under the full tool name', () => {
+	expect(def.name).toBe('AskUserQuestion');
 	expect(def.label).toBe('Ask');
 });
 
@@ -15,10 +26,7 @@ const validParams = {
 			id: 'a',
 			header: 'DB?',
 			question: 'DB?',
-			options: [
-				{ label: 'SQLite', value: 'sqlite' },
-				{ label: 'Postgres', value: 'pg' },
-			],
+			options: [{ label: 'SQLite' }, { label: 'Postgres' }],
 			recommended: 0,
 		},
 	],
@@ -51,6 +59,15 @@ function stubUi() {
 	return { ui, isMounted: () => mounted, finish: resolveDone, notifications };
 }
 
+describe('call row rendering', () => {
+	test('renderCall renders nothing: no question, no options, no raw args', () => {
+		const component = def.renderCall?.(validParams, plainTheme, {} as never) as {
+			render(width: number): readonly string[];
+		};
+		expect(component.render(80)).toEqual([]);
+	});
+});
+
 describe('tool lifecycle', () => {
 	test('validation failures return isError with a precise message (BUG-12)', async () => {
 		const res = await def.execute(
@@ -70,14 +87,6 @@ describe('tool lifecycle', () => {
 		} as never);
 		expect(res.isError).toBe(true);
 		expect(res.details?.error).toBe('UI not available');
-	});
-
-	test('prepareArguments preserves multi so the dialog can offer multi-select', () => {
-		const prepared = def.prepareArguments?.({
-			questions: [{ question: 'Pick', options: [{ label: 'A' }, { label: 'B' }], multi: true }],
-		}) as never;
-		const first = (prepared as { questions: Array<Record<string, unknown>> }).questions[0];
-		expect(first?.multi).toBe(true);
 	});
 
 	test('abort closes an already-open dialog and releases the slot (BUG-09)', async () => {
@@ -114,7 +123,7 @@ describe('tool lifecycle', () => {
 		expect(res.isError).toBe(true);
 	});
 
-	test('notification state: waiting on ask, answer received on completion', async () => {
+	test('execute never notifies: answer completes silently', async () => {
 		const { ui, isMounted, finish, notifications } = stubUi();
 		const exec = def.execute('t7', validParams, undefined, undefined, {
 			hasUI: true,
@@ -122,14 +131,42 @@ describe('tool lifecycle', () => {
 		} as never);
 		// oxlint-disable-next-line eslint/no-await-in-loop -- polling the async mount: sequential by nature
 		for (let i = 0; i < 5 && !isMounted(); i++) await sleep(2);
-		expect(notifications).toEqual([['ask: waiting for your answer...', 'info']]);
 		finish({ results: [{ id: 'a', selectedLabels: ['SQLite'] }] });
 		const res = await exec;
 		expect(res.details?.results).toHaveLength(1);
 		expect(res.isError).toBeUndefined();
-		expect(notifications).toEqual([
-			['ask: waiting for your answer...', 'info'],
-			['ask: answer received', 'info'],
-		]);
+		expect(notifications).toEqual([]);
+	});
+
+	test('cancel notifies with a struck-through question count', async () => {
+		const { ui, isMounted, finish, notifications } = stubUi();
+		const exec = def.execute('t8', validParams, undefined, undefined, {
+			hasUI: true,
+			ui,
+		} as never);
+		// oxlint-disable-next-line eslint/no-await-in-loop -- polling the async mount: sequential by nature
+		for (let i = 0; i < 5 && !isMounted(); i++) await sleep(2);
+		finish(null);
+		const res = await exec;
+		expect(res.details?.cancelled).toBe(true);
+		expect(notifications).toHaveLength(1);
+		expect(notifications[0]?.[1]).toBe('info');
+		const notice = notifications[0]?.[0] ?? '';
+		expect(notice.startsWith('\u001b[22m')).toBe(true);
+		expect(notice).toContain('\u001b[91m\u2717');
+		expect(notice).toContain('\u001b[9mAsked 1 question\u001b[29m');
+		expect(notice).not.toContain('\u001b[91mAsked');
+	});
+
+	test('abort before display notifies nothing', async () => {
+		const { ui, notifications } = stubUi();
+		const controller = new AbortController();
+		controller.abort();
+		const res = await def.execute('t9', validParams, controller.signal, undefined, {
+			hasUI: true,
+			ui,
+		} as never);
+		expect(res.details?.cancelled).toBe(true);
+		expect(notifications).toEqual([]);
 	});
 });

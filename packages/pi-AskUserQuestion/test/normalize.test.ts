@@ -22,13 +22,6 @@ describe('canonicalize', () => {
 		expect(ask.questions[0]?.multi).toBe(true);
 	});
 
-	test('option value always equals its label', () => {
-		const ask = canonicalize({
-			questions: [{ question: 'Q', options: [{ label: 'A' }] }],
-		});
-		expect(ask.questions[0]?.options[0]?.value).toBe('A');
-	});
-
 	test('batches into one canonical questions array', () => {
 		const ask = canonicalize({
 			questions: [
@@ -55,21 +48,10 @@ describe('canonicalize', () => {
 });
 
 describe('displayOptionLabels', () => {
-	const options = [
-		{ label: 'A', value: 'A' },
-		{ label: 'B', value: 'B' },
-	];
+	const options = [{ label: 'A' }, { label: 'B' }];
 
 	test('badges the recommended index only', () => {
 		expect(displayOptionLabels(options, 1)).toEqual(['A', 'B (Recommended)']);
-	});
-
-	test('does not double-badge an already-suffixed label', () => {
-		const colliding = [
-			{ label: 'Retry', value: 'Retry' },
-			{ label: 'Retry (Recommended)', value: 'Retry (Recommended)' },
-		];
-		expect(displayOptionLabels(colliding, 0)).toEqual(['Retry (Recommended)', 'Retry (Recommended) (2)']);
 	});
 });
 
@@ -80,10 +62,7 @@ function two(over: Record<string, unknown> = {}) {
 				id: 'a',
 				header: 'First',
 				question: 'Q',
-				options: [
-					{ label: 'A', value: 'A' },
-					{ label: 'B', value: 'B' },
-				],
+				options: [{ label: 'A' }, { label: 'B' }],
 				multi: false,
 				...over,
 			},
@@ -96,10 +75,7 @@ describe('validateCanonical', () => {
 		expect(isReservedLabel(OTHER_LABEL)).toBe(true);
 		const error = validateCanonical(
 			two({
-				options: [
-					{ label: 'A', value: 'A' },
-					{ label: OTHER_LABEL, value: 'x' },
-				],
+				options: [{ label: 'A' }, { label: OTHER_LABEL }],
 			}),
 		);
 		expect(error).toContain('reserved');
@@ -108,10 +84,7 @@ describe('validateCanonical', () => {
 	test('rejects labels ending with the recommended suffix', () => {
 		const error = validateCanonical(
 			two({
-				options: [
-					{ label: 'A (Recommended)', value: 'A' },
-					{ label: 'B', value: 'B' },
-				],
+				options: [{ label: 'A (Recommended)' }, { label: 'B' }],
 			}),
 		);
 		expect(error).toContain('Recommended');
@@ -127,10 +100,7 @@ describe('validateCanonical', () => {
 		expect(
 			validateCanonical(
 				two({
-					options: [
-						{ label: 'A', value: 'A' },
-						{ label: 'a', value: 'b' },
-					],
+					options: [{ label: 'A' }, { label: 'a' }],
 				}),
 			),
 		).toContain('unique');
@@ -142,7 +112,7 @@ describe('validateCanonical', () => {
 	});
 
 	test('rejects too few or too many options', () => {
-		expect(validateCanonical(two({ options: [{ label: 'Only', value: 'o' }] }))).toContain('2 and 5');
+		expect(validateCanonical(two({ options: [{ label: 'Only' }] }))).toContain('2 and 5');
 		expect(
 			validateCanonical(
 				two({
@@ -247,10 +217,7 @@ describe('option uniqueness gate', () => {
 					header: 'Q',
 					question: 'Q',
 					multi: false,
-					options: [
-						{ label: 'Same', value: 'Same' },
-						{ label: 'Same', value: 'Same' },
-					],
+					options: [{ label: 'Same' }, { label: 'Same' }],
 				},
 			],
 		};

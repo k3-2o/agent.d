@@ -13,7 +13,7 @@ import type { CanonicalQuestion, DialogResult, ResultItem } from './types';
 import { OTHER_LABEL, displayOptionLabels, sanitizeForDisplay } from './normalize';
 
 interface PerQuestionState {
-	selected: Set<string>;
+	selected: Set<number>;
 	customInput?: string;
 	cursor: number;
 	scrollOffset: number;
@@ -23,7 +23,6 @@ interface RowOption {
 	kind: 'option';
 	index: number;
 	label: string;
-	value: string;
 	description?: string;
 }
 
@@ -76,7 +75,7 @@ export function componentFor(
 			typeof question.recommended === 'number' && Number.isInteger(question.recommended) ? question.recommended : -1;
 		const lastOption = Math.max(0, question.options.length - 1);
 		return {
-			selected: new Set<string>(),
+			selected: new Set<number>(),
 			cursor: Math.min(Math.max(recommended, 0), lastOption),
 			scrollOffset: 0,
 		};
@@ -99,7 +98,6 @@ export function componentFor(
 			kind: 'option',
 			index: i,
 			label: display[i] ?? sanitizeForDisplay(option.label),
-			value: option.value,
 			description: option.description,
 		}));
 		rows.push({ kind: 'other', label: OTHER_LABEL });
@@ -108,7 +106,7 @@ export function componentFor(
 
 	function rowChecked(state: PerQuestionState, row: DialogRow): boolean {
 		if (row.kind === 'other') return state.customInput !== undefined;
-		if (row.kind === 'option') return state.selected.has(row.value);
+		if (row.kind === 'option') return state.selected.has(row.index);
 		return false;
 	}
 
@@ -148,9 +146,7 @@ export function componentFor(
 			return preview ? `✎ ${preview}` : '(no answer)';
 		}
 		if (state.selected.size > 0) {
-			const labels = question.options
-				.filter((option) => state.selected.has(option.value))
-				.map((option) => option.label);
+			const labels = question.options.filter((_, index) => state.selected.has(index)).map((option) => option.label);
 			return labels.length > 0 ? labels.join(', ') : '(no answer)';
 		}
 		return '(no answer)';
@@ -252,31 +248,22 @@ export function componentFor(
 	function buildResult(): DialogResult {
 		const results: ResultItem[] = questions.map((question, index) => {
 			const state = states[index];
-			const selected: string[] = [];
-			const selectedLabels: string[] = [];
-			for (const value of question.options.map((option) => option.value)) {
-				if (state?.selected.has(value)) {
-					const option = question.options.find((candidate) => candidate.value === value);
-					selected.push(value);
-					if (option) selectedLabels.push(option.label);
-				}
-			}
+			const selectedLabels: string[] = question.options
+				.filter((_, optionIndex) => state?.selected.has(optionIndex))
+				.map((option) => option.label);
 			const answered = questionAnswered(index);
 			const item: ResultItem = {
 				id: question.id,
 				question: question.question,
 				options: question.options.map((option) => ({
 					label: option.label,
-					value: option.value,
 					...(option.description ? { description: option.description } : {}),
 				})),
 				multi: question.multi,
-				selected,
 				selectedLabels,
 				customInput: state?.customInput,
 				...(!answered ? { unanswered: true } : {}),
 			};
-			if (question.header) item.header = question.header;
 			if (question.recommended !== undefined) item.recommended = question.recommended;
 			return item;
 		});
@@ -457,13 +444,11 @@ export function componentFor(
 
 		if (data === ' ' && question.multi) {
 			const toggleRow = rows[state.cursor];
-			const option = toggleRow?.kind === 'option' ? question.options[toggleRow.index] : undefined;
-			if (option) {
-				if (state.selected.has(option.value)) state.selected.delete(option.value);
-				else state.selected.add(option.value);
-				state.customInput = undefined;
-				refresh();
-			}
+			if (toggleRow?.kind !== 'option') return;
+			if (state.selected.has(toggleRow.index)) state.selected.delete(toggleRow.index);
+			else state.selected.add(toggleRow.index);
+			state.customInput = undefined;
+			refresh();
 			return;
 		}
 
@@ -491,9 +476,9 @@ export function componentFor(
 		const option = question.options[row.index];
 		if (!option) return;
 		if (question.multi) {
-			state.selected.add(option.value);
+			state.selected.add(row.index);
 		} else {
-			state.selected = new Set([option.value]);
+			state.selected = new Set([row.index]);
 		}
 		state.customInput = undefined;
 		advance();

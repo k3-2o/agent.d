@@ -19,13 +19,12 @@ const questionSchema = Type.Object({
 		maxItems: MAX_OPTIONS,
 	}),
 	recommended: Type.Optional(Type.Integer({ description: 'Your pick, by index (0 = first).' })),
-	multi: Type.Optional(Type.Boolean({ description: 'Allow multiple selections.' })),
+	multi: Type.Optional(Type.Boolean({ description: 'Use when answers combine.' })),
 });
 
 export const askUserQuestionParamsSchema = Type.Object({
 	questions: Type.Array(questionSchema, {
-		description: 'Ask one question by default. Batch only independent questions that each block progress.',
+		description: 'Batch questions only if each is independent and blocks progress.',
 		minItems: 1,
-		maxItems: 5,
 	}),
 });

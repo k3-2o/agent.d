@@ -82,17 +82,10 @@ function clean(value: string | undefined): string | undefined {
 }
 
 export function displayOptionLabels(options: CanonicalOption[], recommended?: number): string[] {
-	const badged = options.map((option, index) => {
+	return options.map((option, index) => {
 		const base = sanitizeCarriageReturns(option.label);
-		if (recommended !== index || base.endsWith(RECOMMENDED_SUFFIX)) return base;
+		if (recommended !== index) return base;
 		return `${base}${RECOMMENDED_SUFFIX}`;
-	});
-	const seen = new Map<string, number>();
-	return badged.map((label) => {
-		if (isReservedLabel(label)) return label;
-		const count = seen.get(label) ?? 0;
-		seen.set(label, count + 1);
-		return count === 0 ? label : `${label} (${count + 1})`;
 	});
 }
 
@@ -104,7 +97,7 @@ function toOption(value: unknown): CanonicalOption {
 	const entry = value as Record<string, unknown>;
 	const label = clean(typeof entry.label === 'string' ? entry.label : undefined);
 	if (!label) throw new Error('Error: every option must have a label');
-	const result: CanonicalOption = { label, value: label };
+	const result: CanonicalOption = { label };
 	const description = clean(typeof entry.description === 'string' ? entry.description : undefined);
 	if (description) result.description = description;
 	return result;

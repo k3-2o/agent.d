@@ -6,10 +6,8 @@ function item(partial: Partial<ResultItem>): ResultItem {
 	const { multi, ...rest } = partial;
 	return {
 		id: 'q1',
-		header: 'Q?',
 		question: 'Q?',
 		options: [],
-		selected: [],
 		selectedLabels: [],
 		...rest,
 		multi: multi ?? false,
@@ -19,10 +17,7 @@ function item(partial: Partial<ResultItem>): ResultItem {
 function withOptions(partial: Partial<ResultItem>): ResultItem {
 	return {
 		...item(partial),
-		options: [
-			{ label: 'SQLite', value: 'sqlite' },
-			{ label: 'Postgres', value: 'pg' },
-		],
+		options: [{ label: 'SQLite' }, { label: 'Postgres' }],
 	};
 }
 
@@ -61,11 +56,9 @@ describe('multi-select answers', () => {
 	const offered = ['Alpha', 'Beta', 'Gamma'];
 	const picked = (selected: string[]): ResultItem => ({
 		id: 'q1',
-		header: 'Pick several?',
 		question: 'Pick several?',
-		options: offered.map((label) => ({ label, value: label })),
+		options: offered.map((label) => ({ label })),
 		multi: true,
-		selected,
 		selectedLabels: selected,
 	});
 
