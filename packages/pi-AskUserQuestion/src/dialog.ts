@@ -10,7 +10,7 @@ import {
 } from '@earendil-works/pi-tui';
 import { wordWrap } from './text-layout';
 import type { CanonicalQuestion, DialogResult, ResultItem } from './types';
-import { OTHER_LABEL, RECOMMENDED_SUFFIX, displayOptionLabels, sanitizeForDisplay } from './normalize';
+import { OTHER_LABEL, displayOptionLabels, sanitizeForDisplay } from './normalize';
 
 interface PerQuestionState {
 	selected: Set<string>;
@@ -25,7 +25,6 @@ interface RowOption {
 	label: string;
 	value: string;
 	description?: string;
-	recommended: boolean;
 }
 
 interface RowOther {
@@ -102,7 +101,6 @@ export function componentFor(
 			label: display[i] ?? sanitizeForDisplay(option.label),
 			value: option.value,
 			description: option.description,
-			recommended: question.recommended === i,
 		}));
 		rows.push({ kind: 'other', label: OTHER_LABEL });
 		return rows;
@@ -184,9 +182,7 @@ export function componentFor(
 	}
 
 	function tabLabels(): string[] {
-		return questions.map((question, index) =>
-			truncateToWidth(sanitizeForDisplay(question.header ?? `Field ${index + 1}`), TAB_LABEL_MAX_WIDTH),
-		);
+		return questions.map((question) => truncateToWidth(sanitizeForDisplay(question.header ?? ''), TAB_LABEL_MAX_WIDTH));
 	}
 
 	function styledTab(labels: string[], index: number, shown: string): string {
@@ -637,10 +633,7 @@ export function componentFor(
 				return;
 			}
 			const labelColor = isCursor ? 'accent' : selected ? 'toolOutput' : 'text';
-			let labelText = committedCustom || row.label;
-			if (row.kind === 'option' && row.recommended && !row.label.endsWith(RECOMMENDED_SUFFIX)) {
-				labelText += ' (Recommended)';
-			}
+			const labelText = committedCustom || row.label;
 			const available = Math.max(1, width - prefixWidth);
 			const wrapped = wordWrap(labelText, available);
 			lines.push(truncateToWidth(`${prefix}${theme.fg(labelColor, wrapped[0] ?? '')}`, width));
