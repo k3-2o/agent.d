@@ -136,14 +136,7 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
 						details,
 					};
 				}
-				const text = `User answers:\n${result.results
-					.map((item) =>
-						formatResultItem(
-							item,
-							canonical.questions.find((question) => question.id === item.id),
-						),
-					)
-					.join('\n')}`;
+				const text = `User answers:\n${result.results.map((item) => formatResultItem(item)).join('\n')}`;
 				return { content: [{ type: 'text' as const, text }], details };
 			} catch (error) {
 				if (error instanceof Error && error.name === 'AbortError') {

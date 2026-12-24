@@ -2,7 +2,7 @@ import { type AgentToolResult, type Theme, type ToolRenderResultOptions } from '
 import { Text, type Component, visibleWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
 import type { CanonicalQuestion, AskUserQuestionResult } from './types';
 import { canonicalize, displayOptionLabels, sanitizeForDisplay } from './normalize';
-import { interpretResultItem } from './result-interpretation';
+import { displayLabelsFor, interpretResultItem } from './result-interpretation';
 import { clipToCells, wordWrap } from './text-layout';
 
 function padToWidth(line: string, width: number): string {
@@ -246,13 +246,7 @@ function answerLines(result: AgentToolResult<AskUserQuestionResult>, theme: Them
 	for (const item of details.results) {
 		const header = item.header ? theme.fg('muted', `[${item.header}] `) : '';
 		const scope = multiple ? `${header}${theme.fg('text', item.question)} \u2192 ` : '';
-		const displayLabels = displayOptionLabels(
-			item.options.map((option) => ({
-				label: option.label,
-				value: option.value ?? option.label,
-			})),
-			item.recommended,
-		);
+		const displayLabels = displayLabelsFor(item);
 		const interpretation = interpretResultItem(item, displayLabels);
 
 		if (interpretation.kind === 'custom') {
@@ -267,7 +261,7 @@ function answerLines(result: AgentToolResult<AskUserQuestionResult>, theme: Them
 				: (interpretation.labels[0] ?? item.selectedLabels[0] ?? '');
 			lines.push(`${scope}${theme.fg('success', '\u2713')} ${theme.fg('toolOutput', answer)}`);
 		} else {
-			const reason = interpretation.wasSkipped ? 'skipped - no answer' : 'unanswered';
+			const reason = interpretation.reason === 'skipped' ? 'skipped - no answer' : 'unanswered';
 			lines.push(`${scope}${theme.fg('warning', `\u2717 ${reason}`)}`);
 		}
 	}
