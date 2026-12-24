@@ -8,7 +8,7 @@ A pi extension that pauses the agent and interviews the user in the terminal.
 - Radio selection with per-option descriptions, a `(Recommended)` badge, and a `Type your own answer` escape hatch that is always appended — scroll onto it and just type; the row itself becomes the input (Enter still works to focus it)
 - Multi-select mode (`multi: true`): `Space` toggles options, shown with checkboxes
 - One canonical `questions[]` contract, answers correlated by `id`
-- The answer is painted in place: after the ask completes, the transcript row redraws as the menu with the picked option radio-filled (`◉`) and no separate answer line. Cancelled and skipped asks get a single dim footnote. HTML export renders each renderer once, so exported sessions keep the call-plus-answer layout
+- The transcript stays quiet: the call row shows nothing — the dialog is the interface — and the result row shows the answer. While the questions stream, the composer's working loader reads `Asking Questions`
 - Batched asks finish on a Submit review page listing every question with its chosen answer; `←` from it re-opens any question to reselect before committing
 
 ## Install
