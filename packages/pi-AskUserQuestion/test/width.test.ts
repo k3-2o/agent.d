@@ -158,7 +158,7 @@ describe('transcript renderers', () => {
 		}
 	});
 
-	test('renderResult renders cancelled as a single warning line', () => {
+	test('renderResult renders cancelled as nothing', () => {
 		const result = def.renderResult!(
 			{
 				content: [{ type: 'text', text: 'User cancelled the question' }],
@@ -168,7 +168,6 @@ describe('transcript renderers', () => {
 			plainTheme,
 			undefined as never,
 		) as { render(width: number): readonly string[] };
-		const lines = result.render(60);
-		expect(lines.filter((l) => l.includes('\u2717 Cancelled')).length).toBe(1);
+		expect(result.render(60)).toEqual([]);
 	});
 });

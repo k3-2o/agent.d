@@ -4,7 +4,13 @@ import { canonicalize } from './normalize';
 import { validateCanonical } from './validate';
 import { componentFor } from './dialog';
 import { renderCall, renderResult, type AskRendererState } from './transcript';
-import { CANCELLED_BEFORE_DISPLAY_TEXT, CANCELLED_TEXT, buildSingleResponse, formatResultItem } from './respond';
+import {
+	CANCELLED_BEFORE_DISPLAY_TEXT,
+	CANCELLED_TEXT,
+	buildCancelNotice,
+	buildSingleResponse,
+	formatResultItem,
+} from './respond';
 import type { AskUserQuestionResult, CanonicalAsk, DialogResult } from './types';
 
 function cancelledResult(): AskUserQuestionResult {
@@ -98,6 +104,7 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
 				);
 
 				if (!result) {
+					ctx.ui.notify(buildCancelNotice(canonical.questions.length), 'info');
 					return {
 						content: [{ type: 'text' as const, text: CANCELLED_TEXT }],
 						details: cancelledResult(),
@@ -121,6 +128,7 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
 				return { content: [{ type: 'text' as const, text }], details };
 			} catch (error) {
 				if (error instanceof Error && error.name === 'AbortError') {
+					ctx.ui.notify(buildCancelNotice(canonical.questions.length), 'info');
 					return {
 						content: [{ type: 'text' as const, text: CANCELLED_TEXT }],
 						details: cancelledResult(),

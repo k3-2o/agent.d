@@ -17,7 +17,7 @@ function renderCount(component: { render(width: number): readonly string[] }, ne
 }
 
 describe('renderResult regression: cancelled results', () => {
-	test('cancelled result renders a single line', () => {
+	test('cancelled result renders nothing', () => {
 		const component = def.renderResult!(
 			{
 				content: [
@@ -32,7 +32,7 @@ describe('renderResult regression: cancelled results', () => {
 			plainTheme,
 			undefined as never,
 		) as { render(width: number): readonly string[] };
-		expect(renderCount(component, '\u2717 Cancelled')).toBe(1);
+		expect(component.render(120)).toEqual([]);
 	});
 
 	test('error result renders a single line', () => {

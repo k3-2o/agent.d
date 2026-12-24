@@ -28,8 +28,8 @@ function answerLines(result: AgentToolResult<AskUserQuestionResult>, theme: Them
 	if (details.error) {
 		return [theme.fg('warning', `\u2717 ${details.error}`)];
 	}
-	if (details.cancelled || details.results.length === 0) {
-		return [theme.fg('warning', '\u2717 Cancelled')];
+	if (details.cancelled) {
+		return [];
 	}
 
 	const multiple = details.results.length > 1;

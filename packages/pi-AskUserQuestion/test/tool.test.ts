@@ -138,7 +138,7 @@ describe('tool lifecycle', () => {
 		expect(notifications).toEqual([]);
 	});
 
-	test('execute never notifies: cancel completes silently', async () => {
+	test('cancel notifies with a struck-through question count', async () => {
 		const { ui, isMounted, finish, notifications } = stubUi();
 		const exec = def.execute('t8', validParams, undefined, undefined, {
 			hasUI: true,
@@ -148,6 +148,24 @@ describe('tool lifecycle', () => {
 		for (let i = 0; i < 5 && !isMounted(); i++) await sleep(2);
 		finish(null);
 		const res = await exec;
+		expect(res.details?.cancelled).toBe(true);
+		expect(notifications).toHaveLength(1);
+		expect(notifications[0]?.[1]).toBe('info');
+		const notice = notifications[0]?.[0] ?? '';
+		expect(notice.startsWith('\u001b[22m')).toBe(true);
+		expect(notice).toContain('\u001b[91m\u2717');
+		expect(notice).toContain('\u001b[9mAsked 1 question\u001b[29m');
+		expect(notice).not.toContain('\u001b[91mAsked');
+	});
+
+	test('abort before display notifies nothing', async () => {
+		const { ui, notifications } = stubUi();
+		const controller = new AbortController();
+		controller.abort();
+		const res = await def.execute('t9', validParams, controller.signal, undefined, {
+			hasUI: true,
+			ui,
+		} as never);
 		expect(res.details?.cancelled).toBe(true);
 		expect(notifications).toEqual([]);
 	});
