@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { SessionHeader, SessionManager } from '@earendil-works/pi-coding-agent';
+import { SessionManager, type SessionHeader } from '@earendil-works/pi-coding-agent';
 import { removeFileBestEffort } from '../fs/cache.ts';
 
 export interface CreatedSession {
@@ -14,20 +14,9 @@ export interface CreateSessionOptions {
 	sessionDir?: string;
 }
 
-export type SessionManagerFactory = Pick<typeof SessionManager, 'create'>;
-
-export function sessionManagerFactoryFor(manager: { constructor: Function }): SessionManagerFactory {
-	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- constructor identity is the factory
-	return manager.constructor as unknown as SessionManagerFactory;
-}
-
-export function createSessionInDir(
-	targetDir: string,
-	options: CreateSessionOptions,
-	managerFactory: SessionManagerFactory,
-): CreatedSession {
+export function createSessionInDir(targetDir: string, options: CreateSessionOptions): CreatedSession {
 	const parent = options.parentSessionFile;
-	const manager = managerFactory.create(
+	const manager = SessionManager.create(
 		targetDir,
 		options.sessionDir,
 		parent === undefined ? undefined : { parentSession: parent },

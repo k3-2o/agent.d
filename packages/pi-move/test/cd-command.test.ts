@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { readPreviousCwd } from '../src/fs/oldpwd.ts';
 import { registerCdCommand } from '../src/cd/command.ts';
 import { removeTempAgentDir, useTempAgentDir } from './helpers/agent-dir.ts';
@@ -40,7 +39,7 @@ async function invokeCd(options: InvokeOptions) {
 	const ui = { notify: () => {}, confirm: async () => true };
 	const ctx = {
 		cwd: sourceCwd,
-		sessionManager: { constructor: SessionManager, getSessionFile: () => undefined },
+		sessionManager: { getSessionFile: () => undefined },
 		ui,
 		isIdle: () => true,
 		waitForIdle: async () => {},

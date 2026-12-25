@@ -1,7 +1,7 @@
 import { getKeybindings } from '@earendil-works/pi-tui';
 import type { ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 import { writePreviousCwd } from '../fs/oldpwd.ts';
-import { createSessionInDir, sessionManagerFactoryFor, type CreateSessionOptions } from './factory.ts';
+import { createSessionInDir, type CreateSessionOptions } from './factory.ts';
 
 export type CdOutcome = 'switched' | 'cancelled' | 'failed';
 
@@ -110,7 +110,7 @@ export async function switchToFreshSession(
 ): Promise<CdOutcome> {
 	let created;
 	try {
-		created = createSessionInDir(targetDir, options, sessionManagerFactoryFor(ctx.sessionManager));
+		created = createSessionInDir(targetDir, options);
 	} catch (err) {
 		ctx.ui.notify(`Failed to create session: ${err instanceof Error ? err.message : String(err)}`, 'error');
 		return 'failed';
