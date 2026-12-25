@@ -1,5 +1,4 @@
 import * as fs from 'node:fs';
-import * as path from 'node:path';
 import type { ExtensionCommandContext } from '@earendil-works/pi-coding-agent';
 import { probeDirectory, type Existence } from '../fs/cache.ts';
 import { shortenPath } from '../fs/path.ts';
