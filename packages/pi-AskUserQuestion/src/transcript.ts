@@ -22,9 +22,8 @@ function answerLines(result: AgentToolResult<AskUserQuestionResult>, theme: Them
 		return [];
 	}
 
-	const multiple = details.results.length > 1;
 	for (const item of details.results) {
-		const scope = multiple ? `${theme.fg('muted', item.question)} \u2192 ` : '';
+		const scope = `${theme.fg('muted', item.question)} \u2192 `;
 		const displayLabels = (item.options ?? []).map((option) => option.label);
 		const interpretation = interpretResultItem(item, displayLabels);
 

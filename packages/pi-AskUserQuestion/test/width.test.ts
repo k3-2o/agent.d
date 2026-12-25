@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { componentFor } from '../src/dialog';
-import { wordWrap } from '../src/text-layout';
+import { wrapLines } from '../src/text-layout';
 import { plainTheme } from './helpers';
 import { createAskUserQuestionDefinition } from '../index';
 
@@ -31,23 +31,23 @@ function brief() {
 	);
 }
 
-describe('wordWrap', () => {
+describe('wrapLines', () => {
 	test('every line fits the cell budget with wide characters', () => {
 		for (const width of [8, 16, 24, 40]) {
-			for (const line of wordWrap(WIDE, width)) {
+			for (const line of wrapLines(WIDE, width)) {
 				expect(visibleWidth(line)).toBeLessThanOrEqual(width);
 			}
 		}
 	});
 
 	test('hard-splits a single word wider than the budget', () => {
-		const lines = wordWrap('a'.repeat(30), 10);
+		const lines = wrapLines('a'.repeat(30), 10);
 		expect(lines.every((line) => visibleWidth(line) <= 10)).toBe(true);
 		expect(lines.join('')).toBe('a'.repeat(30));
 	});
 
 	test('empty input yields one empty line', () => {
-		expect(wordWrap('', 20)).toEqual(['']);
+		expect(wrapLines('', 20)).toEqual(['']);
 	});
 });
 

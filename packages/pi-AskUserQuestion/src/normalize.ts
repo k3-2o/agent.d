@@ -3,35 +3,6 @@ import type { CanonicalAsk, CanonicalOption, CanonicalQuestion } from './types';
 export const OTHER_LABEL = 'Type your own answer';
 export const RECOMMENDED_SUFFIX = ' (Recommended)';
 
-export function isReservedLabel(label: string): boolean {
-	return label === OTHER_LABEL;
-}
-
-function sanitizeCarriageReturns(value: string): string {
-	return value.replace(/\r/g, '');
-}
-
-function skipCsi(value: string, start: number): number {
-	let j = start + 2;
-	while (j < value.length) {
-		const c = value.charCodeAt(j);
-		if (c >= 0x40 && c <= 0x7e) return j + 1;
-		j += 1;
-	}
-	return j;
-}
-
-function skipOscLike(value: string, start: number): number {
-	let j = start + 2;
-	while (j < value.length) {
-		const c = value.charCodeAt(j);
-		if (c === 0x07) return j + 1;
-		if (c === 0x1b) return value.charCodeAt(j + 1) === 0x5c ? j + 2 : j + 1;
-		j += 1;
-	}
-	return j;
-}
-
 export function sanitizeForDisplay(value: string): string {
 	const out: string[] = [];
 	let i = 0;
@@ -40,18 +11,30 @@ export function sanitizeForDisplay(value: string): string {
 		if (code === 0x1b) {
 			const next = value.charCodeAt(i + 1);
 			if (next === 0x5b) {
-				i = skipCsi(value, i);
+				// CSI: skip to the final byte (0x40-0x7e).
+				i += 2;
+				while (i < value.length && !(value.charCodeAt(i) >= 0x40 && value.charCodeAt(i) <= 0x7e)) i += 1;
+				i += 1;
 				continue;
 			}
 			if (next === 0x5d || next === 0x50 || next === 0x5e || next === 0x5f || next === 0x58) {
-				i = skipOscLike(value, i);
-				continue;
-			}
-			if (next === 0x5c) {
+				// OSC-like: skip to BEL or ST (ESC \).
 				i += 2;
+				while (i < value.length) {
+					const c = value.charCodeAt(i);
+					if (c === 0x07) {
+						i += 1;
+						break;
+					}
+					if (c === 0x1b && value.charCodeAt(i + 1) === 0x5c) {
+						i += 2;
+						break;
+					}
+					i += 1;
+				}
 				continue;
 			}
-			i += 1;
+			i += next === 0x5c ? 2 : 1;
 			continue;
 		}
 		if (code === 0x09 || code === 0x0a) {
@@ -59,34 +42,24 @@ export function sanitizeForDisplay(value: string): string {
 			i += 1;
 			continue;
 		}
-		if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) {
-			i += 1;
-			continue;
-		}
-		out.push(value.charAt(i));
+		if (code >= 0x20 && !(code >= 0x7f && code <= 0x9f)) out.push(value.charAt(i));
 		i += 1;
 	}
 	return out.join('');
 }
 
-function sanitizeText(value: string): string {
-	const m = /\}\s*,\s*\{\s*"(?:label|description|value)"\s*:/.exec(value);
-	if (!m) return value;
-	return value.slice(0, m.index).replace(/[\s"',:;]+$/, '');
+export function displayOptionLabels(options: CanonicalOption[], recommended?: number): string[] {
+	return options.map((option, index) => {
+		const base = option.label.replace(/\r/g, '');
+		if (recommended !== index) return base;
+		return `${base}${RECOMMENDED_SUFFIX}`;
+	});
 }
 
 function clean(value: string | undefined): string | undefined {
 	if (typeof value !== 'string') return undefined;
-	const cleaned = sanitizeText(sanitizeForDisplay(value).trim());
+	const cleaned = sanitizeForDisplay(value).trim();
 	return cleaned === '' ? undefined : cleaned;
-}
-
-export function displayOptionLabels(options: CanonicalOption[], recommended?: number): string[] {
-	return options.map((option, index) => {
-		const base = sanitizeCarriageReturns(option.label);
-		if (recommended !== index) return base;
-		return `${base}${RECOMMENDED_SUFFIX}`;
-	});
 }
 
 function toOption(value: unknown): CanonicalOption {

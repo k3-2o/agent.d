@@ -1,5 +1,5 @@
 import type { CanonicalAsk, CanonicalQuestion } from './types';
-import { isReservedLabel, RECOMMENDED_SUFFIX } from './normalize';
+import { OTHER_LABEL, RECOMMENDED_SUFFIX } from './normalize';
 import { MAX_OPTIONS, MIN_OPTIONS } from './schema';
 
 const MAX_HEADER_LENGTH = 40;
@@ -39,7 +39,7 @@ export function validateCanonical(ask: CanonicalAsk): string | undefined {
 		}
 		const labels = new Set<string>();
 		for (const option of question.options) {
-			if (isReservedLabel(option.label)) {
+			if (option.label === OTHER_LABEL) {
 				return `Error: option labels must not collide with reserved runtime labels: ${preview(option.label)}`;
 			}
 			if (option.label.endsWith(RECOMMENDED_SUFFIX)) {
