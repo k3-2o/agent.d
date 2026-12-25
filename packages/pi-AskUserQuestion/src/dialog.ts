@@ -1,14 +1,15 @@
 import type { Theme } from '@earendil-works/pi-coding-agent';
 import {
-	Input,
-	Key,
+	Editor,
 	matchesKey,
+	type EditorTheme,
+	Key,
 	truncateToWidth,
+	visibleWidth,
 	type Component,
 	type TUI,
-	visibleWidth,
 } from '@earendil-works/pi-tui';
-import { wordWrap } from './text-layout';
+import { wrapChars, wrapLines } from './text-layout';
 import type { CanonicalQuestion, DialogResult, ResultItem } from './types';
 import { OTHER_LABEL, displayOptionLabels, sanitizeForDisplay } from './normalize';
 
@@ -47,12 +48,31 @@ const TAB_LABEL_MAX_WIDTH = 24;
 
 const DESCRIPTION_GUTTER = '     ';
 
+export const MAX_CUSTOM_ROWS = 5;
+
 function isCtrlCPress(data: string): boolean {
 	return data === '\u0003' || data === '\u001b[99;5u';
 }
 
+function currentTerminalRows(): number {
+	return process.stdout.rows ?? 40;
+}
+
 function descriptionBudget(width: number): number {
 	return Math.max(1, width - DESCRIPTION_GUTTER.length);
+}
+
+function atVisualEdge(editor: Editor, width: number, edge: 'first' | 'last'): boolean {
+	const cursor = editor.getCursor();
+	const lines = editor.getLines();
+	if (edge === 'first') {
+		if (cursor.line !== 0) return false;
+		const chunks = wrapChars(lines[0] ?? '', width);
+		return cursor.col <= (chunks[0]?.text.length ?? 0);
+	}
+	if (cursor.line !== lines.length - 1) return false;
+	const chunks = wrapChars(lines[lines.length - 1] ?? '', width);
+	return chunks.length <= 1 || cursor.col >= (chunks[chunks.length - 1]!.start ?? 0);
 }
 const MAX_DESC_ROWS = 2;
 const MAX_QUESTION_ROWS = 4;
@@ -84,11 +104,25 @@ export function componentFor(
 	let questionIndex = 0;
 	let mode: 'options' | 'custom' = 'options';
 
-	const customInput = new Input({
-		prompt: '',
-		placeholder: 'Type your own answer',
-		placeholderStyle: (text: string) => theme.fg('dim', text),
-	});
+	const editorTheme: EditorTheme = {
+		borderColor: (text: string) => theme.fg('dim', text),
+		selectList: {
+			selectedPrefix: (text: string) => theme.fg('accent', text),
+			selectedText: (text: string) => theme.fg('text', text),
+			description: (text: string) => theme.fg('dim', text),
+			scrollInfo: (text: string) => theme.fg('dim', text),
+			noMatch: (text: string) => theme.fg('dim', text),
+		},
+	};
+
+	// Pin the focused window to the unfocused cap: both show MAX_CUSTOM_ROWS.
+	const editorRows = MAX_CUSTOM_ROWS;
+	const editorTui = {
+		requestRender: (force?: boolean) => tui.requestRender(force),
+		terminal: { rows: editorRows },
+	} as unknown as TUI;
+
+	const customEditor = new Editor(editorTui, editorTheme);
 
 	function rowsFor(index: number): DialogRow[] {
 		const question = questions[index];
@@ -270,26 +304,18 @@ export function componentFor(
 		return { results };
 	}
 
-	// The Input eats ctrl+c as tui.select.cancel before our handler sees it, so
-	// ctrl+c is intercepted by raw byte here; Esc stays distinguishable.
-	const isCtrlCData = isCtrlCPress;
-
-	// Keyboard sends this for the End key; pi-tui maps it to cursorLineEnd.
-	const END_KEY = '\u001b[F';
-
 	function openCustomInput(): void {
 		const state = states[questionIndex];
 		if (!state) return;
 		mode = 'custom';
-		customInput.focused = true;
-		customInput.setValue(state.customInput ?? '');
-		customInput.handleInput(END_KEY);
+		customEditor.focused = true;
+		customEditor.setText(state.customInput ?? '');
 		refresh();
 	}
 
 	function commitCustomAnswer(): void {
 		const state = states[questionIndex];
-		const value = customInput.getValue().trim();
+		const value = customEditor.getText().trim();
 		if (state && value) {
 			state.customInput = value;
 			state.selected.clear();
@@ -301,22 +327,18 @@ export function componentFor(
 	}
 
 	function clearCustomAnswer(): void {
-		customInput.setValue('');
+		customEditor.setText('');
 		const state = states[questionIndex];
 		if (state) state.customInput = undefined;
 		refresh();
 	}
 
-	function deactivateInput(): void {
-		const state = states[questionIndex];
-		const draft = customInput.getValue().trim();
-		if (state && draft) state.customInput = draft;
-		customInput.focused = false;
-		customInput.setValue(state?.customInput ?? '');
-	}
-
 	function leaveInput(): void {
-		deactivateInput();
+		const state = states[questionIndex];
+		const draft = customEditor.getText().trim();
+		if (state && draft) state.customInput = draft;
+		customEditor.focused = false;
+		customEditor.setText(state?.customInput ?? '');
 		mode = 'options';
 	}
 
@@ -347,7 +369,7 @@ export function componentFor(
 	}
 
 	function handleCustomMode(data: string): void {
-		if (isCtrlCData(data)) {
+		if (isCtrlCPress(data)) {
 			clearCustomAnswer();
 			return;
 		}
@@ -355,33 +377,48 @@ export function componentFor(
 			leaveInput();
 			return;
 		}
-		const isEnter = matchesKey(data, Key.enter) || matchesKey(data, Key.return) || data === '\n';
+		// \n stays newline even though matchesKey claims it as enter.
+		const isEnter = data !== '\n' && (matchesKey(data, Key.enter) || matchesKey(data, Key.return));
 		if (isEnter) {
 			commitCustomAnswer();
 			return;
 		}
 		// Draft is kept, never committed.
-		if (matchesKey(data, Key.tab) || matchesKey(data, Key.right)) {
+		if (matchesKey(data, Key.tab)) {
 			leaveInput();
 			navigate(1);
 			return;
 		}
-		if (matchesKey(data, Key.left)) {
-			leaveInput();
-			navigate(-1);
-			return;
-		}
 		if (matchesKey(data, Key.up)) {
-			leaveInput();
-			moveCursor(-1);
+			if (atVisualEdge(customEditor, customContentWidth, 'first')) {
+				leaveInput();
+				moveCursor(-1);
+				return;
+			}
+			customEditor.handleInput(data);
+			refresh();
 			return;
 		}
 		if (matchesKey(data, Key.down)) {
-			leaveInput();
-			moveCursor(1);
+			if (atVisualEdge(customEditor, customContentWidth, 'last')) {
+				leaveInput();
+				moveCursor(1);
+				return;
+			}
+			customEditor.handleInput(data);
+			refresh();
 			return;
 		}
-		customInput.handleInput(data);
+		if (matchesKey(data, Key.pageUp) || matchesKey(data, Key.pageDown)) {
+			const state = states[questionIndex];
+			if (state) {
+				const delta = matchesKey(data, Key.pageUp) ? -8 : 8;
+				state.scrollOffset = Math.max(0, state.scrollOffset + delta);
+			}
+			refresh();
+			return;
+		}
+		customEditor.handleInput(data);
 		refresh();
 	}
 
@@ -455,13 +492,12 @@ export function componentFor(
 		const row = rows[state.cursor];
 		if (!row) return;
 
-		// A printable character on the custom row opens the input.
 		const isPaste = data.includes('\u001b[200~');
 		const isTypingKey =
 			isPaste || (data.length === 1 && data >= ' ' && data !== '\u001b' && !(data === ' ' && question.multi));
 		if (row.kind === 'other' && isTypingKey) {
 			openCustomInput();
-			customInput.handleInput(data);
+			customEditor.handleInput(data);
 			refresh();
 			return;
 		}
@@ -488,8 +524,10 @@ export function componentFor(
 		tui.requestRender();
 	}
 
+	let customContentWidth = 75;
+
 	function render(width: number): string[] {
-		const terminalRows = process.stdout.rows ?? 40;
+		const terminalRows = currentTerminalRows();
 		const inner = Math.max(1, width - 4);
 		const lines: string[] = [];
 		const add = (text: string) => lines.push(truncateToWidth(text, width));
@@ -531,7 +569,7 @@ export function componentFor(
 				add(theme.fg('muted', `  ${question.header}`));
 			}
 			if (question) {
-				const wrapped = wordWrap(sanitizeForDisplay(question.question), inner).slice(0, MAX_QUESTION_ROWS);
+				const wrapped = wrapLines(sanitizeForDisplay(question.question), inner).slice(0, MAX_QUESTION_ROWS);
 				for (const line of wrapped) add(`  ${theme.fg('text', line)}`);
 				lines.push('');
 			}
@@ -543,23 +581,27 @@ export function componentFor(
 
 		function addOptionBlock(state: PerQuestionState): void {
 			const block = optionBlock(state, inner);
-			const cursorStart = block.starts[state.cursor] ?? 0;
-			const cursorEnd =
-				state.cursor + 1 < block.starts.length
-					? (block.starts[state.cursor + 1] ?? block.lines.length)
-					: block.lines.length;
-			const trailing = 4;
-			const available = Math.max(4, Math.min(20, terminalRows - lines.length - trailing));
-			if (cursorStart < state.scrollOffset || cursorEnd > state.scrollOffset + available) {
-				state.scrollOffset = Math.max(0, cursorEnd - available);
-			}
-			state.scrollOffset = Math.min(Math.max(0, block.lines.length - available), state.scrollOffset);
-			for (const line of block.lines.slice(state.scrollOffset, state.scrollOffset + available)) {
-				add(line);
-			}
-			if (state.scrollOffset > 0 || state.scrollOffset + available < block.lines.length) {
-				const arrows = `${state.scrollOffset > 0 ? '\u2191' : ''}${state.scrollOffset + available < block.lines.length ? '\u2193' : ''}`;
-				add(theme.fg('dim', `  ${arrows} scroll`));
+			if (mode === 'custom') {
+				for (const line of block.lines) add(line);
+			} else {
+				const cursorStart = block.starts[state.cursor] ?? 0;
+				const cursorEnd =
+					state.cursor + 1 < block.starts.length
+						? (block.starts[state.cursor + 1] ?? block.lines.length)
+						: block.lines.length;
+				const trailing = 4;
+				const available = Math.max(4, Math.min(20, terminalRows - lines.length - trailing));
+				if (cursorStart < state.scrollOffset || cursorEnd > state.scrollOffset + available) {
+					state.scrollOffset = Math.max(0, cursorEnd - available);
+				}
+				state.scrollOffset = Math.min(Math.max(0, block.lines.length - available), state.scrollOffset);
+				for (const line of block.lines.slice(state.scrollOffset, state.scrollOffset + available)) {
+					add(line);
+				}
+				if (state.scrollOffset > 0 || state.scrollOffset + available < block.lines.length) {
+					const arrows = `${state.scrollOffset > 0 ? '\u2191' : ''}${state.scrollOffset + available < block.lines.length ? '\u2193' : ''}`;
+					add(theme.fg('dim', `  ${arrows} scroll`));
+				}
 			}
 			lines.push('');
 			add(footerHints(width));
@@ -571,10 +613,7 @@ export function componentFor(
 	}
 
 	function optionMarker(selected: boolean): string {
-		if (questionIndex >= 0) {
-			const q = questions[questionIndex];
-			if (q?.multi) return selected ? '\u2611' : '\u2610';
-		}
+		if (questions[questionIndex]?.multi) return selected ? '\u2611' : '\u2610';
 		return selected ? '\u25c9' : '\u25cb';
 	}
 
@@ -585,6 +624,7 @@ export function componentFor(
 		};
 		add('\u21c6', 'tab', 0, 6);
 		add('enter', 'confirm', 1, 2);
+		if (mode === 'custom') add('shift+enter', 'newline', 2, 5);
 		if (mode !== 'custom') {
 			add('\u2191\u2193', 'select', 2, 7);
 			if (questions[questionIndex]?.multi) add('space', 'toggle', 3, 3);
@@ -624,20 +664,48 @@ export function componentFor(
 				isOther && state.customInput !== undefined ? theme.fg('success', glyph) : theme.fg('dim', glyph);
 			const prefix = `${cursor}${styledGlyph} `;
 			const prefixWidth = visibleWidth(prefix);
-			const committedCustom =
-				isOther && state.customInput !== undefined ? state.customInput.replace(/\s+/g, ' ').trim() : '';
+			const committed = isOther && state.customInput !== undefined ? state.customInput : '';
 			if (isOther && mode === 'custom' && isCursor) {
-				// Input already scrolled its window to the cursor; truncating from the
-				// left would destroy that window, so only the right edge is clipped.
-				for (const line of customInput.render(Math.max(1, width - prefixWidth))) {
-					lines.push(`${prefix}${line}`);
+				const contentWidth = Math.max(1, width - prefixWidth);
+				customContentWidth = contentWidth;
+				const rendered = customEditor.render(contentWidth);
+				const continuationIndent = ' '.repeat(prefixWidth);
+				rendered.slice(1, -1).forEach((line, lineIndex) => {
+					lines.push(`${lineIndex === 0 ? prefix : continuationIndent}${line.trimEnd()}`);
+				});
+				const hiddenAbove = rendered[0]?.includes('\u2191') ?? false;
+				const hiddenBelow = rendered[rendered.length - 1]?.includes('\u2193') ?? false;
+				if (hiddenAbove || hiddenBelow) {
+					const arrows = hiddenAbove && hiddenBelow ? '\u2191\u2193' : hiddenAbove ? '\u2191' : '\u2193';
+					lines.push(truncateToWidth(`${theme.fg('dim', `  ${arrows} scroll`)}`, width));
 				}
 				return;
 			}
+
+			if (committed) {
+				const available = Math.max(1, width - prefixWidth);
+				const committedVisual = committed
+					.split('\n')
+					.flatMap((line) => wrapChars(line, available).map((chunk) => chunk.text));
+				const shown = committedVisual.slice(0, MAX_CUSTOM_ROWS);
+				const hidden = committedVisual.length - shown.length;
+				const committedColor = isCursor ? 'accent' : selected ? 'toolOutput' : 'text';
+				const committedIndent = ' '.repeat(prefixWidth);
+				shown.forEach((line, lineIndex) => {
+					lines.push(
+						truncateToWidth(`${lineIndex === 0 ? prefix : committedIndent}${theme.fg(committedColor, line)}`, width),
+					);
+				});
+				if (hidden > 0) {
+					lines.push(truncateToWidth(`${committedIndent}${theme.fg('dim', `\u2026 ${hidden} more`)}`, width));
+				}
+				return;
+			}
+
 			const labelColor = isCursor ? 'accent' : selected ? 'toolOutput' : 'text';
-			const labelText = committedCustom || row.label;
+			const labelText = row.label;
 			const available = Math.max(1, width - prefixWidth);
-			const wrapped = wordWrap(labelText, available);
+			const wrapped = wrapLines(labelText, available);
 			lines.push(truncateToWidth(`${prefix}${theme.fg(labelColor, wrapped[0] ?? '')}`, width));
 			const indent = ' '.repeat(prefixWidth);
 			for (const extra of wrapped.slice(1)) {
@@ -646,7 +714,7 @@ export function componentFor(
 
 			if (row.kind === 'option') {
 				if (row.description?.trim()) {
-					const wrappedDescription = wordWrap(sanitizeForDisplay(row.description.trim()), descriptionBudget(width));
+					const wrappedDescription = wrapLines(sanitizeForDisplay(row.description.trim()), descriptionBudget(width));
 					const shown = wrappedDescription.slice(0, MAX_DESC_ROWS);
 					for (const line of shown) {
 						lines.push(`${DESCRIPTION_GUTTER}${isCursor ? theme.fg('muted', line) : theme.fg('dim', line)}`);

@@ -32,43 +32,30 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
 		promptSnippet: 'Pause to ask the user a question',
 		executionMode: 'sequential',
 		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+			const fail = (text: string, details: AskUserQuestionResult) => ({
+				content: [{ type: 'text' as const, text }],
+				details,
+				isError: true as const,
+			});
 			let canonical: CanonicalAsk;
 			try {
 				canonical = canonicalize(params);
 			} catch (error) {
 				const message = error instanceof Error ? error.message : 'Error: malformed ask parameters';
-				return {
-					content: [{ type: 'text' as const, text: message }],
-					details: { results: [], error: message },
-					isError: true,
-				};
+				return fail(message, { results: [], error: message });
 			}
 			const validationError = validateCanonical(canonical);
 			if (validationError) {
-				return {
-					content: [{ type: 'text' as const, text: validationError }],
-					details: { results: [], error: validationError },
-					isError: true,
-				};
+				return fail(validationError, { results: [], error: validationError });
 			}
 			if (!ctx.hasUI) {
-				return {
-					content: [
-						{
-							type: 'text' as const,
-							text: 'Error: UI not available (running in non-interactive mode)',
-						},
-					],
-					details: { results: [], error: 'UI not available' },
-					isError: true,
-				};
+				return fail('Error: UI not available (running in non-interactive mode)', {
+					results: [],
+					error: 'UI not available',
+				});
 			}
 			if (signal?.aborted) {
-				return {
-					content: [{ type: 'text' as const, text: CANCELLED_BEFORE_DISPLAY_TEXT }],
-					details: cancelledResult(),
-					isError: true,
-				};
+				return fail(CANCELLED_BEFORE_DISPLAY_TEXT, cancelledResult());
 			}
 
 			try {
@@ -78,11 +65,7 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
 
 				if (!result) {
 					ctx.ui.notify(buildCancelNotice(canonical.questions.length), 'info');
-					return {
-						content: [{ type: 'text' as const, text: CANCELLED_TEXT }],
-						details: cancelledResult(),
-						isError: true,
-					};
+					return fail(CANCELLED_TEXT, cancelledResult());
 				}
 
 				const details: AskUserQuestionResult = { results: result.results };
@@ -102,11 +85,7 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
 			} catch (error) {
 				if (error instanceof Error && error.name === 'AbortError') {
 					ctx.ui.notify(buildCancelNotice(canonical.questions.length), 'info');
-					return {
-						content: [{ type: 'text' as const, text: CANCELLED_TEXT }],
-						details: cancelledResult(),
-						isError: true,
-					};
+					return fail(CANCELLED_TEXT, cancelledResult());
 				}
 				throw error;
 			}

@@ -7,15 +7,9 @@ export const CANCELLED_TEXT =
 export const CANCELLED_BEFORE_DISPLAY_TEXT =
 	"Question cancelled before displaying. Do not proceed with assumptions - wait for the user's next instruction.";
 
-const DIM_OFF = '\u001b[22m';
-const BRIGHT_RED = '\u001b[91m';
-const DEFAULT_FG = '\u001b[39m';
-const STRIKETHROUGH_ON = '\u001b[9m';
-const STRIKETHROUGH_OFF = '\u001b[29m';
-
 export function buildCancelNotice(questionCount: number): string {
 	const label = `Asked ${questionCount} question${questionCount === 1 ? '' : 's'}`;
-	return `${DIM_OFF}${BRIGHT_RED}\u2717${DEFAULT_FG} ${STRIKETHROUGH_ON}${label}${STRIKETHROUGH_OFF}`;
+	return `\u001b[22m\u001b[91m\u2717\u001b[39m \u001b[9m${label}\u001b[29m`;
 }
 
 function indented(value: string): string {

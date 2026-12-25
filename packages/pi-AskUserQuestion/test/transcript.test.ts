@@ -84,9 +84,9 @@ describe('renderResult: answered results are pure and well-formed', () => {
 		) as { render(width: number): readonly string[] };
 		const text = component.render(120).join('\n');
 		const dupCount = text.split('Which database?').length - 1;
-		expect(dupCount).toBe(0);
+		expect(dupCount).toBe(1);
 		expect(renderCount(component, '\u25cb')).toBe(0);
-		expect(text).toContain('\u2713 SQLite');
+		expect(text).toContain('Which database? \u2192 \u2713 SQLite');
 		expect(text).not.toContain('(Recommended)');
 	});
 
@@ -132,11 +132,11 @@ describe('renderResult: answered results are pure and well-formed', () => {
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		const text = component.render(120).join('\n');
-		expect(text.trim()).toBe('\u2713 B');
+		expect(text.trim()).toBe('Pick? \u2192 \u2713 B');
 		expect(text).not.toContain('(Recommended)');
 	});
 
-	test('single-question result does not echo the header or question (BUG-24)', () => {
+	test('single-question result carries the question, never the recommended badge', () => {
 		const component = def.renderResult!(
 			{
 				content: [],
@@ -158,9 +158,8 @@ describe('renderResult: answered results are pure and well-formed', () => {
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		const text = component.render(120).join('\n');
-		expect(text).not.toContain('Random question');
-		expect(text).not.toContain('Which skill?');
-		expect(text.trim()).toBe('\u2713 Play an instrument');
+		expect(text).toContain('Which skill? \u2192 \u2713 Play an instrument');
+		expect(text).not.toContain('(Recommended)');
 	});
 
 	test('multi-question results show question and answer without the header', () => {
@@ -218,8 +217,7 @@ describe('renderResult: answered results are pure and well-formed', () => {
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		const text = component.render(120).join('\n');
-		expect(text).toContain('\u2713 (custom) my answer');
-		expect(text).not.toContain('Ask?');
+		expect(text).toContain('Ask? \u2192 \u2713 (custom) my answer');
 	});
 
 	test('multi-select joins picked labels', () => {
@@ -243,8 +241,7 @@ describe('renderResult: answered results are pure and well-formed', () => {
 			undefined as never,
 		) as { render(width: number): readonly string[] };
 		const text = component.render(120).join('\n');
-		expect(text).toContain('\u2713 A, B');
-		expect(text).not.toContain('Pick all?');
+		expect(text).toContain('Pick all? \u2192 \u2713 A, B');
 	});
 
 	test('no line exceeds the component width', () => {

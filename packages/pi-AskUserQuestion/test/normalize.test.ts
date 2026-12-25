@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { canonicalize, displayOptionLabels, isReservedLabel, OTHER_LABEL, sanitizeForDisplay } from '../src/normalize';
+import { canonicalize, displayOptionLabels, OTHER_LABEL, sanitizeForDisplay } from '../src/normalize';
 import { validateCanonical } from '../src/validate';
 import { createAskUserQuestionDefinition } from '../index';
 import { textOf } from './helpers';
@@ -72,7 +72,6 @@ function two(over: Record<string, unknown> = {}) {
 
 describe('validateCanonical', () => {
 	test('rejects reserved labels', () => {
-		expect(isReservedLabel(OTHER_LABEL)).toBe(true);
 		const error = validateCanonical(
 			two({
 				options: [{ label: 'A' }, { label: OTHER_LABEL }],

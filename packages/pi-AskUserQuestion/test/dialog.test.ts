@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { visibleWidth } from '@earendil-works/pi-tui';
-import { componentFor } from '../src/dialog';
-import { executeWith, plainTheme, send, textOf } from './helpers';
+import { componentFor, MAX_CUSTOM_ROWS } from '../src/dialog';
+import { executeWith, plainTheme, send, textOf, type DialogComponent } from './helpers';
 
 function single(option: unknown) {
 	return {
@@ -336,5 +336,388 @@ describe('dialog row and hint parity', () => {
 		const batch = renderOf([question(false), { ...question(false), id: 'q2', header: 'Q2?' }]);
 		expect(batch.rows.some((line) => line.trim() === 'Questions')).toBe(true);
 		batch.dispose();
+	});
+});
+
+describe('custom answer box', () => {
+	test('ctrl+J adds a newline and Enter commits the whole answer', async () => {
+		const res = await executeWith(
+			single({
+				id: 'a',
+				header: 'Note?',
+				question: 'Note?',
+				options: [{ label: 'A' }, { label: 'B' }],
+			}),
+			async (component) => {
+				send(component, 'down');
+				send(component, 'down');
+				send(component, 'f');
+				for (const ch of 'irst') send(component, ch);
+				send(component, '\n');
+				for (const ch of 'second') send(component, ch);
+				send(component, 'enter');
+			},
+		);
+		expect(res.details.results[0]?.customInput).toBe('first\nsecond');
+		expect(textOf(res)).toContain('first');
+		expect(textOf(res)).toContain('second');
+	});
+});
+
+test('the box stays a seamless row: no editor borders, pencil glyph kept', () => {
+	const component = componentFor([question(false)] as never, {
+		tui: { requestRender: () => {}, terminal: { rows: 17 } } as never,
+		theme: plainTheme,
+		done: () => {},
+	}) as DialogComponent;
+	try {
+		send(component, 'down');
+		send(component, 'down');
+		send(component, 'h');
+		send(component, 'i');
+		const rows = component.render(40);
+		const borderRows = rows.filter((line) => /^─+$/.test(line.trim()));
+		expect(borderRows.length).toBe(2);
+		expect(rows.some((line) => line.includes('\u270e') && line.includes('hi'))).toBe(true);
+	} finally {
+		component.dispose();
+	}
+});
+
+describe('custom box seamlessness', () => {
+	function makeBox() {
+		return componentFor([question(false)] as never, {
+			tui: { requestRender: () => {}, terminal: { rows: 17 } } as never,
+			theme: plainTheme,
+			done: () => {},
+		}) as DialogComponent;
+	}
+
+	function openCustomBoxWith(component: DialogComponent, lines: string[]) {
+		send(component, 'down');
+		send(component, 'down');
+		lines.forEach((line, index) => {
+			if (index > 0) send(component, '\n');
+			for (const ch of line) send(component, ch);
+		});
+	}
+
+	test('only the first line carries the cursor and pencil', () => {
+		const component = makeBox();
+		try {
+			openCustomBoxWith(component, ['alpha', 'beta']);
+			const rows = component.render(80);
+			const pencilRows = rows.filter((line) => line.includes('\u270e'));
+			expect(pencilRows.length).toBe(1);
+			expect(pencilRows[0]).toContain('alpha');
+			expect(rows.some((line) => line.includes('beta') && !line.includes('\u270e'))).toBe(true);
+		} finally {
+			component.dispose();
+		}
+	});
+
+	test('up inside multi-line text stays in the box; at the top edge it exits', () => {
+		const component = makeBox();
+		try {
+			openCustomBoxWith(component, ['alpha', 'beta']);
+			send(component, 'up');
+			expect(component.render(80).join('\n')).toContain('shift+enter newline');
+			send(component, 'up');
+			const rows = component.render(80).join('\n');
+			expect(rows).toContain('select');
+			expect(rows).not.toContain('shift+enter newline');
+		} finally {
+			component.dispose();
+		}
+	});
+
+	test('down on a one-line box exits immediately', () => {
+		const component = makeBox();
+		try {
+			openCustomBoxWith(component, ['alpha']);
+			send(component, 'down');
+			const rows = component.render(80).join('\n');
+			expect(rows).toContain('select');
+			expect(rows).not.toContain('shift+enter newline');
+		} finally {
+			component.dispose();
+		}
+	});
+
+	test('up walks through wrapped rows of one unwrapped sentence before exiting', () => {
+		const component = makeBox();
+		try {
+			send(component, 'down');
+			send(component, 'down');
+			// One continuous line, no newline: wraps to 6 visual rows at width 80.
+			for (const ch of 'j'.repeat(450)) send(component, ch);
+			// Ups must stay in the box while wrapped rows remain above the cursor.
+			let ups = 0;
+			for (; ups < 20; ups++) {
+				send(component, 'up');
+				if (!component.render(80).join('\n').includes('shift+enter newline')) break;
+			}
+			// Exiting must take several ups (one per visual row), not one.
+			expect(ups).toBeGreaterThanOrEqual(4);
+			expect(ups).toBeLessThanOrEqual(7);
+		} finally {
+			component.dispose();
+		}
+	});
+
+	test('right and left move within the line without exiting', () => {
+		const component = makeBox();
+		try {
+			openCustomBoxWith(component, ['alpha']);
+			send(component, 'right');
+			send(component, 'right');
+			send(component, 'left');
+			expect(component.render(80).join('\n')).toContain('shift+enter newline');
+		} finally {
+			component.dispose();
+		}
+	});
+
+	test('pageUp scrolls the dialog, not the box cursor', () => {
+		const component = makeBox();
+		try {
+			openCustomBoxWith(component, ['alpha', 'beta', 'gamma']);
+			send(component, 'pageUp');
+			const cursorRow = component.render(80).find((line) => line.includes('_pi:c'));
+			expect(cursorRow).toBeDefined();
+			expect(cursorRow).toContain('gamma');
+		} finally {
+			component.dispose();
+		}
+	});
+});
+
+describe('custom answer length caps', () => {
+	function makeBox() {
+		return componentFor([question(false)] as never, {
+			tui: { requestRender: () => {}, terminal: { rows: 17 } } as never,
+			theme: plainTheme,
+			done: () => {},
+		}) as DialogComponent;
+	}
+
+	function typeLines(component: DialogComponent, lines: string[]) {
+		send(component, 'down');
+		send(component, 'down');
+		lines.forEach((line, index) => {
+			if (index > 0) send(component, '\n');
+			for (const ch of line) send(component, ch);
+		});
+	}
+
+	test('a focused box shows the whole answer when it fits', () => {
+		const component = makeBox();
+		try {
+			typeLines(
+				component,
+				Array.from({ length: 5 }, (_unused, index) => `line${index + 1}`),
+			);
+			const rows = component.render(80);
+			const body = rows.filter((line) => /line\d+/.test(line));
+			expect(body.length).toBe(5);
+			expect(rows.some((line) => line.includes('more'))).toBe(false);
+			expect(rows.some((line) => line.includes('_pi:c') && line.includes('line5'))).toBe(true);
+		} finally {
+			component.dispose();
+		}
+	});
+
+	test('a focused box scrolls with the cursor when the answer overflows', () => {
+		const component = makeBox();
+		try {
+			typeLines(
+				component,
+				Array.from({ length: 40 }, (_unused, index) => `line${index + 1}`),
+			);
+			const rows = component.render(80);
+			const body = rows.filter((line) => /line\d+/.test(line));
+			expect(body.length).toBe(5);
+			expect(body.at(-1) ?? '').toContain('line40');
+			expect(rows.some((line) => line.includes('_pi:c') && line.includes('line40'))).toBe(true);
+		} finally {
+			component.dispose();
+		}
+	});
+
+	test('an unfocused answer keeps its line structure, capped with a hint', () => {
+		const component = makeBox();
+		try {
+			typeLines(
+				component,
+				Array.from({ length: 10 }, (_unused, index) => `line${index + 1}`),
+			);
+			send(component, 'esc');
+			const rows = component.render(80);
+			const first = rows.find((line) => line.includes('line1')) ?? '';
+			expect(first).not.toContain('line2');
+			expect(rows.some((line) => line.includes('line5'))).toBe(true);
+			expect(rows.some((line) => line.includes('line6'))).toBe(false);
+			expect(rows.some((line) => line.includes('more'))).toBe(true);
+		} finally {
+			component.dispose();
+		}
+	});
+
+	test('the more-count is exact for seven lines', () => {
+		const component = makeBox();
+		try {
+			typeLines(
+				component,
+				Array.from({ length: 7 }, (_unused, index) => `line${index + 1}`),
+			);
+			send(component, 'esc');
+			const rows = component.render(80);
+			expect(rows.some((line) => line.includes('line5'))).toBe(true);
+			expect(rows.some((line) => line.includes('\u2026 2 more'))).toBe(true);
+			expect(rows.some((line) => line.includes('line6'))).toBe(false);
+		} finally {
+			component.dispose();
+		}
+	});
+
+	test('the focused box announces its scroll with arrows', () => {
+		const component = makeBox();
+		try {
+			typeLines(
+				component,
+				Array.from({ length: 8 }, (_unused, index) => `line${index + 1}`),
+			);
+			expect(component.render(80).join('\n')).toContain('\u2191 scroll');
+			for (let i = 0; i < 7; i++) send(component, 'up');
+			expect(component.render(80).join('\n')).toContain('\u2193 scroll');
+		} finally {
+			component.dispose();
+		}
+	});
+
+	test('a short focused answer has no scroll hint', () => {
+		const component = makeBox();
+		try {
+			typeLines(component, ['one', 'two', 'three']);
+			expect(component.render(80).join('\n')).not.toContain('scroll');
+		} finally {
+			component.dispose();
+		}
+	});
+
+	test('focused and unfocused windows show the same number of rows', () => {
+		const component = componentFor([question(false)] as never, {
+			tui: { requestRender: () => {}, terminal: { rows: 40 } } as never,
+			theme: plainTheme,
+			done: () => {},
+		}) as DialogComponent;
+		try {
+			send(component, 'down');
+			send(component, 'down');
+			for (let i = 1; i <= 10; i++) {
+				if (i > 1) send(component, '\n');
+				for (const ch of `line${i}`) send(component, ch);
+			}
+			const focused = component.render(80).filter((line) => /line\d+/.test(line));
+			expect(focused.length).toBe(MAX_CUSTOM_ROWS);
+			expect(focused.at(-1) ?? '').toContain('line10');
+			expect(component.render(80).some((line) => line.includes('scroll'))).toBe(true);
+
+			send(component, 'esc');
+			const unfocused = component.render(80).filter((line) => /line\d+/.test(line));
+			expect(unfocused.length).toBe(MAX_CUSTOM_ROWS);
+		} finally {
+			component.dispose();
+		}
+	});
+});
+
+describe('custom box visual-row windowing', () => {
+	function makeBox() {
+		return componentFor([question(false)] as never, {
+			tui: { requestRender: () => {}, terminal: { rows: 17 } } as never,
+			theme: plainTheme,
+			done: () => {},
+		}) as DialogComponent;
+	}
+
+	test('an unfocused wrapped answer is capped by visual rows', () => {
+		const component = makeBox();
+		try {
+			send(component, 'down');
+			send(component, 'down');
+			for (const ch of 'word '.repeat(40)) send(component, ch);
+			send(component, 'enter');
+			const rows = component.render(40);
+			const bodyRows = rows.filter((line) => line.includes('word'));
+			expect(bodyRows.length).toBeLessThanOrEqual(5);
+			expect(rows.some((line) => line.includes('more'))).toBe(true);
+		} finally {
+			component.dispose();
+		}
+	});
+});
+
+describe('custom box scrolls wrapped text like a human sees it', () => {
+	function makeBox() {
+		return componentFor([question(false)] as never, {
+			tui: { requestRender: () => {}, terminal: { rows: 17 } } as never,
+			theme: plainTheme,
+			done: () => {},
+		}) as DialogComponent;
+	}
+
+	test('one long sentence scrolls its top away as you type past the edge', () => {
+		const component = makeBox();
+		try {
+			send(component, 'down');
+			send(component, 'down');
+			// Mark the start of the sentence distinctly so we can tell if it scrolled away.
+			for (const ch of 'START') send(component, ch);
+			for (const ch of 'x'.repeat(320)) send(component, ch);
+			const rows = component.render(50);
+			const boxRows = rows.filter((line) => line.includes('xxx') || line.includes('START') || line.includes('\u270e'));
+			// Window holds 5 visual rows.
+			expect(boxRows.length).toBeLessThanOrEqual(5);
+			// The START of the sentence must have scrolled out of view (cursor is at the end).
+			expect(rows.some((line) => line.includes('START'))).toBe(false);
+			// But the cursor marker must be present (we're viewing the end).
+			expect(rows.some((line) => line.includes('_pi:c'))).toBe(true);
+		} finally {
+			component.dispose();
+		}
+	});
+
+	test('a sentence that fits stays fully visible with no scroll', () => {
+		const component = makeBox();
+		try {
+			send(component, 'down');
+			send(component, 'down');
+			for (const ch of 'x'.repeat(40)) send(component, ch);
+			const rows = component.render(50);
+			expect(rows.some((line) => line.includes('\u270e') && line.includes('xxx'))).toBe(true);
+			expect(rows.some((line) => line.includes('scroll'))).toBe(false);
+		} finally {
+			component.dispose();
+		}
+	});
+
+	test('the window follows the cursor back through wrapped text', () => {
+		const component = makeBox();
+		try {
+			send(component, 'down');
+			send(component, 'down');
+			for (const ch of 'START') send(component, ch);
+			for (const ch of 'word '.repeat(60)) send(component, ch);
+			expect(component.render(50).join('\n')).not.toContain('START');
+			for (let i = 0; i < 400; i++) send(component, 'left');
+			const rows = component.render(50);
+			// Cursor overlays the first grapheme, so the row reads `S<marker>TART`.
+			expect(rows.join('\n')).toContain('TART');
+			expect(rows.join('\n')).toContain('\u2193 scroll');
+			expect(rows.some((line) => line.includes('_pi:c'))).toBe(true);
+		} finally {
+			component.dispose();
+		}
 	});
 });
