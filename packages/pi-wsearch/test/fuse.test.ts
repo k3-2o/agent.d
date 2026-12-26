@@ -9,8 +9,7 @@ function mkHit(url: string, engine: string, title = url, snippet = 's'): FusedHi
 		snippet,
 		engines: [engine],
 		engineRanks: [{ engine, rank: 1 }],
-		rrfScore: 0.1,
-		finalScore: 0.5,
+		rrfScore: 0.5,
 		junk: false,
 	};
 	return h;
@@ -189,16 +188,12 @@ describe('fuse', () => {
 			...mkHit(`https://same.com/${p}`, 'a'),
 			engines: ['a'],
 			rrfScore: 1 - i * 0.1,
-			finalScore: 1 - i * 0.1,
 			junk: false,
 		}));
 		const out = diversifyByHost(hits, 2);
 		expect(out.length).toBe(2);
 		// a second host gets through
-		const mixed = [
-			...hits,
-			{ ...mkHit('https://other.com/x', 'a'), engines: ['a'], rrfScore: 0.1, finalScore: 0.1, junk: false },
-		];
+		const mixed = [...hits, { ...mkHit('https://other.com/x', 'a'), engines: ['a'], rrfScore: 0.1, junk: false }];
 		expect(diversifyByHost(mixed as any, 2).some((h) => h.url.includes('other.com'))).toBe(true);
 	});
 	test('no query-term scoring: RRF order decides even when one hit matches the query verbatim', () => {
@@ -216,7 +211,7 @@ describe('fuse', () => {
 		// both rank 1 from a single engine: pure RRF keeps insertion order,
 		// regardless of which title contains the query terms
 		expect(fused[0].url).toBe('https://a.com/generic');
-		for (const h of fused) expect(h.finalScore).toBe(h.rrfScore);
+		for (const h of fused) expect(h.rrfScore).toBe(h.rrfScore);
 	});
 	test('near-duplicate titles collapse into one result and merge engines', () => {
 		const outcomes = [
@@ -265,7 +260,7 @@ describe('fuse', () => {
 		const fused = fuse(outcomes);
 		const twin = fused.find((r) => r.url.includes('news.example.com'))!;
 		expect(twin.engines).toEqual(['a', 'b']);
-		expect(twin.finalScore).toBe(twin.rrfScore);
+		expect(twin.rrfScore).toBe(twin.rrfScore);
 	});
 	test('same-host URL dedupe merges into one hit with both engines', () => {
 		const long = 'detailed snippet well over the thin threshold here';
@@ -280,7 +275,7 @@ describe('fuse', () => {
 		const fused = fuse(outcomes);
 		expect(fused).toHaveLength(1);
 		expect(fused[0].engines).toEqual(['serper', 'tavily']);
-		expect(fused[0].finalScore).toBe(fused[0].rrfScore);
+		expect(fused[0].rrfScore).toBe(fused[0].rrfScore);
 	});
 	test('a near-dup ring collapses to one hit, not a scoring victim', () => {
 		const title = 'Framework 16 Review Deep Dive';
@@ -302,7 +297,7 @@ describe('fuse', () => {
 		const ring = fused.find((r) => r.url.includes('one.example.com'))!;
 		expect(fused.filter((r) => r.title === title)).toHaveLength(1);
 		expect(ring.engines).toEqual(['a']);
-		expect(ring.finalScore).toBe(ring.rrfScore);
+		expect(ring.rrfScore).toBe(ring.rrfScore);
 	});
 	test('one shared word repeated many times does NOT merge distinct pages', () => {
 		// only 'guide' overlaps; the old occurrence-count Jaccard merged these

@@ -261,7 +261,7 @@ export function registerWebTools(pi: ExtensionAPI) {
 						title: r.title,
 						engines: r.engines,
 						ranks: r.engineRanks,
-						score: r.finalScore,
+						score: r.rrfScore,
 						...(selection.coverageLow[i] ? { coverage_low: true } : {}),
 					})),
 				},

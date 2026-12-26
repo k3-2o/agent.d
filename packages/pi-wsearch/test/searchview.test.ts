@@ -10,7 +10,6 @@ function hit(url: string, title: string, over: Partial<FusedHit> = {}): FusedHit
 		engines: ['serper'],
 		engineRanks: [],
 		rrfScore: 0,
-		finalScore: 0,
 		junk: false,
 		...over,
 	};

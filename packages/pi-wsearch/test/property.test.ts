@@ -48,7 +48,7 @@ function outcomesFor(engine: string, hits: ReturnType<typeof hit>[]): EngineOutc
 }
 
 describe('fuse properties', () => {
-	test('results are non-increasing in finalScore', () => {
+	test('results are non-increasing in rrfScore', () => {
 		fc.assert(
 			fc.property(
 				fc
@@ -57,7 +57,7 @@ describe('fuse properties', () => {
 				(outcomes) => {
 					const fused = fuse(outcomes);
 					for (let i = 1; i < fused.length; i++) {
-						expect(fused[i - 1].finalScore).toBeGreaterThanOrEqual(fused[i].finalScore);
+						expect(fused[i - 1].rrfScore).toBeGreaterThanOrEqual(fused[i].rrfScore);
 					}
 				},
 			),
@@ -89,7 +89,7 @@ describe('fuse properties', () => {
 					expect(alt).toHaveLength(baseline.length);
 					for (let i = 0; i < baseline.length; i++) {
 						expect(alt[i].rrfScore).toBe(baseline[i].rrfScore);
-						expect(alt[i].finalScore).toBe(baseline[i].finalScore);
+						expect(alt[i].rrfScore).toBe(baseline[i].rrfScore);
 						expect(alt[i].engines).toEqual([id]);
 					}
 				}
@@ -106,7 +106,7 @@ describe('fuse properties', () => {
 				const junk = fuse([outcomesFor('serper', [hit('https://www.facebook.com/somewhere', 'serper')])])[0];
 				expect(junk.junk).toBe(true);
 				expect(clean.junk).toBe(false);
-				expect(junk.finalScore).toBe(junk.rrfScore);
+				expect(junk.rrfScore).toBe(junk.rrfScore);
 			}),
 		);
 	});

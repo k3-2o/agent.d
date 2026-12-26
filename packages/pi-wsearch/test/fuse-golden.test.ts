@@ -8,7 +8,7 @@ const mkOutcome = (engine: string, urls: string[]): EngineOutcome => ({
 });
 
 describe('RRF golden ordering', () => {
-	test('finalScore is the pure RRF sum, k=60, no adjustments', () => {
+	test('rrfScore is the pure RRF sum, k=60, no adjustments', () => {
 		const outcomes = [
 			mkOutcome('a', ['https://x.com/1', 'https://x.com/2']),
 			mkOutcome('b', ['https://x.com/2', 'https://x.com/1']),
@@ -18,10 +18,10 @@ describe('RRF golden ordering', () => {
 		const byUrl = new Map(fused.map((h) => [h.url, h]));
 		// /1: ranks 1(a)+2(b) → 1/61 + 1/62; /2: ranks 2(a)+1(b) → same sum
 		const both = (1 / 61 + 1 / 62).toFixed(6);
-		expect(byUrl.get('https://x.com/1')?.finalScore.toFixed(6)).toBe(both);
-		expect(byUrl.get('https://x.com/2')?.finalScore.toFixed(6)).toBe(both);
-		expect(byUrl.get('https://x.com/3')?.finalScore.toFixed(6)).toBe((1 / 61).toFixed(6));
-		for (const h of fused) expect(h.finalScore).toBe(h.rrfScore);
+		expect(byUrl.get('https://x.com/1')?.rrfScore.toFixed(6)).toBe(both);
+		expect(byUrl.get('https://x.com/2')?.rrfScore.toFixed(6)).toBe(both);
+		expect(byUrl.get('https://x.com/3')?.rrfScore.toFixed(6)).toBe((1 / 61).toFixed(6));
+		for (const h of fused) expect(h.rrfScore).toBe(h.rrfScore);
 	});
 
 	test('two-engine agreement outranks a single top rank', () => {

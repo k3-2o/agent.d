@@ -7,7 +7,6 @@ export interface FusedHit extends SearchHit {
 	/** Per-engine rank of this hit: {serper: 1} = serper ranked it #1. */
 	engineRanks: { engine: string; rank: number }[];
 	rrfScore: number;
-	finalScore: number;
 	junk: boolean;
 }
 
@@ -179,7 +178,6 @@ function collapseNearDuplicates(fused: FusedHit[]): { kept: FusedHit[] } {
 			twin.engineRanks = [...best.values()];
 			// pooled ranks change the RRF sum: recompute, don't stay stale
 			twin.rrfScore = twin.engineRanks.reduce((s, r) => s + 1 / (RRF_K + r.rank), 0);
-			twin.finalScore = twin.rrfScore;
 			if (h.snippet.length > twin.snippet.length) twin.snippet = h.snippet;
 			if (h.title.length > twin.title.length && !twin.title.includes(h.title)) twin.title = h.title;
 			continue;
@@ -231,13 +229,12 @@ export function fuse(outcomes: EngineOutcome[]): FusedHit[] {
 			engines: ranks.map((r) => r.engine),
 			engineRanks: [...ranks].toSorted((a, b) => a.rank - b.rank),
 			rrfScore: rrf,
-			finalScore: rrf,
 			junk: isJunk(hit.url),
 		});
 	}
 
-	const sorted = collapseNearDuplicates(fused.toSorted((a, b) => b.finalScore - a.finalScore)).kept;
-	return sorted.toSorted((a, b) => b.finalScore - a.finalScore);
+	const sorted = collapseNearDuplicates(fused.toSorted((a, b) => b.rrfScore - a.rrfScore)).kept;
+	return sorted.toSorted((a, b) => b.rrfScore - a.rrfScore);
 }
 
 export function diversifyByHost(hits: FusedHit[], maxPerHost = 2): FusedHit[] {
