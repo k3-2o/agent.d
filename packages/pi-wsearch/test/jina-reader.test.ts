@@ -2,11 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import { interceptFetch } from './helpers/fetch-stub';
 import { remoteChain } from '../src/transport';
 
-describe('jina reader', () => {
-	function stubJina(body: string, status = 200): () => void {
-		return interceptFetch(() => new Response(body, { status, headers: { 'content-type': 'text/markdown' } })).restore;
-	}
+const stubJina = (body: string, status = 200): (() => void) =>
+	interceptFetch(() => new Response(body, { status, headers: { 'content-type': 'text/markdown' } })).restore;
 
+describe('jina reader', () => {
 	test('markdown after the marker is the doc; renderer is jina', async () => {
 		const restore = stubJina(
 			'Title: Doc\nURL Source: https://example.com/doc\n\nMarkdown Content:\n\n# Doc\n\n' +

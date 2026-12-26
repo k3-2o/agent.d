@@ -97,14 +97,16 @@ describe('fuse properties', () => {
 		);
 	});
 
-	test('junk pages are downweighted to exactly 0.25 of the identical non-junk hit', () => {
+	test('junk is a filter flag: flagged hits keep their pure RRF score', () => {
 		fc.assert(
 			fc.property(fcUrl, (url) => {
 				if (isJunk(url)) return; // never use a junk URL as the baseline
 				const clean = fuse([outcomesFor('serper', [hit(url, 'serper')])])[0];
 				fc.pre(clean !== undefined);
 				const junk = fuse([outcomesFor('serper', [hit('https://www.facebook.com/somewhere', 'serper')])])[0];
-				expect(junk.finalScore).toBeCloseTo(clean.finalScore * 0.25, 4);
+				expect(junk.junk).toBe(true);
+				expect(clean.junk).toBe(false);
+				expect(junk.finalScore).toBe(junk.rrfScore);
 			}),
 		);
 	});

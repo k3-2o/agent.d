@@ -2,25 +2,18 @@
 import type { EngineOutcome, SearchHit } from './engines';
 import { isJunk, normalizeUrl, hostOf } from './urls';
 
+export type { EngineOutcome } from './engines';
+
 export interface FusedHit extends SearchHit {
 	engines: string[];
 	/** Per-engine rank of this hit: {serper: 1} = serper ranked it #1. */
 	engineRanks: { engine: string; rank: number }[];
-	twinHosts?: number;
 	rrfScore: number;
 	finalScore: number;
 	junk: boolean;
 }
 
 const RRF_K = 60;
-// Tiny on purpose: RRF already rewards multi-engine agreement, and the bonus
-// must never scale with how many engines happen to be configured.
-const CONSENSUS_TIEBREAK = 0.003;
-const TWIN_HOST_PENALTY = 0.15;
-const TWIN_HOST_CAP = 2;
-
-// Dense/semantic ranking dilutes rare technical tokens (CVE-2026-…, pgvector,
-// error codes): a verbatim title/snippet hit gets a bounded nudge, never total.
 const STOPWORDS = new Set([
 	'a',
 	'an',
@@ -141,52 +134,6 @@ function termIn(term: string, text: string): boolean {
 	return false;
 }
 
-function exactMatchBoost(hit: { title: string; snippet: string }, query: string | undefined): number {
-	if (!query) return 0;
-	const terms = queryTerms(query);
-	if (!terms.length) return 0;
-	const title = hit.title.toLowerCase();
-	const snip = hit.snippet.toLowerCase();
-	let matched = 0;
-	for (const t of terms) {
-		if (termIn(t, title)) matched += 1;
-		else if (termIn(t, snip)) matched += 0.5;
-	}
-	if (!matched) return 0;
-	return 0.3 * Math.min(1, matched / terms.length);
-}
-
-function bm25Score(hit: { title: string; snippet: string }, terms: string[]): number {
-	if (!terms.length) return 0;
-	const title = hit.title.toLowerCase();
-	const snip = hit.snippet.toLowerCase();
-	let score = 0;
-	for (const t of terms) {
-		const tfTitle = countTerm(t, title);
-		const tfSnip = countTerm(t, snip);
-		if (!tfTitle && !tfSnip) continue;
-		const idf = 1 + Math.min(1, 12 / Math.max(t.length, 1));
-		score += idf * (2 * saturate(tfTitle) + saturate(tfSnip));
-	}
-	return score;
-}
-
-const saturate = (tf: number) => (tf * 2.2) / (tf + 1.2);
-
-function countTerm(term: string, text: string): number {
-	let n = 0;
-	let i = 0;
-	for (;;) {
-		const m = text.indexOf(term, i);
-		if (m < 0) break;
-		const before = m === 0 ? ' ' : text[m - 1];
-		const after = m + term.length >= text.length ? ' ' : text[m + term.length];
-		if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) n++;
-		i = m + term.length;
-	}
-	return n;
-}
-
 function normTitle(s: string): string {
 	return s
 		.toLowerCase()
@@ -217,19 +164,14 @@ function isNearDuplicate(a: NormTitle, b: NormTitle): boolean {
 	return (A.startsWith(B) || B.startsWith(A)) && Math.abs(ta.length - tb.length) <= 1;
 }
 
-function collapseNearDuplicates(fused: FusedHit[]): { kept: FusedHit[]; twins: number[] } {
+function collapseNearDuplicates(fused: FusedHit[]): { kept: FusedHit[] } {
 	const kept: FusedHit[] = [];
 	const norms = new Map<FusedHit, NormTitle>();
-	const twins: number[] = [];
 	for (const h of fused) {
 		const hn = normFor(h.title);
 		norms.set(h, hn);
 		const twin = kept.find((k) => isNearDuplicate(norms.get(k)!, hn));
 		if (twin) {
-			if (hostOf(h.url) !== hostOf(twin.url)) {
-				const idx = kept.indexOf(twin);
-				twins[idx] = (twins[idx] ?? 0) + 1;
-			}
 			twin.engines = [...new Set([...twin.engines, ...h.engines])];
 			const best = new Map(twin.engineRanks.map((r) => [r.engine, r]));
 			for (const r of h.engineRanks) {
@@ -237,13 +179,16 @@ function collapseNearDuplicates(fused: FusedHit[]): { kept: FusedHit[]; twins: n
 				if (!cur || r.rank < cur.rank) best.set(r.engine, r);
 			}
 			twin.engineRanks = [...best.values()];
+			// pooled ranks change the RRF sum: recompute, don't stay stale
+			twin.rrfScore = twin.engineRanks.reduce((s, r) => s + 1 / (RRF_K + r.rank), 0);
+			twin.finalScore = twin.rrfScore;
 			if (h.snippet.length > twin.snippet.length) twin.snippet = h.snippet;
 			if (h.title.length > twin.title.length && !twin.title.includes(h.title)) twin.title = h.title;
 			continue;
 		}
 		kept.push(h);
 	}
-	return { kept, twins };
+	return { kept };
 }
 
 export function queryTermCoverage(hits: { title: string; snippet: string }[], query: string): number {
@@ -266,13 +211,10 @@ export function coverageLow(hits: { title: string; snippet: string }[], query: s
 	return hits.map((h) => queryTermCoverage([h], query) < COVERAGE_LOW_THRESHOLD);
 }
 
-export function fuse(outcomes: EngineOutcome[], query?: string): FusedHit[] {
-	const terms = query ? queryTerms(query) : [];
+export function fuse(outcomes: EngineOutcome[]): FusedHit[] {
 	const rank: Record<string, { hit: SearchHit; ranks: { engine: string; rank: number }[] }> = {};
-	let answering = 0;
 	for (const oc of outcomes) {
 		if (oc.error || !oc.hits.length) continue;
-		answering++;
 		oc.hits.forEach((h, i) => {
 			const key = normalizeUrl(h.url);
 			const slot = (rank[key] ??= { hit: { ...h }, ranks: [] });
@@ -286,33 +228,18 @@ export function fuse(outcomes: EngineOutcome[], query?: string): FusedHit[] {
 	for (const [, { hit, ranks }] of Object.entries(rank)) {
 		let rrf = 0;
 		for (const r of ranks) rrf += 1 / (RRF_K + r.rank);
-		const junk = isJunk(hit.url);
-		// agreement breaks only near-ties and is normalized by engines answered,
-		// so adding pockets never inflates scores
-		const consensus = answering > 0 ? ranks.length / answering : 0;
-		let score = rrf + CONSENSUS_TIEBREAK * consensus;
-		score *= 1 + exactMatchBoost(hit, query);
-		const bm25 = bm25Score(hit, terms);
-		if (bm25 > 0) score *= 1 + Math.min(0.25, 0.045 * bm25);
-		if (hit.snippet.trim().length < 30) score *= 0.92;
-		if (junk) score *= 0.25;
 		fused.push({
 			...hit,
 			engines: ranks.map((r) => r.engine),
 			engineRanks: [...ranks].toSorted((a, b) => a.rank - b.rank),
 			rrfScore: rrf,
-			finalScore: Math.round(score * 1e5) / 1e5,
-			junk,
+			finalScore: rrf,
+			junk: isJunk(hit.url),
 		});
 	}
-	const sorted = fused.toSorted((a, b) => b.finalScore - a.finalScore);
-	const { kept, twins } = collapseNearDuplicates(sorted);
-	const penalized = kept.map((h, i) => ({
-		...h,
-		twinHosts: twins[i] ?? 0,
-		finalScore: Math.round(h.finalScore * (1 - TWIN_HOST_PENALTY * Math.min(twins[i] ?? 0, TWIN_HOST_CAP)) * 1e5) / 1e5,
-	}));
-	return penalized.toSorted((a, b) => b.finalScore - a.finalScore);
+
+	const sorted = collapseNearDuplicates(fused.toSorted((a, b) => b.finalScore - a.finalScore)).kept;
+	return sorted.toSorted((a, b) => b.finalScore - a.finalScore);
 }
 
 export function diversifyByHost(hits: FusedHit[], maxPerHost = 2): FusedHit[] {

@@ -251,7 +251,7 @@ describe('fuse', () => {
 		];
 		expect(diversifyByHost(mixed as any, 2).some((h) => h.url.includes('other.com'))).toBe(true);
 	});
-	test('exact-match boost lifts a hit containing the rare query term', () => {
+	test('no query-term scoring: RRF order decides even when one hit matches the query verbatim', () => {
 		const outcomes = [
 			{
 				engine: 'a',
@@ -262,13 +262,11 @@ describe('fuse', () => {
 				latencyMs: 1,
 			},
 		];
-		const fused = fuse(outcomes, 'pgvector halfvec');
-		const exact = fused.find((r) => r.url.includes('b.com'))!;
-		const generic = fused.find((r) => r.url.includes('a.com'))!;
-		expect(exact.finalScore).toBeGreaterThan(generic.finalScore);
-		// same inputs without a query: RRF order is preserved (rank 2 both => insertion)
-		const noQuery = fuse(outcomes);
-		expect(noQuery[0].url).toBe('https://a.com/generic');
+		const fused = fuse(outcomes);
+		// both rank 1 from a single engine: pure RRF keeps insertion order,
+		// regardless of which title contains the query terms
+		expect(fused[0].url).toBe('https://a.com/generic');
+		for (const h of fused) expect(h.finalScore).toBe(h.rrfScore);
 	});
 	test('near-duplicate titles collapse into one result and merge engines', () => {
 		const outcomes = [
@@ -295,7 +293,7 @@ describe('fuse', () => {
 		expect(twin.engines).toContain('b');
 		expect(fused.some((r) => r.url.includes('distinct.example.com'))).toBe(true);
 	});
-	test('cross-host twins carry twinHosts and take a bounded score penalty', () => {
+	test('cross-host near-dup titles collapse; the kept hit keeps its pure RRF score', () => {
 		const long = 'detailed snippet well over the thin threshold here';
 		const outcomes = [
 			{
@@ -316,14 +314,10 @@ describe('fuse', () => {
 		];
 		const fused = fuse(outcomes);
 		const twin = fused.find((r) => r.url.includes('news.example.com'))!;
-		const clean = fused.find((r) => r.url.includes('distinct.example.com'))!;
-		expect(twin.twinHosts).toBe(1);
-		expect(clean.twinHosts).toBe(0);
-		expect(twin.finalScore).toBeCloseTo((twin.rrfScore + 0.003 * 0.5) * 0.85, 4);
-		expect(clean.finalScore).toBeCloseTo(clean.rrfScore + 0.003 * 0.5, 4);
-		expect(clean.finalScore).toBeGreaterThan(twin.finalScore);
+		expect(twin.engines).toEqual(['a', 'b']);
+		expect(twin.finalScore).toBe(twin.rrfScore);
 	});
-	test('same-host URL dedupe is not a twin ring: no twinHosts penalty', () => {
+	test('same-host URL dedupe merges into one hit with both engines', () => {
 		const long = 'detailed snippet well over the thin threshold here';
 		const outcomes = [
 			{
@@ -335,10 +329,10 @@ describe('fuse', () => {
 		];
 		const fused = fuse(outcomes);
 		expect(fused).toHaveLength(1);
-		expect(fused[0].twinHosts).toBe(0);
-		expect(fused[0].finalScore).toBe(Math.round((2 / 61 + 0.003) * 1e5) / 1e5);
+		expect(fused[0].engines).toEqual(['serper', 'tavily']);
+		expect(fused[0].finalScore).toBe(fused[0].rrfScore);
 	});
-	test('twin penalty caps at two extra hosts', () => {
+	test('a near-dup ring collapses to one hit, not a scoring victim', () => {
 		const title = 'Framework 16 Review Deep Dive';
 		const long = 'detailed snippet well over the thin threshold here';
 		const outcomes = [
@@ -356,11 +350,9 @@ describe('fuse', () => {
 		];
 		const fused = fuse(outcomes);
 		const ring = fused.find((r) => r.url.includes('one.example.com'))!;
-		const clean = fused.find((r) => r.url.includes('clean.example.com'))!;
-		expect(ring.twinHosts).toBe(3);
-		expect(clean.twinHosts).toBe(0);
-		expect(ring.finalScore).toBeCloseTo((ring.rrfScore + 0.003) * (1 - 0.15 * 2), 4);
-		expect(ring.finalScore).toBeLessThan(clean.finalScore);
+		expect(fused.filter((r) => r.title === title)).toHaveLength(1);
+		expect(ring.engines).toEqual(['a']);
+		expect(ring.finalScore).toBe(ring.rrfScore);
 	});
 	test('one shared word repeated many times does NOT merge distinct pages', () => {
 		// only 'guide' overlaps; the old occurrence-count Jaccard merged these
@@ -391,7 +383,7 @@ describe('fuse', () => {
 				hits: [{ title: 'Hit', url: 'https://a.com/x', snippet: 'good' }],
 			},
 		];
-		const f = fuse(outcomes, 'q');
+		const f = fuse(outcomes);
 		const engines = [...new Set(f.flatMap((r) => r.engines))];
 		expect(engines).toEqual(['good']); // problem engines contribute nothing and are invisible
 	});

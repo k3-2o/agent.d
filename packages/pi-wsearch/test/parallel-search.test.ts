@@ -204,7 +204,7 @@ describe('parallel search engine', () => {
 			engine: 'tavily',
 			hits: [{ title: 'Shared', url: 'https://shared.example/a', snippet: 's' }],
 		};
-		const fused = fuse([outcome, other], 'q');
+		const fused = fuse([outcome, other]);
 		expect(fused).toHaveLength(1);
 		expect([...fused[0].engines].toSorted()).toEqual(['parallel', 'tavily']);
 	});

@@ -12,6 +12,7 @@ import { getConfig, PROVIDERS, disabledFlagPath } from './config';
 import { ABORT_ERROR, DEFAULT_MAX_RESULTS } from './config';
 import { openCache } from './cache';
 import { runEngines, type EngineOutcome } from './engines';
+import { applyRerank } from './rerank';
 import { fuse, queryTermCoverage, selectSearchResults } from './fuse';
 import { buildSearchText } from './view';
 
@@ -155,7 +156,8 @@ export function registerWebTools(pi: ExtensionAPI) {
 				.map((o) => ({ engine: o.engine, error: o.error! }));
 			// signal may have fired mid-round: still an abort, never a results payload
 			if (signal?.aborted) throw new Error(ABORT_ERROR);
-			let fused = fuse(outcomes, params.query);
+			let fused = fuse(outcomes);
+			if (!signal?.aborted) fused = await applyRerank(fused, params.query, signal);
 			let selection = selectSearchResults(fused, params.query, maxResults);
 			let retryNote = '';
 			if (!selection.hits.length && !signal?.aborted) {
@@ -163,7 +165,7 @@ export function registerWebTools(pi: ExtensionAPI) {
 				if (relaxed && relaxed !== params.query) {
 					const retryOutcomes = await runEngines({ query: relaxed, maxResults, signal });
 					if (!signal?.aborted) {
-						fused = fuse(retryOutcomes, relaxed);
+						fused = fuse(retryOutcomes);
 						selection = selectSearchResults(fused, params.query, maxResults);
 						if (selection.hits.length) retryNote = `retried as "${relaxed}"`;
 					}

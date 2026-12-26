@@ -1,7 +1,13 @@
+/* oxlint-disable eslint/no-await-in-loop -- quarantine is process-lifetime state: sequential rounds are the point */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { resetConfigCache } from '../src/config';
 import { clearDeadEngines, runEngines } from '../src/engines';
 import { interceptFetch, json } from './helpers/fetch-stub';
+
+const fetchReturning = (status: number): { requests: () => number; restore: () => void } => {
+	const { calls, restore } = interceptFetch(() => json({ error: 'upstream' }, status));
+	return { requests: () => calls.length, restore };
+};
 
 describe('engine quarantine', () => {
 	beforeEach(() => {
@@ -17,11 +23,6 @@ describe('engine quarantine', () => {
 		resetConfigCache();
 		clearDeadEngines();
 	});
-
-	function fetchReturning(status: number): { requests: () => number; restore: () => void } {
-		const { calls, restore } = interceptFetch(() => json({ error: 'upstream' }, status));
-		return { requests: () => calls.length, restore };
-	}
 
 	test('HTTP 401 quarantines the engine: no second request this process', async () => {
 		const upstream = fetchReturning(401);
