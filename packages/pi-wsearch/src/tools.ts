@@ -39,6 +39,13 @@ const SEARCH_OUTPUT = Type.Object({
 	query: Type.String(),
 	engines_used: Type.Array(Type.String()),
 	engines_errored: Type.Optional(Type.Array(Type.Object({ engine: Type.String(), error: Type.String() }))),
+	engines_returned_nothing: Type.Optional(
+		Type.Boolean({
+			description:
+				'True when zero results survived after an automatic retry with a relaxed query. ' +
+				'The engines found nothing for this phrasing: reformulate the query with different vocabulary.',
+		}),
+	),
 	results_look_offtopic: Type.Optional(
 		Type.Boolean({
 			description:
@@ -98,19 +105,73 @@ const FETCH_OUTPUT = Type.Object({
 	error: Type.Optional(Type.String()),
 });
 
+// Query-fluff: generic filler plus glue words whose removal rarely changes
+// intent. Stripped wholesale before any identifier-shaped token.
+const QUERY_FLUFF = new Set([
+	'best',
+	'top',
+	'good',
+	'example',
+	'examples',
+	'sample',
+	'guide',
+	'guides',
+	'tutorial',
+	'tutorials',
+	'tips',
+	'tricks',
+	'how',
+	'what',
+	'why',
+	'when',
+	'where',
+	'which',
+	'fix',
+	'fixing',
+	'help',
+	'troubleshoot',
+	'troubleshooting',
+	'documentation',
+	'docs',
+	'reference',
+	'introduction',
+	'intro',
+	'overview',
+	'explain',
+	'learn',
+	'vs',
+	'versus',
+	'compare',
+	'better',
+	'new',
+	'latest',
+	'a',
+	'an',
+	'the',
+	'to',
+	'of',
+	'in',
+	'on',
+	'for',
+	'with',
+	'and',
+	'or',
+	'2024',
+	'2025',
+	'2026',
+]);
+
 function dropRarestTerm(query: string): string {
-	const words = query.split(/\s+/).filter((w) => w.length > 2 && !/^(?:site|inurl|intitle|filetype):/i.test(w));
+	const words = query.split(/\s+/).filter((w) => w && !/^(?:site|inurl|intitle|filetype):/i.test(w));
 	if (words.length < 2) return '';
-	const rarest = words.reduce((a, b) => (b.length > a.length ? b : a));
-	return query
-		.replace(rarest, ' ')
-		.replace(/\s{2,}/g, ' ')
-		.trim();
+	const kept = words.filter((w) => !QUERY_FLUFF.has(w.toLowerCase()));
+	if (kept.length === words.length || kept.length < 2) return '';
+	return kept.join(' ');
 }
 
 const QUERY_OPERATORS_RE = /(?:^|\s)(?:site:|intitle:|inurl:|filetype:|-"|"[^"]+"|(?:^|\s)-\w+)/i;
 
-function relaxQuery(query: string): string {
+export function relaxQuery(query: string): string {
 	if (!QUERY_OPERATORS_RE.test(query)) return dropRarestTerm(query);
 	const stripped = query
 		.replace(/(?:^|\s)(?:site:\S+|intitle:\S+|inurl:\S+|filetype:\S+)|"[^"]*"|(?:^|\s)-\w+/gi, ' ')
@@ -172,6 +233,7 @@ export function registerWebTools(pi: ExtensionAPI) {
 				}
 			}
 			const visible = selection.hits;
+			const nothingReturned = visible.length === 0 && !signal?.aborted;
 			const enginesUsed = [...new Set(fused.flatMap((r) => r.engines))];
 			const offtopic = visible.length > 0 && queryTermCoverage(visible, params.query) < 0.5;
 			const text = buildSearchText(
@@ -195,6 +257,7 @@ export function registerWebTools(pi: ExtensionAPI) {
 					engines_used: enginesUsed,
 					engines_errored: errored,
 					...(offtopic ? { results_look_offtopic: true } : {}),
+					...(nothingReturned ? { engines_returned_nothing: true } : {}),
 					results: visible.map((r, i) => ({
 						url: r.url,
 						title: r.title,
