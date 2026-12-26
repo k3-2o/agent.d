@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cacheKey, openCache, type TtlCache } from '../src/cache';
-import { fetchPageWithCache } from '../src/fetch';
+import { fetchPageWithCache, makeFetchResult } from '../src/fetch';
 import type { ScrapeOptions, ScrapeResult } from '../src/scrape';
 import { normalizeUrl } from '../src/urls';
 
@@ -36,6 +36,34 @@ function page(overrides: Partial<ScrapeResult> = {}): ScrapeResult {
 		...overrides,
 	};
 }
+
+describe('fetch text clipping', () => {
+	test('outline larger than the budget reports the codemode escape, section body absent', () => {
+		const outline = Array.from({ length: 200 }, (_, i) => `Heading ${i} ${'x'.repeat(80)}`);
+		const res = page({ outline, sections: ['tiny body'] });
+
+		const result = makeFetchResult(res, [0]);
+
+		expect(
+			result.content[0].text.endsWith('…[clipped: outline consumed budget. codemode fetch for sections; else curl]'),
+		).toBe(true);
+		expect(result.content[0].text).not.toContain('tiny body');
+	});
+	test('long content with a small outline keeps the plain clip marker', () => {
+		const res = page({ sections: ['b'.repeat(20000)] });
+
+		const result = makeFetchResult(res, [0]);
+
+		expect(result.content[0].text.endsWith('…[clipped by tool]')).toBe(true);
+		expect(result.content[0].text).not.toContain('outline consumed budget');
+	});
+
+	test('text within the budget carries no clip marker', () => {
+		const result = makeFetchResult(page(), [0]);
+
+		expect(result.content[0].text).not.toContain('clipped');
+	});
+});
 
 describe('fetch page cache policy', () => {
 	test('mid-flight abort never refreshes or serves stale data', async () => {

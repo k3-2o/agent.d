@@ -114,7 +114,15 @@ export function makeFetchResult(res: Awaited<ReturnType<typeof scrape>>, section
 		text = lines.join('\n').replace(/\n{3,}/g, '\n\n');
 	}
 	if (res.renderer && res.renderer !== 'local') text += `\n\n[rendered via ${res.renderer}]`;
-	const clipped = text.length > MAX_FETCH_TEXT ? text.slice(0, MAX_FETCH_TEXT) + '\n…[clipped by tool]' : text;
+	const headLen = (res.title ? res.title.length + 2 : 0) + body.length;
+	const outlineConsumedBudget = text.length > MAX_FETCH_TEXT && headLen >= MAX_FETCH_TEXT;
+	const clipped =
+		text.length > MAX_FETCH_TEXT
+			? text.slice(0, MAX_FETCH_TEXT) +
+				(outlineConsumedBudget
+					? '…[clipped: outline consumed budget. codemode fetch for sections; else curl]'
+					: '…[clipped by tool]')
+			: text;
 	const missing = sections.filter((i) => i >= res.sections.length);
 	const truncatedCount = want.filter((idx) => res.continued?.includes(idx)).length;
 
