@@ -66,21 +66,21 @@ describe('jina rerank backend', () => {
 	});
 });
 
-describe('applyRerank', () => {
-	const hit = (url: string, title: string, rrf: number): FusedHit => ({
-		url,
-		title,
-		snippet: 'snippet text',
-		engines: ['a'],
-		engineRanks: [{ engine: 'a', rank: 1 }],
-		rrfScore: rrf,
-		finalScore: rrf,
-		junk: false,
-	});
+const applyRerankHit = (url: string, title: string, rrf: number): FusedHit => ({
+	url,
+	title,
+	snippet: 'snippet text',
+	engines: ['a'],
+	engineRanks: [{ engine: 'a', rank: 1 }],
+	rrfScore: rrf,
+	finalScore: rrf,
+	junk: false,
+});
 
+describe('applyRerank', () => {
 	test('no key → identity (RRF order stands)', async () => {
 		delete process.env.JINA_API_KEY;
-		const hits = [hit('https://a.com/1', 'One', 0.02), hit('https://b.com/2', 'Two', 0.01)];
+		const hits = [applyRerankHit('https://a.com/1', 'One', 0.02), applyRerankHit('https://b.com/2', 'Two', 0.01)];
 		const out = await applyRerank(hits, 'q');
 		expect(out).toBe(hits);
 	});
@@ -96,7 +96,7 @@ describe('applyRerank', () => {
 			}),
 		);
 		try {
-			const hits = [hit('https://a.com/1', 'One', 0.02), hit('https://b.com/2', 'Two', 0.01)];
+			const hits = [applyRerankHit('https://a.com/1', 'One', 0.02), applyRerankHit('https://b.com/2', 'Two', 0.01)];
 			const out = await applyRerank(hits, 'q');
 			expect(out[0].url).toBe('https://b.com/2');
 			expect(out[0].finalScore).toBe(0.95);
@@ -111,7 +111,7 @@ describe('applyRerank', () => {
 		process.env.JINA_API_KEY = 'k';
 		const { restore } = interceptFetch(() => json({ detail: 'quota' }, 429));
 		try {
-			const hits = [hit('https://a.com/1', 'One', 0.02), hit('https://b.com/2', 'Two', 0.01)];
+			const hits = [applyRerankHit('https://a.com/1', 'One', 0.02), applyRerankHit('https://b.com/2', 'Two', 0.01)];
 			const out = await applyRerank(hits, 'q');
 			expect(out).toBe(hits);
 			expect(out[0].url).toBe('https://a.com/1');
@@ -129,7 +129,9 @@ describe('applyRerank', () => {
 			return json({ results: [{ index: 0, score: 1 }] });
 		});
 		try {
-			const hits = Array.from({ length: 130 }, (_, i) => hit(`https://h.com/${i}`, `T${i}`, 1 / (60 + i + 1)));
+			const hits = Array.from({ length: 130 }, (_, i) =>
+				applyRerankHit(`https://h.com/${i}`, `T${i}`, 1 / (60 + i + 1)),
+			);
 			await applyRerank(hits, 'q');
 			expect(docCount).toBe(100);
 		} finally {

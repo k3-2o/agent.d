@@ -65,6 +65,7 @@ function colorLine(l: string, theme: Theme): string {
 		plain.startsWith('…[truncated]')
 	)
 		return theme.fg('warning', l);
+	if (/^\d+ engines? \[/.test(plain)) return theme.fg('dim', l);
 	const wrapped = wrappedLineKind(plain);
 	if (wrapped === 'chapter') return theme.fg('accent', l);
 	if (plain.startsWith('## ')) return theme.fg('accent', l);

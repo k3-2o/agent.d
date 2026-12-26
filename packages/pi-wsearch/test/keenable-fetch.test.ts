@@ -28,15 +28,6 @@ function stubFetch(handler: (call: Call) => Response | Promise<Response>): void 
 	installed = intercepted.restore;
 }
 
-function abortAwareHang(): (call: Call) => Promise<Response> {
-	return (call: Call) =>
-		new Promise<Response>((_resolve, reject) => {
-			const sig = call.init.signal;
-			if (sig?.aborted) reject(sig.reason ?? new Error('aborted'));
-			else sig?.addEventListener('abort', () => reject(sig.reason ?? new Error('aborted')), { once: true });
-		});
-}
-
 function recorderFail(id: RemoteRenderer): Reader {
 	return {
 		timeoutMs: 5_000,

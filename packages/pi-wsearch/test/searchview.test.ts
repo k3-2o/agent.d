@@ -60,13 +60,15 @@ describe('buildSearchText layout', () => {
 		expect(text).toContain(` · ${want}`);
 	});
 
-	test('engine failures warn inline with an extracted status', () => {
+	test('engine failures stay inline on the dim header line', () => {
 		const text = buildSearchText({
 			hits: [hit('https://a.example/', 'A')],
 			enginesUsed: ['a', 'b'],
 			errored: [{ engine: 'tavily', error: 'HTTP 432: {"detail":{"error":"This request exceeds your plan' }],
 		});
-		expect(text.split('\n')[0]).toBe('2 engines [a, b] ⚠ 432: tavily');
+		const lines = text.split('\n');
+		expect(lines[0]).toBe('2 engines [a, b] ⚠ 432: tavily');
+		expect(lines[2]).toMatch(/^## 1\./);
 	});
 
 	test('engine failure without a status falls back to engine: message', () => {
@@ -75,11 +77,10 @@ describe('buildSearchText layout', () => {
 			enginesUsed: ['a', 'b'],
 			errored: [{ engine: 'b', error: '401 invalid key (long tail that gets cut)' }],
 		});
-		const head = text.split('\n')[0];
-		expect(head.startsWith('2 engines [a, b] ⚠ b: 401 invalid key')).toBe(true);
+		expect(text.split('\n')[0]).toMatch(/^2 engines \[a, b\] ⚠ b: 401 invalid key/);
 	});
 
-	test('multiple failures stay on one readable line', () => {
+	test('multiple failures stay inline on the one header line', () => {
 		const text = buildSearchText({
 			hits: [hit('https://a.example/', 'A')],
 			enginesUsed: ['a'],

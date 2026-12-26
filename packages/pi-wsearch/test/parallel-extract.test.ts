@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resetConfigCache } from '../src/config';
-import { ABORT_ERROR } from '../src/config';
 import { remoteChain, stubReader, type Reader, type RemoteRenderer } from '../src/transport';
 import { interceptFetch, json, type FetchCall } from './helpers/fetch-stub';
 
@@ -27,15 +26,6 @@ function stubFetch(handler: (call: Call) => Response | Promise<Response>): void 
 	const intercepted = interceptFetch((call) => handler(call));
 	calls = intercepted.calls;
 	installed = intercepted.restore;
-}
-
-function abortAwareHang(): (call: Call) => Promise<Response> {
-	return (call: Call) =>
-		new Promise<Response>((_resolve, reject) => {
-			const sig = call.init.signal;
-			if (sig?.aborted) reject(sig.reason ?? new Error('aborted'));
-			else sig?.addEventListener('abort', () => reject(sig.reason ?? new Error('aborted')), { once: true });
-		});
 }
 
 function recorderFail(id: RemoteRenderer): Reader {
