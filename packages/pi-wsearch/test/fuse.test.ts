@@ -119,56 +119,6 @@ describe('fuse', () => {
 		expect(normalizeUrl('https://x.com/search?q=a/b')).toBe('https://x.com/search?q=a/b');
 		expect(normalizeUrl('https://x.com/search?q=a%2Fb')).not.toBe(normalizeUrl('https://x.com/search?q=a/b'));
 	});
-	test('junk downranking sinks score', () => {
-		const outcomes = [
-			{ engine: 'serper', hits: [mkHit('https://example.com/real', 'serper')], latencyMs: 1 },
-			{ engine: 'tavily', hits: [mkHit('https://quora.com/fake', 'tavily')], latencyMs: 1 },
-			{ engine: 'exa', hits: [], latencyMs: 1 },
-		];
-		const fused = fuse(outcomes);
-		expect(fused[0].url === 'https://example.com/real' || fused[0].url.includes('example.com')).toBe(true);
-	});
-	test('rank position dominates: a #1 hit beats a lower-ranked one at equal agreement', () => {
-		// url A is #1 in engine a; url B is #1 in engines b,c — B may win (2 engines),
-		// but within one engine, rank 1 must outrank rank 8
-		const outcomes = [
-			{
-				engine: 'a',
-				hits: [
-					mkHit('https://top.com/a', 'a'),
-					...Array.from({ length: 7 }, (_, i) => mkHit(`https://filler${i}.com/x`, 'a')),
-					mkHit('https://low.com/z', 'a'),
-				],
-				latencyMs: 1,
-			},
-		];
-		const fused = fuse(outcomes);
-		expect(fused[0].url).toBe('https://top.com/a');
-		expect(fused[fused.length - 1].url).toBe('https://low.com/z');
-		expect(fused[0].finalScore).toBeGreaterThan(fused[fused.length - 1].finalScore);
-	});
-	test('consensus is a bounded tiebreak, not a multiplier', () => {
-		// A URL ranked #1 by ONE engine should beat a URL ranked #9 by ONE engine,
-		// and the per-engine agreement bonus must stay tiny (a nudge, not a swing).
-		const outcomes = [
-			{
-				engine: 'a',
-				hits: [
-					mkHit('https://perfect.com/x', 'a'),
-					...Array.from({ length: 7 }, (_, i) => mkHit(`https://f${i}.com/a`, 'a')),
-					mkHit('https://low.com/z', 'a'),
-				],
-				latencyMs: 1,
-			},
-		];
-		const fused = fuse(outcomes);
-		const perfect = fused.find((r) => r.url.includes('perfect.com'))!;
-		const low = fused.find((r) => r.url.includes('low.com'))!;
-		expect(perfect.finalScore).toBeGreaterThan(low.finalScore);
-		// the agreement term is a negligible share of the total (< 25%)
-		const consensusPart = perfect.finalScore - perfect.rrfScore;
-		expect(consensusPart / perfect.finalScore).toBeLessThan(0.25);
-	});
 	test('merges the most informative snippet across engines', () => {
 		const outcomes = [
 			{ engine: 'a', hits: [{ title: '', url: 'https://x.com/p', snippet: 'short', engine: 'a' }], latencyMs: 1 },

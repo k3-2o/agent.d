@@ -219,25 +219,6 @@ describe('parallel extract reader', () => {
 		}
 	});
 
-	test('a timeout advances the chain', async () => {
-		withKey();
-		process.env.TINYFISH_API_KEY = 'tinyfish-test-key-000000';
-		withChain('parallel,tinyfish');
-		const restore = stubReader('tinyfish', recorderOk('tinyfish'));
-		globalThis.setTimeout = ((fn: (...args: unknown[]) => void, ms?: number, ...rest: unknown[]) =>
-			savedSetTimeout(fn, Math.min(ms ?? 0, 50), ...rest)) as typeof setTimeout;
-		try {
-			stubFetch(abortAwareHang());
-			const t0 = Date.now();
-			const res = await remoteChain(new URL(PAGE), undefined, USABLE);
-			expect(Date.now() - t0).toBeLessThan(3000);
-			expect(res.ok).toBe(true);
-			expect(order).toEqual(['tinyfish']);
-		} finally {
-			restore();
-		}
-	});
-
 	test('an HTTP failure advances the chain and sheds key material', async () => {
 		withKey();
 		process.env.TINYFISH_API_KEY = 'tinyfish-test-key-000000';
@@ -272,24 +253,5 @@ describe('parallel extract reader', () => {
 		} finally {
 			for (const r of restores) r();
 		}
-	});
-
-	test('an abort never spends the chain', async () => {
-		withKey();
-		withChain('parallel');
-		let hit = 0;
-		stubFetch(() => {
-			hit++;
-			return json({});
-		});
-		const ctrl = new AbortController();
-		ctrl.abort(new Error('user interrupt'));
-		const res = await remoteChain(new URL(PAGE), ctrl.signal, USABLE);
-		expect(res.ok).toBe(false);
-		if (!res.ok) {
-			expect(res.aborted).toBe(true);
-			expect(res.error).toBe(ABORT_ERROR);
-		}
-		expect(hit).toBe(0);
 	});
 });

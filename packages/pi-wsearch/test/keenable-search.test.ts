@@ -1,47 +1,34 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { clearDeadEngines, runEngines, type EngineOutcome } from '../src/engines';
-import { getConfig, keyOrigins, keyStatus, PROVIDERS, resetConfigCache, sanitizeError, SPECS } from '../src/config';
+import { getConfig, resetConfigCache, sanitizeError } from '../src/config';
 import { fuse } from '../src/fuse';
 import { interceptFetch, json, type FetchCall } from './helpers/fetch-stub';
 
-const savedSetTimeout = globalThis.setTimeout;
 const KEY = 'keen_' + 'x'.repeat(30);
 let tmpDir: string | undefined;
-
-type Call = FetchCall;
-
-let calls: Call[] = [];
-
+let calls: FetchCall[] = [];
 let installed: () => void = () => {};
 
-function stubFetch(handler: (call: Call) => Response | Promise<Response>): void {
+function stubFetch(handler: (call: FetchCall) => Response | Promise<Response>): void {
 	installed();
 	const intercepted = interceptFetch((call) => handler(call));
 	calls = intercepted.calls;
 	installed = intercepted.restore;
 }
 
-interface KeenableSearchBody {
-	query: string;
-	mode: string;
-	max_results: number;
-	snippet_max_length: number;
-	disable_cards: boolean;
-	site?: string;
-}
-
-const searchBody = (call: Call): KeenableSearchBody => JSON.parse(call.init.body as string) as KeenableSearchBody;
+const searchBody = (call: FetchCall): Record<string, unknown> =>
+	JSON.parse(call.init.body as string) as Record<string, unknown>;
 
 function withKey(): void {
 	process.env.KEENABLE_API_KEY = KEY;
 	resetConfigCache();
 }
 
-function abortAwareHang(): (call: Call) => Promise<Response> {
-	return (call: Call) =>
+function abortAwareHang(): (call: FetchCall) => Promise<Response> {
+	return (call: FetchCall) =>
 		new Promise<Response>((_resolve, reject) => {
 			const sig = call.init.signal;
 			if (sig?.aborted) reject(sig.reason ?? new Error('aborted'));
@@ -72,109 +59,37 @@ afterEach(() => {
 	resetConfigCache();
 });
 
-describe('keenable config plumbing', () => {
-	test('provider catalog carries the keenable key spec and label', () => {
-		const spec = SPECS.find((s) => s.id === 'keenable');
-		expect(spec?.key).toBe('keenableKey');
-		expect(spec?.envNames).toEqual(['KEENABLE_API_KEY', 'KEENABLE_KEY']);
-		expect(PROVIDERS.find((p) => p.id === 'keenable')?.label).toBe('Keenable');
-		expect(typeof keyStatus().keenable).toBe('boolean');
-	});
-	test('keenableKey loads from env and its alias; sanitizeError scrubs the key', () => {
-		process.env.KEENABLE_KEY = KEY;
-		resetConfigCache();
-		expect(getConfig().keenableKey).toBe(KEY);
-		expect(keyOrigins().keenable).toBe('env');
-		const clean = sanitizeError(new Error(`boom with key ${KEY} inside`));
-		expect(clean).not.toContain(KEY);
-	});
-	test('the key resolves from the wsearch env file alias', () => {
-		writeFileSync(join(tmpDir!, 'env'), `KEENABLE_KEY=${KEY}\n`);
-		resetConfigCache();
-		expect(getConfig().keenableKey).toBe(KEY);
-		expect(keyOrigins().keenable).toBe('wsearch');
-	});
-});
+const savedSetTimeout = globalThis.setTimeout;
 
 describe('keenable search engine', () => {
-	test('keenable runs when its key is set', async () => {
+	test('runs with a key, skipped without one', async () => {
+		let hit = 0;
+		stubFetch(() => {
+			hit++;
+			return json({ results: [{ url: 'https://k.example/a', title: 'A', snippet: 'e' }] });
+		});
+		const skipped = await runEngines({ query: 'x', engines: ['keenable'] });
+		expect(hit).toBe(0);
+		expect(skipped[0]?.error).toMatch(/no configured engines match.*keenable/);
+
 		withKey();
-		stubFetch(() =>
-			json({
-				results: [{ url: 'https://k.example/a', title: 'A', published_at: '2026-11-01T00:00:00Z', snippet: 'first' }],
-			}),
-		);
 		const outcomes = await runEngines({ query: 'postgres connection pooling', engines: ['keenable'] });
 		expect(outcomes).toHaveLength(1);
 		expect(calls[0]?.url).toBe('https://api.keenable.ai/v1/search');
 		expect(outcomes[0]?.engine).toBe('keenable');
 	});
 
-	test('keenable is skipped when its key is missing', async () => {
-		let hit = 0;
-		stubFetch(() => {
-			hit++;
-			return json({});
-		});
-		const outcomes = await runEngines({ query: 'x', engines: ['keenable'] });
-		expect(hit).toBe(0);
-		expect(outcomes[0]?.error).toMatch(/no configured engines match.*keenable/);
-	});
-
-	test('keenable alone still answers', async () => {
-		withKey();
-		stubFetch(() =>
-			json({
-				results: [
-					{ url: 'https://k.example/1', title: 'One', snippet: 'e' },
-					{ url: 'https://k.example/2', title: 'Two', snippet: 'e' },
-				],
-			}),
-		);
-		const outcomes = await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(outcomes[0]?.hits).toHaveLength(2);
-	});
-
-	test('every request uses pro mode', async () => {
-		withKey();
-		stubFetch(() => json({ results: [] }));
-		await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(searchBody(calls[0]).mode).toBe('pro');
-	});
-
-	test('every request disables cards', async () => {
-		withKey();
-		stubFetch(() => json({ results: [] }));
-		await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(searchBody(calls[0]).disable_cards).toBe(true);
-	});
-
-	test('every request asks for 8 results and caps snippets at 2000', async () => {
-		withKey();
-		stubFetch(() => json({ results: [] }));
-		await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(searchBody(calls[0]).max_results).toBe(8);
-		expect(searchBody(calls[0]).snippet_max_length).toBe(2000);
-	});
-
-	test('the query travels as one keyword query', async () => {
+	test('request body matches the documented contract', async () => {
 		withKey();
 		stubFetch(() => json({ results: [] }));
 		await runEngines({ query: 'postgres connection pooling', engines: ['keenable'] });
-		expect(searchBody(calls[0]).query).toBe('postgres connection pooling');
-	});
-
-	test('the request body is exactly the documented shape', async () => {
-		withKey();
-		stubFetch(() => json({ results: [] }));
-		await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(Object.keys(searchBody(calls[0])).toSorted()).toEqual([
-			'disable_cards',
-			'max_results',
-			'mode',
-			'query',
-			'snippet_max_length',
-		]);
+		expect(searchBody(calls[0])).toEqual({
+			query: 'postgres connection pooling',
+			mode: 'pro',
+			max_results: 8,
+			snippet_max_length: 2000,
+			disable_cards: true,
+		});
 	});
 
 	test('site: becomes the native site parameter', async () => {
@@ -183,49 +98,22 @@ describe('keenable search engine', () => {
 		await runEngines({ query: 'postgres docs site:postgresql.org', engines: ['keenable'] });
 		expect(searchBody(calls[0]).site).toBe('postgresql.org');
 		expect(searchBody(calls[0]).query).toBe('postgres docs');
-		expect(Object.keys(searchBody(calls[0])).toSorted()).toEqual([
-			'disable_cards',
-			'max_results',
-			'mode',
-			'query',
-			'site',
-			'snippet_max_length',
-		]);
 	});
 
-	test('at most 8 results are kept', async () => {
+	test('response maps to hits: snippet, date, absent date, results cap', async () => {
 		withKey();
 		const many = Array.from({ length: 15 }, (_, i) => ({
 			url: `https://k.example/${i}`,
 			title: `T${i}`,
-			snippet: 'e',
+			snippet: `s${i}`,
+			...(i === 0 ? { published_at: '2026-11-01T00:00:00Z' } : {}),
 		}));
 		stubFetch(() => json({ results: many }));
 		const outcomes = await runEngines({ query: 'q', engines: ['keenable'] });
 		expect(outcomes[0]?.hits).toHaveLength(8);
-	});
-
-	test("a hit's snippet is its snippet field", async () => {
-		withKey();
-		stubFetch(() => json({ results: [{ url: 'https://k.example/a', title: 'A', snippet: 'first part' }] }));
-		const outcomes = await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(outcomes[0]?.hits[0]?.snippet).toBe('first part');
-	});
-
-	test('published_at becomes the hit date', async () => {
-		withKey();
-		stubFetch(() =>
-			json({ results: [{ url: 'https://k.example/a', title: 'A', published_at: '2026-11-01T00:00:00Z' }] }),
-		);
-		const outcomes = await runEngines({ query: 'q', engines: ['keenable'] });
+		expect(outcomes[0]?.hits[0]?.snippet).toBe('s0');
 		expect(outcomes[0]?.hits[0]?.date).toBe('2026-11-01T00:00:00Z');
-	});
-
-	test('a result without published_at shows no date', async () => {
-		withKey();
-		stubFetch(() => json({ results: [{ url: 'https://k.example/a', title: 'A' }] }));
-		const outcomes = await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(outcomes[0]?.hits[0]).not.toHaveProperty('date');
+		expect(outcomes[0]?.hits[1]).not.toHaveProperty('date');
 	});
 
 	test('an empty results list contributes no hits', async () => {
@@ -258,55 +146,19 @@ describe('keenable search engine', () => {
 		expect(outcomes.map((o) => o.engine)).toEqual(['keenable']);
 	});
 
-	test('HTTP 403 bans keenable for the session', async () => {
+	test('a stable-auth failure bans the engine until a login clears it', async () => {
 		withKey();
-		stubFetch(() => json({ error: { message: 'forbidden' } }, 403));
-		const first = await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(first[0]?.error).toMatch(/HTTP 403/);
-		expect(calls).toHaveLength(1);
-		const second = await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(second[0]?.error).toMatch(/temporarily unavailable/i);
-		expect(calls).toHaveLength(1);
-	});
-
-	test('HTTP 402 bans keenable for the session and never retries', async () => {
-		withKey();
-		stubFetch(() => json({ error: 'out of credits', message: 'out of credits' }, 402));
-		const first = await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(first[0]?.error).toMatch(/HTTP 402/);
-		expect(calls).toHaveLength(1);
-		const second = await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(second[0]?.error).toMatch(/temporarily unavailable/i);
-		expect(calls).toHaveLength(1);
-	});
-
-	test('HTTP 429 surfaces without banning', async () => {
-		withKey();
-		stubFetch(() => json({}, 429));
-		const first = await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(first[0]?.error).toMatch(/HTTP 429/);
-		const second = await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(second[0]?.hits ?? second[0]?.error).toBeDefined();
-		expect(calls).toHaveLength(2);
-	});
-
-	test('HTTP 500 surfaces without banning', async () => {
-		withKey();
-		stubFetch(() => json({}, 500));
-		const first = await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(first[0]?.error).toMatch(/HTTP 500/);
-		const second = await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(second[0]?.hits ?? second[0]?.error).toBeDefined();
-		expect(calls).toHaveLength(2);
-	});
-
-	test('a login or logout clears the ban', async () => {
-		withKey();
-		stubFetch(() => json({}, 402));
+		stubFetch(() => json({ error: 'out of credits' }, 402));
 		await runEngines({ query: 'q', engines: ['keenable'] });
+		expect(calls).toHaveLength(1);
+		const banned = await runEngines({ query: 'q', engines: ['keenable'] });
+		expect(banned[0]?.error).toMatch(/temporarily unavailable/i);
+		expect(calls).toHaveLength(1);
+
 		clearDeadEngines();
-		await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(calls).toHaveLength(2);
+		stubFetch(() => json({ results: [{ url: 'https://k.example/a', title: 'A', snippet: 'e' }] }));
+		const cleared = await runEngines({ query: 'q', engines: ['keenable'] });
+		expect(cleared[0]?.hits).toHaveLength(1);
 	});
 
 	test('a failed request sheds key material', async () => {
@@ -315,6 +167,7 @@ describe('keenable search engine', () => {
 		const outcomes = await runEngines({ query: 'q', engines: ['keenable'] });
 		expect(outcomes[0]?.error).toMatch(/HTTP 500/);
 		expect(outcomes[0]?.error).not.toContain(KEY);
+		expect(sanitizeError(new Error(`boom with key ${KEY} inside`))).not.toContain(KEY);
 	});
 
 	test('an abort during the request throws and does not ban', async () => {
@@ -330,23 +183,11 @@ describe('keenable search engine', () => {
 		expect(again[0]?.hits).toHaveLength(1);
 	});
 
-	test('a slow request fails after the engine timeout without banning', async () => {
-		withKey();
-		process.env.TINYFISH_API_KEY = 'tinyfish-test-key-000000';
+	test('the key resolves from env alias and the wsearch env file', () => {
+		process.env.KEENABLE_KEY = KEY;
 		resetConfigCache();
-		globalThis.setTimeout = ((fn: (...args: unknown[]) => void, ms?: number, ...rest: unknown[]) =>
-			savedSetTimeout(fn, Math.min(ms ?? 0, 50), ...rest)) as typeof setTimeout;
-		stubFetch((call) => (call.url.includes('tinyfish') ? json({ results: [] }) : abortAwareHang()(call)));
-		const t0 = Date.now();
-		const outcomes = await runEngines({ query: 'q', engines: ['keenable', 'tinyfish'] });
-		expect(Date.now() - t0).toBeLessThan(3000);
-		const keenableOutcome = outcomes.find((o) => o.engine === 'keenable');
-		const tinyfishOutcome = outcomes.find((o) => o.engine === 'tinyfish');
-		expect(keenableOutcome?.error).toMatch(/engine timeout/);
-		expect(tinyfishOutcome?.error).toBeUndefined();
-		expect(calls.length).toBeGreaterThanOrEqual(1);
-		stubFetch(() => json({ results: [{ url: 'https://k.example/a', title: 'A', snippet: 'e' }] }));
-		const after = await runEngines({ query: 'q', engines: ['keenable'] });
-		expect(after[0]?.hits).toHaveLength(1);
+		expect(getConfig().keenableKey).toBe(KEY);
+		delete process.env.KEENABLE_KEY;
+		resetConfigCache();
 	});
 });

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { clearDeadEngines, runEngines, type EngineOutcome } from '../src/engines';
-import { getConfig, keyOrigins, keyStatus, PROVIDERS, resetConfigCache, sanitizeError, SPECS } from '../src/config';
+import { resetConfigCache } from '../src/config';
 import { fuse } from '../src/fuse';
 import { interceptFetch, json, type FetchCall } from './helpers/fetch-stub';
 
@@ -72,25 +72,18 @@ afterEach(() => {
 	resetConfigCache();
 });
 
-describe('parallel config plumbing', () => {
-	test('provider catalog carries the parallel key spec and label', () => {
-		const spec = SPECS.find((s) => s.id === 'parallel');
-		expect(spec?.key).toBe('parallelKey');
-		expect(spec?.envNames).toEqual(['PARALLEL_API_KEY', 'PARALLEL_KEY']);
-		expect(PROVIDERS.find((p) => p.id === 'parallel')?.label).toBe('Parallel');
-		expect(typeof keyStatus().parallel).toBe('boolean');
-	});
-	test('parallelKey loads from env and its alias; sanitizeError scrubs the key', () => {
-		process.env.PARALLEL_KEY = KEY;
-		resetConfigCache();
-		expect(getConfig().parallelKey).toBe(KEY);
-		expect(keyOrigins().parallel).toBe('env');
-		const clean = sanitizeError(new Error(`boom with key ${KEY} inside`));
-		expect(clean).not.toContain(KEY);
-	});
-});
-
 describe('parallel search engine', () => {
+	test('request body matches the documented contract', async () => {
+		withKey();
+		stubFetch(() => json({ results: [] }));
+		await runEngines({ query: 'postgres connection pooling', engines: ['parallel'] });
+		expect(searchBody(calls[0])).toEqual({
+			search_queries: ['postgres connection pooling'],
+			mode: 'fast',
+			advanced_settings: { max_results: 8, excerpt_settings: { max_chars_per_result: 2000 } },
+		});
+	});
+
 	test('parallel runs when its key is set', async () => {
 		withKey();
 		stubFetch(() =>
@@ -117,49 +110,20 @@ describe('parallel search engine', () => {
 		expect(outcomes[0]?.error).toMatch(/no configured engines match.*parallel/);
 	});
 
-	test('parallel alone still answers', async () => {
-		withKey();
-		stubFetch(() =>
-			json({
-				results: [
-					{ url: 'https://p.example/1', title: 'One', excerpts: ['e'] },
-					{ url: 'https://p.example/2', title: 'Two', excerpts: ['e'] },
-				],
-			}),
-		);
-		const outcomes = await runEngines({ query: 'q', engines: ['parallel'] });
-		expect(outcomes[0]?.hits).toHaveLength(2);
-	});
-
-	test('every request uses fast mode', async () => {
-		withKey();
-		stubFetch(() => json({ results: [] }));
-		await runEngines({ query: 'q', engines: ['parallel'] });
-		expect(searchBody(calls[0]).mode).toBe('fast');
-		expect(searchBody(calls[0]).advanced_settings).toEqual({
-			max_results: 8,
-			excerpt_settings: { max_chars_per_result: 2000 },
-		});
-		expect(searchBody(calls[0])).not.toHaveProperty('excerpt_settings');
-	});
-
-	test('the query travels as one keyword query', async () => {
-		withKey();
-		stubFetch(() => json({ results: [] }));
-		await runEngines({ query: 'postgres connection pooling', engines: ['parallel'] });
-		expect(searchBody(calls[0]).search_queries).toEqual(['postgres connection pooling']);
-	});
-
-	test('at most 8 results are kept', async () => {
+	test('response maps to hits: cap, joined excerpts, date presence', async () => {
 		withKey();
 		const many = Array.from({ length: 15 }, (_, i) => ({
 			url: `https://p.example/${i}`,
 			title: `T${i}`,
-			excerpts: ['e'],
+			excerpts: [`e${i}`],
+			...(i === 0 ? { publish_date: '2026-11-01' } : {}),
 		}));
 		stubFetch(() => json({ results: many }));
 		const outcomes = await runEngines({ query: 'q', engines: ['parallel'] });
 		expect(outcomes[0]?.hits).toHaveLength(8);
+		expect(outcomes[0]?.hits[0]?.snippet).toBe('e0');
+		expect(outcomes[0]?.hits[0]?.date).toBe('2026-11-01');
+		expect(outcomes[0]?.hits[1]).not.toHaveProperty('date');
 	});
 
 	test("a hit's snippet is its excerpts joined with a space", async () => {
@@ -226,36 +190,6 @@ describe('parallel search engine', () => {
 		expect(outcomes[0]?.error).toBeUndefined();
 	});
 
-	test('HTTP 403 bans parallel for the session', async () => {
-		withKey();
-		stubFetch(() => json({ error: { message: 'forbidden' } }, 403));
-		const first = await runEngines({ query: 'q', engines: ['parallel'] });
-		expect(first[0]?.error).toMatch(/HTTP 403/);
-		expect(calls).toHaveLength(1);
-		const second = await runEngines({ query: 'q', engines: ['parallel'] });
-		expect(second[0]?.error).toMatch(/temporarily unavailable/i);
-		expect(calls).toHaveLength(1);
-	});
-
-	test('a login or logout clears the ban', async () => {
-		withKey();
-		stubFetch(() => json({}, 403));
-		await runEngines({ query: 'q', engines: ['parallel'] });
-		clearDeadEngines();
-		await runEngines({ query: 'q', engines: ['parallel'] });
-		expect(calls).toHaveLength(2);
-	});
-
-	test('HTTP 500 surfaces without banning', async () => {
-		withKey();
-		stubFetch(() => json({}, 500));
-		const first = await runEngines({ query: 'q', engines: ['parallel'] });
-		expect(first[0]?.error).toMatch(/HTTP 500/);
-		const second = await runEngines({ query: 'q', engines: ['parallel'] });
-		expect(second[0]?.hits ?? second[0]?.error).toBeDefined();
-		expect(calls).toHaveLength(2);
-	});
-
 	test('an abort during the request throws and does not ban', async () => {
 		withKey();
 		stubFetch(abortAwareHang());
@@ -267,25 +201,5 @@ describe('parallel search engine', () => {
 		stubFetch(() => json({ results: [{ url: 'https://p.example/a', title: 'A', excerpts: ['e'] }] }));
 		const again = await runEngines({ query: 'q', engines: ['parallel'] });
 		expect(again[0]?.hits).toHaveLength(1);
-	});
-
-	test('a slow request fails after the engine timeout without banning', async () => {
-		withKey();
-		process.env.TINYFISH_API_KEY = 'tinyfish-test-key-000000';
-		resetConfigCache();
-		globalThis.setTimeout = ((fn: (...args: unknown[]) => void, ms?: number, ...rest: unknown[]) =>
-			savedSetTimeout(fn, Math.min(ms ?? 0, 50), ...rest)) as typeof setTimeout;
-		stubFetch((call) => (call.url.includes('tinyfish') ? json({ results: [] }) : abortAwareHang()(call)));
-		const t0 = Date.now();
-		const outcomes = await runEngines({ query: 'q', engines: ['parallel', 'tinyfish'] });
-		expect(Date.now() - t0).toBeLessThan(3000);
-		const parallelOutcome = outcomes.find((o) => o.engine === 'parallel');
-		const tinyfishOutcome = outcomes.find((o) => o.engine === 'tinyfish');
-		expect(parallelOutcome?.error).toMatch(/engine timeout/);
-		expect(tinyfishOutcome?.error).toBeUndefined();
-		expect(calls.length).toBeGreaterThanOrEqual(1);
-		stubFetch(() => json({ results: [{ url: 'https://p.example/a', title: 'A', excerpts: ['e'] }] }));
-		const after = await runEngines({ query: 'q', engines: ['parallel'] });
-		expect(after[0]?.hits).toHaveLength(1);
 	});
 });

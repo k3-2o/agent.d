@@ -60,13 +60,6 @@ describe('buildSearchText layout', () => {
 		expect(text).toContain(` · ${want}`);
 	});
 
-	test('two-digit ranks keep the column aligned', () => {
-		const hits = Array.from({ length: 12 }, (_, i) => hit(`https://h${i}.example/p`, `Headline ${i + 1}`));
-		const text = buildSearchText({ hits, enginesUsed: ['a'], errored: [] });
-		expect(text).toContain('\n## 9. Headline 9\n');
-		expect(text).toContain('\n## 12. Headline 12\n');
-	});
-
 	test('engine failures warn inline with an extracted status', () => {
 		const text = buildSearchText({
 			hits: [hit('https://a.example/', 'A')],
@@ -165,29 +158,15 @@ describe('buildSearchText layout', () => {
 		expect(text).toContain('   word long word long word long');
 	});
 
-	test('chapters render without a first-read tag on any result', () => {
+	test('no first-read tag anywhere: chapters, wrapping included', () => {
 		const text = buildSearchText({
-			hits: [hit('https://a.example/', 'A'), hit('https://b.example/', 'B')],
+			hits: [hit('https://a.example/', 'T '.repeat(40)), hit('https://b.example/', 'B')],
 			enginesUsed: ['a'],
 			errored: [],
 		});
-		expect(text).not.toContain('\n 1. A · a.example\n');
-		expect(text).toContain('\n## 1. A\n');
+		expect(text).toContain('\n## 1. ');
 		expect(text).toContain('\n## 2. B\n');
 		expect(text).not.toContain('recommended first read');
-	});
-
-	test('a long first chapter wraps without tag plumbing', () => {
-		const text = buildSearchText(
-			{
-				hits: [hit('https://a.example/', 'T '.repeat(40)), hit('https://b.example/', 'B')],
-				enginesUsed: ['a'],
-				errored: [],
-			},
-			60,
-		);
-		expect(text).not.toContain('recommended first read');
-		expect(text).toContain('\n## 1.');
 	});
 
 	test('single-engine evidence shows engine and rank', () => {
