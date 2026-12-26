@@ -45,9 +45,7 @@ describe('buildSearchText layout', () => {
 		const ch2 = text.indexOf('\n## 2. ');
 		expect(ch1).toBeGreaterThan(0);
 		expect(ch2).toBeGreaterThan(ch1);
-		expect(text).toContain(
-			'\n## 1. Tokio: An async runtime for Rust · recommended first read\n   https://tokio.rs/ ⇐ serper#1, exa#2\n',
-		);
+		expect(text).toContain('\n## 1. Tokio: An async runtime for Rust\n   https://tokio.rs/ ⇐ serper#1, exa#2\n');
 		expect(text).toContain('\n## 2. async-std: A robust async runtime\n   https://async-rs.github.io/async-std/ · ');
 		expect(text).toContain('   Event-driven, non-blocking I/O platform.\n');
 	});
@@ -167,24 +165,19 @@ describe('buildSearchText layout', () => {
 		expect(text).toContain('   word long word long word long');
 	});
 
-	test('first-read tag stays on the first chapter without index rows', () => {
+	test('chapters render without a first-read tag on any result', () => {
 		const text = buildSearchText({
 			hits: [hit('https://a.example/', 'A'), hit('https://b.example/', 'B')],
 			enginesUsed: ['a'],
 			errored: [],
 		});
 		expect(text).not.toContain('\n 1. A · a.example\n');
-		expect(text).toContain('\n## 1. A · recommended first read\n');
+		expect(text).toContain('\n## 1. A\n');
 		expect(text).toContain('\n## 2. B\n');
-		const solo = buildSearchText({
-			hits: [hit('https://a.example/', 'A')],
-			enginesUsed: ['a'],
-			errored: [],
-		});
-		expect(solo).not.toContain('recommended first read');
+		expect(text).not.toContain('recommended first read');
 	});
 
-	test('the recommended tag stays atomic when the first chapter wraps', () => {
+	test('a long first chapter wraps without tag plumbing', () => {
 		const text = buildSearchText(
 			{
 				hits: [hit('https://a.example/', 'T '.repeat(40)), hit('https://b.example/', 'B')],
@@ -193,9 +186,8 @@ describe('buildSearchText layout', () => {
 			},
 			60,
 		);
-		for (const l of text.split('\n')) {
-			if (l.includes('recommended first read')) expect(l).toMatch(/· recommended first read$/);
-		}
+		expect(text).not.toContain('recommended first read');
+		expect(text).toContain('\n## 1.');
 	});
 
 	test('single-engine evidence shows engine and rank', () => {

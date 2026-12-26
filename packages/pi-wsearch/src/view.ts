@@ -8,8 +8,6 @@ const ERROR_SNIP = 40;
 const DEFAULT_WRAP = 100;
 const MAX_WRAP = 240;
 
-export const READ_FIRST_TAG = ' · recommended first read';
-
 interface ErroredEngine {
 	engine: string;
 	error: string;
@@ -116,10 +114,9 @@ export function wrappedLineKind(plain: string): WrappedKind | undefined {
 }
 
 export function buildSearchText(v: SearchView, wrapWidth?: number): string {
-	const count = v.hits.length;
 	const width = Math.max(40, Math.min(MAX_WRAP, wrapWidth ?? DEFAULT_WRAP));
 	const engineWord = v.enginesUsed.length === 1 ? 'engine' : 'engines';
-	if (!count) {
+	if (!v.hits.length) {
 		return v.fatal ? `No results: ${v.fatal.error}\n` : `No results. Broaden the query.\n`;
 	}
 	let text = `${v.enginesUsed.length} ${engineWord} [${v.enginesUsed.join(', ')}]`;
@@ -135,7 +132,7 @@ export function buildSearchText(v: SearchView, wrapWidth?: number): string {
 		let meta = r.url;
 		if (when) meta += ` · ${when}`;
 		if (via) meta += ` ${via}`;
-		text += `\n## ${i + 1}. ${title}${i === 0 && count > 1 ? READ_FIRST_TAG : ''}\n`;
+		text += `\n## ${i + 1}. ${title}\n`;
 		text += `   ${meta}\n`;
 		if (snippet) text += `   ${snippet}\n`;
 	});
@@ -151,8 +148,7 @@ export function wrapAll(text: string, width: number): string {
 
 function wrapLine(line: string, width: number): string {
 	if (line.length <= width) return line;
-	const hasTag = line.endsWith(READ_FIRST_TAG);
-	const body = hasTag ? line.slice(0, line.length - READ_FIRST_TAG.length) : line;
+	const body = line;
 	const m = /^(##\s*\d+\.\s+|\s*\d+\.\s+|\s*)/.exec(body);
 	const head = m?.[1] ?? '';
 	const indent = head.replace(/\S/g, ' ');
@@ -185,14 +181,6 @@ function wrapLine(line: string, width: number): string {
 	}
 	if (cur) out.push(cur);
 	const lines = out.map((l, i) => (i ? indent + l : head + l));
-	if (hasTag) {
-		const last = lines.length - 1;
-		if (last >= 0 && lines[last].length + READ_FIRST_TAG.length <= width) {
-			lines[last] += READ_FIRST_TAG;
-		} else {
-			lines.push(indent + READ_FIRST_TAG.trimStart());
-		}
-	}
 	return lines.join('\n');
 }
 

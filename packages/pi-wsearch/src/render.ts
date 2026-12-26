@@ -1,6 +1,6 @@
 import type { Theme } from '@earendil-works/pi-coding-agent';
 import { type Component, visibleWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
-import { READ_FIRST_TAG, wrappedLineKind, wrapAll } from './view';
+import { wrappedLineKind, wrapAll } from './view';
 
 export function italicizeIndices(text: string, theme: Theme): string {
 	return text
@@ -65,9 +65,6 @@ function colorLine(l: string, theme: Theme): string {
 		plain.startsWith('…[truncated]')
 	)
 		return theme.fg('warning', l);
-	if (plain.startsWith('## ') && plain.endsWith(READ_FIRST_TAG))
-		return theme.fg('accent', l.slice(0, l.length - READ_FIRST_TAG.length)) + theme.bold(READ_FIRST_TAG);
-	if (/^\s*· recommended first read$/.test(plain)) return theme.bold(l.trimEnd());
 	const wrapped = wrappedLineKind(plain);
 	if (wrapped === 'chapter') return theme.fg('accent', l);
 	if (plain.startsWith('## ')) return theme.fg('accent', l);
