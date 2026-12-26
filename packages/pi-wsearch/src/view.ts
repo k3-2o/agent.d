@@ -102,12 +102,6 @@ function chapterTitle(r: FusedHit): string {
 	return fmtSnippet(cleanTitle(r.title, hostOf(r.url)), CHAPTER_TITLE_MAX) || r.url;
 }
 
-export type WrappedKind = 'chapter';
-
-export function wrappedLineKind(plain: string): WrappedKind | undefined {
-	return /^ {6,}\S/.test(plain) ? 'chapter' : undefined;
-}
-
 function statusLine(v: SearchView): string {
 	const failed = new Set(v.errored.map((e) => e.engine));
 	const ok = v.enginesUsed.filter((e) => !failed.has(e)).map((e) => `✓ ${e}`);

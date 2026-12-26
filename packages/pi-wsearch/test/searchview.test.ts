@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { buildSearchText, wrappedLineKind } from '../src/view';
+import { buildSearchText } from '../src/view';
 import type { FusedHit } from '../src/fuse';
 
 function hit(url: string, title: string, over: Partial<FusedHit> = {}): FusedHit {
@@ -179,13 +179,6 @@ describe('buildSearchText layout', () => {
 		expect(text).not.toContain('unverified');
 	});
 
-	test('wrapped chapter lines classify by indent, body lines remain unclassified', () => {
-		expect(wrappedLineKind('   body line at three spaces')).toBeUndefined();
-		expect(wrappedLineKind('      wrapped chapter title words')).toBe('chapter');
-		expect(wrappedLineKind('    former index indent')).toBeUndefined();
-		expect(wrappedLineKind('no indent at all')).toBeUndefined();
-	});
-
 	test('long result titles wrap into chapter continuation indents', () => {
 		const text = buildSearchText(
 			{
@@ -201,7 +194,6 @@ describe('buildSearchText layout', () => {
 		);
 		const continuation = text.split('\n').find((l) => /^ {6,}\S/.test(l));
 		expect(continuation).toBeDefined();
-		expect(wrappedLineKind(continuation!)).toBe('chapter');
 	});
 
 	test('unparseable URL: no dangling separator', () => {

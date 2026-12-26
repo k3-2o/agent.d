@@ -1,15 +1,11 @@
 import type { Theme } from '@earendil-works/pi-coding-agent';
 import { type Component, visibleWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
-import { wrappedLineKind, wrapAll } from './view';
+import { wrapAll } from './view';
 
 export function italicizeIndices(text: string, theme: Theme): string {
 	return text
 		.replace(/^(indices - 0 - \d+ sections?)$/gm, (m) => theme.italic(m))
 		.replace(/^- \*(\d+)\* /gm, (_, n: string) => `- ${theme.italic(n)} `);
-}
-
-function italicizeRanks(text: string, theme: Theme): string {
-	return text.replace(/^(\s*)(\d+)\.(?=\s)/gm, (m, pad: string, n: string) => `${pad}${theme.italic(n)}.`);
 }
 
 const ANSI_SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
@@ -47,8 +43,7 @@ export class WrappedSearchText implements Component {
 	}
 	invalidate(): void {}
 	render(width: number): string[] {
-		const wrapped = wrapAll(this.raw, Math.max(40, width));
-		const colored = italicizeRanks(wrapped, this.theme)
+		const colored = wrapAll(this.raw, Math.max(40, width))
 			.split('\n')
 			.map((line) => colorLine(line, this.theme))
 			.join('\n');
@@ -56,22 +51,31 @@ export class WrappedSearchText implements Component {
 	}
 }
 
+function colorEnginesLine(l: string, theme: Theme): string {
+	return l
+		.split(/(?=[✓✗])|(?= · )/)
+		.map((t) =>
+			t.startsWith('✓') ? theme.fg('success', t) : t.startsWith('✗') ? theme.fg('error', t) : theme.fg('muted', t),
+		)
+		.join('');
+}
+
 function colorLine(l: string, theme: Theme): string {
 	const plain = l.replace(ANSI_SGR, '');
 	if (
 		plain.includes('…[section truncated') ||
 		plain.includes('…(continues at outline index') ||
-		plain.startsWith('…[clipped by tool]') ||
+		plain.startsWith('…[clipped') ||
 		plain.startsWith('…[truncated]')
 	)
 		return theme.fg('warning', l);
-	if (plain.startsWith('engines ')) return theme.fg('dim', l);
-	const wrapped = wrappedLineKind(plain);
-	if (wrapped === 'chapter') return theme.fg('accent', l);
-	if (plain.startsWith('## ')) return theme.fg('accent', l);
+	if (plain.startsWith('engines ')) return colorEnginesLine(l, theme);
+	if (plain.startsWith('No results')) return theme.fg('warning', l);
+	if (/^ {6,}\S/.test(plain) || plain.startsWith('## ')) return theme.bold(l);
+	if (/^ {6,}\S/.test(plain) || plain.startsWith('## ')) return theme.bold(l);
 	if (plain.startsWith('- ')) return theme.fg('dim', l);
 	if (plain.startsWith('[rendered via')) return theme.fg('muted', l);
-	if (/^\s*\d+\. /.test(plain)) return theme.fg('dim', l);
+	if (/^\s{3}\S/.test(plain)) return theme.fg('muted', l);
 	return l;
 }
 
