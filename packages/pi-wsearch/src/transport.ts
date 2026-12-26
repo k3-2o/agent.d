@@ -1,4 +1,4 @@
-/* oxlint-disable eslint/max-depth, eslint/no-await-in-loop -- sequential network/rendering loops: order and retry state are load-bearing */
+/* oxlint-disable eslint/max-depth, eslint/no-await-in-loop -- sequential loops: order and retry state are load-bearing */
 /** Local HTTP + reader backends; every redirect hop is SSRF-revalidated. */
 import { getConfig, sanitizeError } from './config';
 import { ABORT_ERROR } from './config';

@@ -1,8 +1,7 @@
-/* oxlint-disable eslint/max-depth, eslint/no-await-in-loop -- sequential network/rendering loops: order and retry state are load-bearing */
+/* oxlint-disable eslint/max-depth, eslint/no-await-in-loop -- sequential loops: order and retry state are load-bearing */
 /**
- * Pure text pipeline: entity decoding, HTML → block text, junk/boilerplate
- * filters, section slicing. No I/O and no config — every function maps text
- * to text. Orchestration (fetch, reader chain, archive) lives in scrape.ts.
+ * Pure text pipeline: entity decode, HTML → block text, junk filters, section
+ * slicing. No I/O, no config — orchestration lives in scrape.ts.
  */
 import { headScan, treeToMarkdownish } from './dom';
 
@@ -366,18 +365,17 @@ export function sliceSections(
 	return { outline, sections: capped, continued };
 }
 
-/** Whole-line news junk in reader output: photo credits, carousel markers,
- * video durations, relative-time chips. Prose lines are untouched. */
+/** Whole-line news junk in reader output. Prose lines are untouched. */
 const READER_JUNK_LINE_RE = [
-	// bare credits: "REUTERS/Sofiia Gatilova", "AP Photo/John Smith"
+	// "REUTERS/Sofiia Gatilova", "AP Photo/John Smith"
 	/^(?:reuters|ap photo|getty images|afp|epa)\/(?:[a-z0-9][\w.' -]{1,80})$/i,
-	// handout/file photo tags at line end: "…REUTERS/Rachel Wisniewski/File Photo"
+	// "…REUTERS/Rachel Wisniewski/File Photo"
 	/\/(?:file|handout)\s+photo\s*\.*$/i,
-	// carousel markers: "Item 1 of 15"
+	// "Item 1 of 15"
 	/^item\s+\d{1,3}\s+of\s+\d{1,3}\s*$/i,
-	// video durations: "0:48"
+	// "0:48"
 	/^\d{1,3}:\d{2}$/,
-	// relative-time chips: "* 1 hour ago", "just now", "yesterday"
+	// "* 1 hour ago", "just now"
 	/^[*\-–—]?\s*(?:just now|today|yesterday|\d+\s*(?:m|min(?:ute)?s?|hrs?|h|hours?|d|days?|w|weeks?)\s*ago\.?)\s*$/i,
 ];
 

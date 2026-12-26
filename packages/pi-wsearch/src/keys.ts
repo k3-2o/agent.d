@@ -1,7 +1,6 @@
 /**
- * Key-file management for /websearch. The dedicated wsearch/env file is the
- * only file this extension ever writes; writes are atomic and always 0600,
- * and only the target provider's lines are touched.
+ * Key-file management for /websearch: the only file this extension writes;
+ * atomic, always 0600, only the target provider's lines touched.
  */
 import { mkdirSync, readFileSync, writeFileSync, renameSync, chmodSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';

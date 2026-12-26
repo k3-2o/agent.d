@@ -1,8 +1,5 @@
-/* oxlint-disable eslint/max-depth, eslint/no-await-in-loop -- sequential network/rendering loops: order and retry state are load-bearing */
-/**
- * WebSearch + WebFetch only: the deep-research loop and its apparatus were
- * evicted on 2026-10-05; do not add a research surface or nested-LLM path.
- */
+/* oxlint-disable eslint/max-depth, eslint/no-await-in-loop -- sequential loops: order and retry state are load-bearing */
+/** WebSearch + WebFetch only: no research surface, no nested-LLM path. */
 import { Type } from 'typebox';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { Text } from '@earendil-works/pi-tui';
@@ -104,8 +101,7 @@ const FETCH_OUTPUT = Type.Object({
 	error: Type.Optional(Type.String()),
 });
 
-// Query-fluff: generic filler plus glue words whose removal rarely changes
-// intent. Stripped wholesale before any identifier-shaped token.
+// Generic filler stripped wholesale before any identifier-shaped token.
 const QUERY_FLUFF = new Set([
 	'best',
 	'top',
@@ -293,8 +289,6 @@ export function registerWebTools(pi: ExtensionAPI) {
 		},
 
 		async execute(_id, params, signal) {
-			// Abort = throw: a stale signal must never START a fetch, and an abort
-			// mid-flight must never be masked by the stale-if-error reserve below.
 			if (signal?.aborted) throw new Error(ABORT_ERROR);
 			const cfg = getConfig();
 			const res = await fetchPageWithCache(cache, params.url, {
