@@ -1,12 +1,8 @@
 /* oxlint-disable eslint/max-depth, eslint/no-await-in-loop -- sequential network/rendering loops: order and retry state are load-bearing */
-/**
- * Transport for WebFetch: UA-rotating local HTTP + the key-gated reader
- * backends. Text processing lives in scrape.ts (one-way import). SSRF: every
- * redirect hop is re-validated against the private/loopback gates on the
- * local path (see urls.isPrivateHost for the deliberate scope).
- */
+/** Local HTTP + reader backends; every redirect hop is SSRF-revalidated. */
 import { getConfig, sanitizeError } from './config';
 import { ABORT_ERROR } from './config';
+import { HttpError, UnreadablePageError } from './errors';
 import { isPrivateHost } from './urls';
 
 export type Renderer =
@@ -218,11 +214,11 @@ function decodeBody(bytes: Uint8Array, contentType: string): string {
 
 export async function readBodyBounded(res: Response, maxBytes: number): Promise<Uint8Array> {
 	const declared = Number(res.headers.get('content-length') ?? 0);
-	if (declared > maxBytes) throw new Error('page too large');
+	if (declared > maxBytes) throw new UnreadablePageError('page too large');
 	const bodyReader = res.body?.getReader();
 	if (!bodyReader) {
 		const buf = await res.arrayBuffer();
-		if (buf.byteLength > maxBytes) throw new Error('page too large');
+		if (buf.byteLength > maxBytes) throw new UnreadablePageError('page too large');
 		return new Uint8Array(buf);
 	}
 	const chunks: Uint8Array[] = [];
@@ -233,7 +229,7 @@ export async function readBodyBounded(res: Response, maxBytes: number): Promise<
 		size += value.byteLength;
 		if (size > maxBytes) {
 			await bodyReader.cancel();
-			throw new Error('page too large');
+			throw new UnreadablePageError('page too large');
 		}
 		chunks.push(value);
 	}
@@ -269,9 +265,7 @@ export async function localFetch(
 			const condHeaders: Record<string, string> = {};
 			if (validators?.etag) condHeaders['If-None-Match'] = validators.etag;
 			if (validators?.lastModified) condHeaders['If-Modified-Since'] = validators.lastModified;
-			// 'manual' + explicit per-hop re-validation: a hostile page must never
-			// aim the agent at its own machine via a Location header. Conditional
-			// headers describe the FIRST resource only, so they drop after hop 0.
+			// Manual redirects: per-hop SSRF check; conditional headers are hop-0 only.
 			let current = url;
 			let res: Response | undefined;
 			for (let hop = 0; ; hop++) {
@@ -298,15 +292,6 @@ export async function localFetch(
 				done();
 				return { body: '', contentType: '', validators: validators ?? {}, notModified: true };
 			}
-			const ct = final.headers.get('content-type') ?? '';
-			const mime = ct.split(';')[0]?.trim().toLowerCase() ?? '';
-			if (
-				!/html|xml|text/.test(mime) &&
-				!mime.includes('application/javascript') &&
-				!mime.includes('application/json')
-			) {
-				throw new Error(`not a readable page (${mime || '?'})`);
-			}
 			if (final.status === 429 && !retried429) {
 				retried429 = true;
 				await waitAbortable(parseRetryAfter(final.headers.get('retry-after')), signal);
@@ -316,10 +301,19 @@ export async function localFetch(
 			if (!final.ok) {
 				const sample = await final.text().catch(() => '');
 				if (isBotBlocked(final.status, sample) && attempt < USER_AGENTS.length - 1) continue;
-				throw new Error(`HTTP ${final.status}`);
+				throw new HttpError(final.status);
+			}
+			const ct = final.headers.get('content-type') ?? '';
+			const mime = ct.split(';')[0]?.trim().toLowerCase() ?? '';
+			if (
+				!/html|xml|text/.test(mime) &&
+				!mime.includes('application/javascript') &&
+				!mime.includes('application/json')
+			) {
+				throw new UnreadablePageError(`not a readable page (${mime || '?'})`);
 			}
 			const bytes = await readBodyBounded(final, MAX_HTML_BYTES);
-			if (bytes.byteLength === 0) throw new Error('empty body');
+			if (bytes.byteLength === 0) throw new UnreadablePageError('empty body');
 			return {
 				body: decodeBody(bytes, ct),
 				contentType: ct,
@@ -332,9 +326,10 @@ export async function localFetch(
 		} catch (e) {
 			if (signal?.aborted) throw new Error(ABORT_ERROR, { cause: e });
 			const clean = sanitizeError(e);
+			const retryableStatus = e instanceof HttpError && (e.status === 401 || e.status === 403 || e.status === 503);
 			if (
 				attempt < USER_AGENTS.length - 1 &&
-				/HTTP 40[13]|HTTP 503|cloudflare|captcha|blocked|access denied/i.test(clean)
+				(retryableStatus || /cloudflare|captcha|blocked|access denied/i.test(clean))
 			) {
 				continue;
 			}
@@ -346,13 +341,11 @@ export async function localFetch(
 	throw new Error('local fetch failed');
 }
 
-// 3xx redirect statuses; manual following must not treat these as content.
 function isRedirect(status: number): boolean {
 	return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
 }
 
-// Per-attempt timeout + pre-abort: an already-aborted signal never fires
-// abort listeners, so the request must reject immediately on its own.
+// Pre-abort: an already-aborted signal never fires listeners.
 export function withTimeout(
 	label: string,
 	ms: number,
@@ -436,8 +429,7 @@ const READERS: Record<RemoteRenderer, Reader> = {
 			markdown: md.length > MAX_HTML_BYTES ? md.slice(0, MAX_HTML_BYTES) : md,
 		};
 	}),
-	// Docs: auth is Authorization: Bearer (not body api_key); per-URL failures
-	// land in failed_results, not an error status.
+	// Tavily docs: Bearer auth; per-URL failures land in failed_results.
 	tavily: reader(READER_TIMEOUT.tavily, async (url, key, ctrl) => {
 		const d = await readJson<{
 			results?: { url?: string; title?: string; raw_content?: string }[];
@@ -462,7 +454,7 @@ const READERS: Record<RemoteRenderer, Reader> = {
 		}
 		return { title: doc.title ?? '', markdown: doc.raw_content };
 	}),
-	// Docs: /contents has no contents wrapper; text is an object, not a boolean.
+	// Exa docs: no contents wrapper; text is an object.
 	exa: reader(READER_TIMEOUT.exa, async (url, key, ctrl) => {
 		const d = await readJson<{ results?: { url?: string; title?: string; text?: string }[] }>(
 			'https://api.exa.ai/contents',

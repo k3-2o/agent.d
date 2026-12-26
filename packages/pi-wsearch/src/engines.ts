@@ -1,5 +1,6 @@
 import { getConfig, sanitizeError, type ProviderKey } from './config';
 import { ABORT_ERROR, DEFAULT_MAX_RESULTS } from './config';
+import { HttpError } from './errors';
 
 export interface SearchHit {
 	title: string;
@@ -326,15 +327,14 @@ async function request<T>(
 	const ctrl = new AbortController();
 	const t = setTimeout(() => ctrl.abort(new Error('engine timeout')), 12_000);
 	const onAbort = () => ctrl.abort(signal?.reason ?? new Error(ABORT_ERROR));
-	// An already-aborted signal never fires abort listeners: pre-abort so the
-	// fetch rejects immediately instead of running its full timeout.
+	// Pre-abort: an already-aborted signal never fires listeners.
 	if (signal?.aborted) ctrl.abort(signal?.reason ?? new Error(ABORT_ERROR));
 	else signal?.addEventListener('abort', onAbort, { once: true });
 	try {
 		const res = await fetch(url, { method: init.method, headers: init.headers, body: init.body, signal: ctrl.signal });
 		if (!res.ok) {
 			const txt = await res.text().catch(() => '');
-			throw new Error(`HTTP ${res.status}: ${txt.slice(0, 160)}`);
+			throw new HttpError(res.status, txt.slice(0, 160));
 		}
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
 		return (await res.json()) as T;
@@ -370,7 +370,8 @@ function parseEngineList(raw: string | undefined): EngineName[] | undefined {
 }
 
 const deadEngines = new Set<string>();
-const STABLE_ENGINE_ERROR = /HTTP 40[123]/;
+// stable auth/billing failures: retrying this process is pointless
+const STABLE_FAILURE_STATUSES = new Set([401, 402, 403]);
 
 export function clearDeadEngines(): void {
 	deadEngines.clear();
@@ -382,8 +383,7 @@ export async function runEngines(opts: SearchOptions): Promise<EngineOutcome[]> 
 	const selected = Object.entries(ENGINES).filter(([id, def]) => !!cfg[def.key] && (!wanted || wanted.includes(id)));
 	const chosen = selected.filter(([id]) => !deadEngines.has(id));
 	if (chosen.length === 0) {
-		// selected-but-dead means KEYS EXIST and the engines were temp-banned
-		// (stable HTTP 401/402/403): the old wording lied about the cause.
+		// selected-but-dead = keys exist, engines temp-banned (401/402/403).
 		const error =
 			selected.length > 0
 				? 'all configured engines are temporarily unavailable (HTTP 401/402/403); try again later'
@@ -401,8 +401,8 @@ export async function runEngines(opts: SearchOptions): Promise<EngineOutcome[]> 
 				hits = await def.search(cfg[def.key] as string, opts, opts.signal);
 			} catch (e) {
 				error = sanitizeError(e);
+				if (e instanceof HttpError && STABLE_FAILURE_STATUSES.has(e.status)) deadEngines.add(id);
 			}
-			if (error && STABLE_ENGINE_ERROR.test(error)) deadEngines.add(id);
 			return { engine: id, hits, error };
 		}),
 	);

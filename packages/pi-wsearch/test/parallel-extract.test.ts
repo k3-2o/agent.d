@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { resetConfigCache } from '../src/config';
 import { ABORT_ERROR } from '../src/config';
 import { remoteChain, stubReader, type Reader, type RemoteRenderer } from '../src/transport';
+import { interceptFetch, json, type FetchCall } from './helpers/fetch-stub';
 
-const savedFetch = globalThis.fetch;
 const savedSetTimeout = globalThis.setTimeout;
 const KEY = 'parallel-test-key-00000000';
 const PAGE = 'https://example.com/some-page';
@@ -15,25 +15,19 @@ const overGate = 'y'.repeat(150);
 const underGate = 'a'.repeat(99);
 let tmpDir: string | undefined;
 
-interface Call {
-	url: string;
-	init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal };
-}
+type Call = FetchCall;
 
 let calls: Call[] = [];
 let order: RemoteRenderer[] = [];
 
-function stubFetch(handler: (call: Call) => Response | Promise<Response>): void {
-	calls = [];
-	globalThis.fetch = (async (input: unknown, init?: unknown) => {
-		const call: Call = { url: String(input), init: (init ?? {}) as Call['init'] };
-		calls.push(call);
-		return handler(call);
-	}) as typeof fetch;
-}
+let installed: () => void = () => {};
 
-const json = (body: unknown, status = 200): Response =>
-	new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+function stubFetch(handler: (call: Call) => Response | Promise<Response>): void {
+	installed();
+	const intercepted = interceptFetch((call) => handler(call));
+	calls = intercepted.calls;
+	installed = intercepted.restore;
+}
 
 function abortAwareHang(): (call: Call) => Promise<Response> {
 	return (call: Call) =>
@@ -87,7 +81,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	globalThis.fetch = savedFetch;
+	installed();
 	globalThis.setTimeout = savedSetTimeout;
 	delete process.env.WSEARCH_CACHE_DIR;
 	delete process.env.WSEARCH_FETCH_CHAIN;
@@ -160,7 +154,7 @@ describe('parallel extract reader', () => {
 		stubFetch(() => json({ results: [{ url: PAGE, full_content: overGate }] }));
 		await remoteChain(new URL(PAGE), undefined, USABLE);
 		expect(calls[0]?.url).toBe('https://api.parallel.ai/v1/extract');
-		const body = JSON.parse(calls[0].init.body) as {
+		const body = JSON.parse(calls[0].init.body as string) as {
 			urls: string[];
 			advanced_settings: { full_content: { max_chars_per_result: number } };
 		};

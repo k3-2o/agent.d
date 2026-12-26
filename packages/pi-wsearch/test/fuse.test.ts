@@ -382,6 +382,19 @@ describe('fuse', () => {
 		// stuffed page alone: the SET also fails coverage, so no differential => no flag
 		expect(coverageLow([stuffed] as any, query)).toEqual([false]);
 	});
+	test('search drops engines that error or return nothing useful', async () => {
+		const outcomes = [
+			{ engine: 'dead', error: 'HTTP 500', hits: [] },
+			{ engine: 'empty', hits: [] }, // exhausted: no error, nothing useful
+			{
+				engine: 'good',
+				hits: [{ title: 'Hit', url: 'https://a.com/x', snippet: 'good' }],
+			},
+		];
+		const f = fuse(outcomes, 'q');
+		const engines = [...new Set(f.flatMap((r) => r.engines))];
+		expect(engines).toEqual(['good']); // problem engines contribute nothing and are invisible
+	});
 	test('coverageLow is empty without a query', () => {
 		expect(coverageLow([{ url: 'https://a.com/x', title: 't', snippet: 's' }] as any, '')).toEqual([]);
 	});

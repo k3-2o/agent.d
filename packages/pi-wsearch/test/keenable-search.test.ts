@@ -5,30 +5,24 @@ import { join } from 'node:path';
 import { clearDeadEngines, runEngines, type EngineOutcome } from '../src/engines';
 import { getConfig, keyOrigins, keyStatus, PROVIDERS, resetConfigCache, sanitizeError, SPECS } from '../src/config';
 import { fuse } from '../src/fuse';
+import { interceptFetch, json, type FetchCall } from './helpers/fetch-stub';
 
-const savedFetch = globalThis.fetch;
 const savedSetTimeout = globalThis.setTimeout;
 const KEY = 'keen_' + 'x'.repeat(30);
 let tmpDir: string | undefined;
 
-interface Call {
-	url: string;
-	init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal };
-}
+type Call = FetchCall;
 
 let calls: Call[] = [];
 
-function stubFetch(handler: (call: Call) => Response | Promise<Response>): void {
-	calls = [];
-	globalThis.fetch = (async (input: unknown, init?: unknown) => {
-		const call: Call = { url: String(input), init: (init ?? {}) as Call['init'] };
-		calls.push(call);
-		return handler(call);
-	}) as typeof fetch;
-}
+let installed: () => void = () => {};
 
-const json = (body: unknown, status = 200): Response =>
-	new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+function stubFetch(handler: (call: Call) => Response | Promise<Response>): void {
+	installed();
+	const intercepted = interceptFetch((call) => handler(call));
+	calls = intercepted.calls;
+	installed = intercepted.restore;
+}
 
 interface KeenableSearchBody {
 	query: string;
@@ -39,7 +33,7 @@ interface KeenableSearchBody {
 	site?: string;
 }
 
-const searchBody = (call: Call): KeenableSearchBody => JSON.parse(call.init.body) as KeenableSearchBody;
+const searchBody = (call: Call): KeenableSearchBody => JSON.parse(call.init.body as string) as KeenableSearchBody;
 
 function withKey(): void {
 	process.env.KEENABLE_API_KEY = KEY;
@@ -68,10 +62,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	globalThis.fetch = savedFetch;
+	installed();
 	globalThis.setTimeout = savedSetTimeout;
-	clearDeadEngines();
 	delete process.env.WSEARCH_CACHE_DIR;
+	delete process.env.KEENABLE_API_KEY;
 	delete process.env.TINYFISH_API_KEY;
 	if (tmpDir) rmSync(tmpDir, { recursive: true, force: true });
 	tmpDir = undefined;
