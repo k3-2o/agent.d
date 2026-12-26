@@ -11,10 +11,10 @@ import {
 	isRawText,
 	isLowQualityOutput,
 	stripDataUriImages,
-	withTimeout,
 	type RemoteDoc,
 	type Renderer,
 } from './transport';
+import { withTimeout } from './abortable';
 import {
 	cleanReaderMarkdown,
 	decodeHtmlEntities,

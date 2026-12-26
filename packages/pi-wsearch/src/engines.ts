@@ -1,5 +1,6 @@
 import { getConfig, sanitizeError, type ProviderKey } from './config';
-import { ABORT_ERROR, DEFAULT_MAX_RESULTS } from './config';
+import { DEFAULT_MAX_RESULTS } from './config';
+import { withTimeout } from './abortable';
 import { HttpError } from './errors';
 
 export interface SearchHit {
@@ -324,12 +325,7 @@ async function request<T>(
 	init: { method: string; headers: Record<string, string>; body?: string },
 	signal?: AbortSignal,
 ): Promise<T> {
-	const ctrl = new AbortController();
-	const t = setTimeout(() => ctrl.abort(new Error('engine timeout')), 12_000);
-	const onAbort = () => ctrl.abort(signal?.reason ?? new Error(ABORT_ERROR));
-	// Pre-abort: an already-aborted signal never fires listeners.
-	if (signal?.aborted) ctrl.abort(signal?.reason ?? new Error(ABORT_ERROR));
-	else signal?.addEventListener('abort', onAbort, { once: true });
+	const { ctrl, done } = withTimeout('engine timeout', 12_000, signal);
 	try {
 		const res = await fetch(url, { method: init.method, headers: init.headers, body: init.body, signal: ctrl.signal });
 		if (!res.ok) {
@@ -339,8 +335,7 @@ async function request<T>(
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
 		return (await res.json()) as T;
 	} finally {
-		clearTimeout(t);
-		signal?.removeEventListener('abort', onAbort);
+		done();
 	}
 }
 

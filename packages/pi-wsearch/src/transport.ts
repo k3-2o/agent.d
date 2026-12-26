@@ -2,6 +2,7 @@
 /** Local HTTP + reader backends; every redirect hop is SSRF-revalidated. */
 import { getConfig, sanitizeError } from './config';
 import { ABORT_ERROR } from './config';
+import { waitAbortable, withTimeout } from './abortable';
 import { HttpError, UnreadablePageError } from './errors';
 import { isPrivateHost } from './urls';
 
@@ -122,22 +123,6 @@ function parseRetryAfter(value: string | null): number {
 	const date = Date.parse(value);
 	if (!Number.isNaN(date)) return Math.min(Math.max(date - Date.now(), 0), RETRY_AFTER_MAX_MS);
 	return 1_000;
-}
-
-function waitAbortable(ms: number, signal?: AbortSignal): Promise<void> {
-	// oxlint-disable-next-line typescript/consistent-return -- promise executor resolves/rejects on all paths
-	return new Promise((resolve, reject) => {
-		if (signal?.aborted) return reject(new Error(ABORT_ERROR));
-		const onAbort = () => {
-			clearTimeout(t);
-			reject(new Error(ABORT_ERROR));
-		};
-		const t = setTimeout(() => {
-			signal?.removeEventListener('abort', onAbort);
-			resolve();
-		}, ms);
-		signal?.addEventListener('abort', onAbort, { once: true });
-	});
 }
 
 const MOJIBAKE_RE = /[ÃÂâ€œâ€ â€™Ã©Ã¼ï¬Åˆ]{2,}|â€[˜›”˜]/g;
@@ -343,26 +328,6 @@ export async function localFetch(
 
 function isRedirect(status: number): boolean {
 	return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
-}
-
-// Pre-abort: an already-aborted signal never fires listeners.
-export function withTimeout(
-	label: string,
-	ms: number,
-	signal?: AbortSignal,
-): { ctrl: AbortController; done: () => void } {
-	const ctrl = new AbortController();
-	const t = setTimeout(() => ctrl.abort(new Error(`${label} timeout`)), ms);
-	const onAbort = () => ctrl.abort(signal?.reason ?? new Error(ABORT_ERROR));
-	if (signal?.aborted) ctrl.abort(signal?.reason ?? new Error(ABORT_ERROR));
-	else signal?.addEventListener('abort', onAbort, { once: true });
-	return {
-		ctrl,
-		done: () => {
-			clearTimeout(t);
-			signal?.removeEventListener('abort', onAbort);
-		},
-	};
 }
 
 async function readJson<T>(
