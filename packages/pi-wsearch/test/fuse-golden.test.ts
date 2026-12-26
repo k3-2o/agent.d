@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { fuse, type EngineOutcome } from '../src/fuse';
+import { fuse } from '../src/fuse';
+import type { EngineOutcome } from '../src/engines';
 
 const mkOutcome = (engine: string, urls: string[]): EngineOutcome => ({
 	engine,

@@ -2,8 +2,6 @@
 import type { EngineOutcome, SearchHit } from './engines';
 import { isJunk, normalizeUrl, hostOf } from './urls';
 
-export type { EngineOutcome } from './engines';
-
 export interface FusedHit extends SearchHit {
 	engines: string[];
 	/** Per-engine rank of this hit: {serper: 1} = serper ranked it #1. */
