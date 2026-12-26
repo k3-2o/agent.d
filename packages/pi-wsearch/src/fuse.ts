@@ -11,124 +11,15 @@ export interface FusedHit extends SearchHit {
 }
 
 const RRF_K = 60;
-const STOPWORDS = new Set([
-	'a',
-	'an',
-	'the',
-	'and',
-	'or',
-	'but',
-	'nor',
-	'for',
-	'so',
-	'yet',
-	'of',
-	'to',
-	'in',
-	'on',
-	'at',
-	'by',
-	'with',
-	'from',
-	'as',
-	'is',
-	'are',
-	'was',
-	'were',
-	'be',
-	'been',
-	'being',
-	'it',
-	'its',
-	'this',
-	'that',
-	'these',
-	'those',
-	'how',
-	'what',
-	'why',
-	'when',
-	'where',
-	'which',
-	'who',
-	'whom',
-	'do',
-	'does',
-	'did',
-	'can',
-	'could',
-	'should',
-	'would',
-	'may',
-	'might',
-	'must',
-	'not',
-	'no',
-	'yes',
-	'about',
-	'into',
-	'over',
-	'up',
-	'down',
-	'out',
-	'off',
-	'than',
-	'then',
-	'now',
-	'too',
-	'very',
-	'get',
-	'use',
-	'using',
-	'vs',
-	'versus',
-	'best',
-	'top',
-	'list',
-	'your',
-	'our',
-	'their',
-	'they',
-	'he',
-	'she',
-	'we',
-	'you',
-	'i',
-	'have',
-	'has',
-	'had',
-	'there',
-	'here',
-	'all',
-	'any',
-	'each',
-	'some',
-	'more',
-	'most',
-	'only',
-	'also',
-	'just',
-	's',
-	't',
-]);
 
-function queryTerms(query: string): string[] {
-	const terms: string[] = [];
-	for (const w of query.toLowerCase().split(/[^a-z0-9]+/)) {
-		if (w.length < 3 || STOPWORDS.has(w)) continue;
-		terms.push(w);
-	}
-	return [...new Set(terms)].slice(0, 6);
-}
-
-function termIn(term: string, text: string): boolean {
-	let i = text.indexOf(term);
-	for (; i >= 0; i = text.indexOf(term, i + 1)) {
-		const before = i === 0 ? ' ' : text[i - 1];
-		const after = i + term.length >= text.length ? ' ' : text[i + term.length];
-		if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) return true;
-	}
-	return false;
+/** Coverage: IDF over the result set itself — no stopword list, any language. */
+function tokenize(text: string): Set<string> {
+	return new Set(
+		text
+			.toLowerCase()
+			.split(/[^a-z0-9]+/)
+			.filter(Boolean),
+	);
 }
 
 function normTitle(s: string): string {
@@ -176,7 +67,6 @@ function collapseNearDuplicates(fused: FusedHit[]): { kept: FusedHit[] } {
 				if (!cur || r.rank < cur.rank) best.set(r.engine, r);
 			}
 			twin.engineRanks = [...best.values()];
-			// pooled ranks change the RRF sum: recompute, don't stay stale
 			twin.rrfScore = twin.engineRanks.reduce((s, r) => s + 1 / (RRF_K + r.rank), 0);
 			if (h.snippet.length > twin.snippet.length) twin.snippet = h.snippet;
 			if (h.title.length > twin.title.length && !twin.title.includes(h.title)) twin.title = h.title;
@@ -188,14 +78,19 @@ function collapseNearDuplicates(fused: FusedHit[]): { kept: FusedHit[] } {
 }
 
 export function queryTermCoverage(hits: { title: string; snippet: string }[], query: string): number {
-	const terms = queryTerms(query);
-	if (!terms.length) return 1;
-	let matched = 0;
-	for (const t of terms) {
-		const found = hits.some((h) => termIn(t, h.title.toLowerCase()) || termIn(t, h.snippet.toLowerCase()));
-		if (found) matched += 1;
-	}
-	return matched / terms.length;
+	if (!hits.length) return 0;
+	const queryTerms = [...tokenize(query)].filter((t) => t.length >= 3).slice(0, 6);
+	if (!queryTerms.length) return 1;
+	const hitTokens = hits.map((h) => tokenize(`${h.title} ${h.snippet}`));
+	// absent term = df 0 = full weight: missing a common term is damning
+	const idf = (t: string) => {
+		const df = hitTokens.filter((tk) => tk.has(t)).length;
+		return Math.log(1 + hits.length / (1 + df));
+	};
+	const total = queryTerms.reduce((s, t) => s + idf(t), 0);
+	if (total === 0) return 0;
+	const covered = queryTerms.reduce((s, t) => (hitTokens.some((tk) => tk.has(t)) ? s + idf(t) : s), 0);
+	return covered / total;
 }
 
 const COVERAGE_LOW_THRESHOLD = 0.5;

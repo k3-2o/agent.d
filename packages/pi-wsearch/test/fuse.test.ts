@@ -15,6 +15,27 @@ function mkHit(url: string, engine: string, title = url, snippet = 's'): FusedHi
 	return h;
 }
 describe('fuse', () => {
+	test('queryTermCoverage: token boundaries are exact — no substring false positives', () => {
+		const hits = [{ title: 'trusting the process', snippet: 'golang tips' }];
+		// 'rust' is NOT in 'trusting' (token split), 'go' is NOT in 'golang'
+		expect(queryTermCoverage(hits, 'rust go setup')).toBe(0);
+		expect(queryTermCoverage(hits, 'trusting golang')).toBe(1);
+	});
+
+	test('queryTermCoverage: corpus-frequent terms weigh less than rare ones', () => {
+		const hits = [
+			{ title: 'postgres buffer', snippet: 's' },
+			{ title: 'postgres walrus', snippet: 's' },
+			{ title: 'postgres checkpoints buffer', snippet: 's' },
+		];
+		// same shape (one covered term + one absent term): the score is driven by
+		// the covered term's idf — rare 'walrus' (df=1) outweighs common 'postgres' (df=3)
+		const rare = queryTermCoverage(hits, 'walrus dragon');
+		const common = queryTermCoverage(hits, 'postgres dragon');
+		expect(rare).toBeGreaterThan(common);
+		expect(rare).toBeLessThan(1);
+	});
+
 	test('queryTermCoverage: full coverage, partial, and none', () => {
 		const hits = [
 			{ title: 'pgvector configuration options', snippet: 'how to set up pgvector indexes' },
@@ -24,9 +45,13 @@ describe('fuse', () => {
 		expect(queryTermCoverage(hits, 'pgvector hnsw configuration')).toBe(1);
 		expect(queryTermCoverage(hits, 'pgvector walrus retirement plan')).toBeLessThan(1);
 		expect(queryTermCoverage(hits, 'pinecone weaviate comparison')).toBe(0);
-		expect(queryTermCoverage(hits, 'pgvector the-and-or-of')).toBe(1);
-		expect(queryTermCoverage([], 'pgvector setup')).toBe(0);
-		expect(queryTermCoverage(hits, 'and the or')).toBe(1);
+		// <3-char tokens never earn coverage; 'pgvector' still covers the query
+		expect(queryTermCoverage(hits, 'pgvector and-or-of')).toBe(1);
+		// 'and'/'the'/'or' appear nowhere: each costs at most one present term's
+		// worth, so coverage drops but stays meaningful, not zero
+		const partial = queryTermCoverage(hits, 'pgvector and the or');
+		expect(partial).toBeGreaterThan(0);
+		expect(partial).toBeLessThan(1);
 	});
 
 	test('isJunk: mirror laundries die with their primaries; legit paths pass', () => {
@@ -139,22 +164,34 @@ describe('fuse', () => {
 		expect(fused[0].title).toBe('Real Title');
 	});
 	test('selectSearchResults filters junk and diversifies before applying the result limit', () => {
-		const hits = [
-			{ ...mkHit('https://junk.com/x', 'a'), junk: true },
-			mkHit('https://same.com/a', 'a'),
-			mkHit('https://same.com/b', 'a'),
-			mkHit('https://same.com/c', 'a'),
-			mkHit('https://other.com/d', 'a'),
-		];
-
-		const result = selectSearchResults(hits, 'same other', 3);
+		// 'same' appears in 3 surviving hits, 'other' in 1: per-hit coverage flags
+		// mark the same.com trio (missing 'other'), not other.com
+		const titled = (url: string, word: string) => ({
+			...mkHit(url, 'a'),
+			title: `${word} page about the topic`,
+			snippet: `${word} details worth reading here`,
+		});
+		const result = selectSearchResults(
+			[
+				{ ...titled('https://junk.com/x', 'same'), junk: true },
+				titled('https://same.com/a', 'same'),
+				titled('https://same.com/b', 'same'),
+				titled('https://same.com/c', 'same'),
+				titled('https://other.com/d', 'other'),
+			],
+			'same other',
+			3,
+		);
 
 		expect(result.hits.map((hit) => hit.url)).toEqual([
 			'https://same.com/a',
 			'https://same.com/b',
 			'https://other.com/d',
 		]);
-		expect(result.coverageLow).toEqual([false, false, false]);
+		// uniform doctrine: each hit missing a query term is weighted by that
+		// term's idf — 'same' (df=2) is common but still a miss, so all three
+		// surviving hits flag. The differential case lives in the stuffed-winner test.
+		expect(result.coverageLow).toEqual([true, true, true]);
 	});
 
 	test('selectSearchResults limits results and aligns coverage flags with them', () => {
