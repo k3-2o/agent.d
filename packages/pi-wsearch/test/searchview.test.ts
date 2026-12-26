@@ -35,7 +35,7 @@ describe('buildSearchText layout', () => {
 			enginesUsed: ['serper', 'exa'],
 			errored: [],
 		});
-		expect(text.split('\n')[0]).toBe('2 engines [serper, exa]');
+		expect(text.split('\n')[0]).toBe('engines ✓ serper ✓ exa');
 		expect(text).not.toContain('"');
 		expect(text).not.toContain('—');
 		expect(text).not.toContain('–');
@@ -67,7 +67,7 @@ describe('buildSearchText layout', () => {
 			errored: [{ engine: 'tavily', error: 'HTTP 432: {"detail":{"error":"This request exceeds your plan' }],
 		});
 		const lines = text.split('\n');
-		expect(lines[0]).toBe('2 engines [a, b] ⚠ 432: tavily');
+		expect(lines[0]).toBe('engines ✓ a ✓ b ✗ tavily:432');
 		expect(lines[2]).toMatch(/^## 1\./);
 	});
 
@@ -77,7 +77,7 @@ describe('buildSearchText layout', () => {
 			enginesUsed: ['a', 'b'],
 			errored: [{ engine: 'b', error: '401 invalid key (long tail that gets cut)' }],
 		});
-		expect(text.split('\n')[0]).toMatch(/^2 engines \[a, b\] ⚠ b: 401 invalid key/);
+		expect(text.split('\n')[0]).toMatch(/^engines ✓ a ✗ b: 401 invalid key/);
 	});
 
 	test('multiple failures stay inline on the one header line', () => {
@@ -89,7 +89,7 @@ describe('buildSearchText layout', () => {
 				{ engine: 'serper', error: 'HTTP 401: nope' },
 			],
 		});
-		expect(text.split('\n')[0]).toBe('1 engine [a] ⚠ 432: tavily · 401: serper');
+		expect(text.split('\n')[0]).toBe('engines ✓ a ✗ tavily:432 ✗ serper:401');
 	});
 
 	test('retry note sits on the header with a middle dot', () => {
@@ -99,7 +99,7 @@ describe('buildSearchText layout', () => {
 			errored: [],
 			retryNote: 'retried as "p"',
 		});
-		expect(text.startsWith('1 engine [a] · retried as "p"')).toBe(true);
+		expect(text.startsWith('engines ✓ a · retried as "p"')).toBe(true);
 	});
 
 	test('no results: fatal error vs broaden-the-query', () => {

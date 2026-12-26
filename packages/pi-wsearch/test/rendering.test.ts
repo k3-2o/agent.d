@@ -215,9 +215,9 @@ describe('WebFetch result rendering', () => {
 		expect(lines.some((l) => l.includes('\u001b[3m'))).toBe(true); // outline index italic
 	});
 
-	test('search header lines render dim, warnings inline', () => {
+	test('search engine-status line renders dim', () => {
 		const web = tools().WebSearch;
-		const lines = render(web, '2 engines [a, b] ⚠ 432: tavily\n', true, 60);
+		const lines = render(web, 'engines ✓ a ✓ b ✗ tavily:432\n', true, 60);
 		expect(anyContain(lines, DIM)).toBe(true);
 	});
 });

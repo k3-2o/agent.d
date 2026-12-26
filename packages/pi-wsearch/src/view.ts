@@ -102,27 +102,29 @@ function chapterTitle(r: FusedHit): string {
 	return fmtSnippet(cleanTitle(r.title, hostOf(r.url)), CHAPTER_TITLE_MAX) || r.url;
 }
 
-function compactWarn(e: ErroredEngine): string {
-	const status = /HTTP\s+(\d{3})/i.exec(e.error)?.[1];
-	return status ? `${status}: ${e.engine}` : `${e.engine}: ${e.error.slice(0, ERROR_SNIP)}`;
-}
-
 export type WrappedKind = 'chapter';
 
 export function wrappedLineKind(plain: string): WrappedKind | undefined {
 	return /^ {6,}\S/.test(plain) ? 'chapter' : undefined;
 }
 
+function statusLine(v: SearchView): string {
+	const failed = new Set(v.errored.map((e) => e.engine));
+	const ok = v.enginesUsed.filter((e) => !failed.has(e)).map((e) => `✓ ${e}`);
+	const bad = v.errored.map((e) => {
+		const status = /HTTP\s+(\d{3})/i.exec(e.error)?.[1];
+		return status ? `✗ ${e.engine}:${status}` : `✗ ${e.engine}: ${e.error.slice(0, ERROR_SNIP)}`;
+	});
+	return `engines ${[...ok, ...bad].join(' ')}`;
+}
+
 export function buildSearchText(v: SearchView, wrapWidth?: number): string {
 	const width = Math.max(40, Math.min(MAX_WRAP, wrapWidth ?? DEFAULT_WRAP));
-	const engineWord = v.enginesUsed.length === 1 ? 'engine' : 'engines';
 	if (!v.hits.length) {
 		return v.fatal ? `No results: ${v.fatal.error}\n` : `No results. Broaden the query.\n`;
 	}
-	let text = `${v.enginesUsed.length} ${engineWord} [${v.enginesUsed.join(', ')}]`;
+	let text = statusLine(v);
 	if (v.retryNote) text += ` · ${v.retryNote}`;
-	const warns = v.errored.map(compactWarn);
-	if (warns.length) text += ` ⚠ ${warns.join(' · ')}`;
 	text += '\n';
 	v.hits.forEach((r, i) => {
 		const title = chapterTitle(r);
