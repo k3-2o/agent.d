@@ -9,6 +9,19 @@ import {
 } from '../src/text';
 
 describe('text pipeline', () => {
+	test('extractHtml drops page front-matter blocks (title:/description:/published: lines)', () => {
+		const { text } = extractHtml(
+			`<html><body>` +
+				`<div>title: "AI Research Breakthroughs: December 2026 - RACR Blog"</div>` +
+				`<div>description: "AI research breakthroughs, December 2026: the papers"</div>` +
+				`<div>published: "Dec 27, 2026, 11:17 AM UTC"</div>` +
+				`<h2>Real Section</h2><p>actual body content here</p></body></html>`,
+		);
+		expect(text).toContain('Real Section');
+		expect(text).not.toContain('title: "');
+		expect(text).not.toContain('description: "');
+		expect(text).not.toContain('published: "');
+	});
 	test('extractHtml falls back to the raw walk when Readability finds no article', () => {
 		const { text } = extractHtml('<div><p>one lone paragraph, too thin for an article</p></div>');
 		expect(text).toContain('one lone paragraph');

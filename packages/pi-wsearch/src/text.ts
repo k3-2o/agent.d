@@ -23,6 +23,8 @@ const PAYWALL_META_RE =
 
 const NAV_BULLET_MAX = 25;
 
+const FRONT_MATTER_LINE_RE = /^(?:title|description|published|author|date|updated|tags|categories):\s*\S/i;
+
 function hasNavLikeList(html: string): boolean {
 	const { document } = parseHTML(html);
 	const lists = [...document.querySelectorAll('ul, ol')];
@@ -75,6 +77,7 @@ export function extractHtml(html: string): {
 		.map((l) => l.trim())
 		.filter((l) => l.length > 0 && !/^•\s*$/.test(l))
 		.filter((l) => !(listIsNav && /^•\s/.test(l) && l.length <= NAV_BULLET_MAX))
+		.filter((l) => !FRONT_MATTER_LINE_RE.test(l))
 		.filter((l) => !/^#{1,6}\s*$/.test(l))
 		.map((l) => (/^[-*•]\s{2,}/.test(l) ? l.replace(/^[-*•]\s+/, '').replace(/\s{2,}/g, ' ') : l));
 	const out: string[] = [];
