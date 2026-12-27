@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { validateToolArguments } from '@earendil-works/pi-ai';
 import { scrape } from '../src/scrape';
+import { resetConfigCache } from '../src/config';
 import { stubReader, localFetch, type Reader } from '../src/transport';
 import { FETCH_PARAMS } from '../src/tools';
 import { startTestServer, type TestServer } from './helpers/server';
@@ -249,6 +250,8 @@ describe('scrape', () => {
 				markdown: '# Walled Doc\n\n' + 'Readable reader markdown for the wall fallthrough path. '.repeat(4),
 			}),
 		};
+		process.env.WSEARCH_FETCH_CHAIN = 'jina';
+		resetConfigCache();
 		const restore = stubReader('jina', ok);
 		try {
 			const res = await scrape(`http://127.0.0.1:${port()}/walled`, { allowPrivate, render: 'auto' });
@@ -259,6 +262,8 @@ describe('scrape', () => {
 			expect(res.text).toContain('Readable reader markdown');
 		} finally {
 			restore();
+			delete process.env.WSEARCH_FETCH_CHAIN;
+			resetConfigCache();
 		}
 	});
 
