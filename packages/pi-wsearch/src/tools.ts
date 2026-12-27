@@ -95,6 +95,7 @@ const FETCH_OUTPUT = Type.Object({
 });
 
 // Generic filler stripped wholesale before any identifier-shaped token.
+
 const QUERY_FLUFF = new Set([
 	'best',
 	'top',
@@ -149,23 +150,50 @@ const QUERY_FLUFF = new Set([
 	'2026',
 ]);
 
-function dropRarestTerm(query: string): string {
-	const words = query.split(/\s+/).filter((w) => w && !/^(?:site|inurl|intitle|filetype):/i.test(w));
-	if (words.length < 2) return '';
-	const kept = words.filter((w) => !QUERY_FLUFF.has(w.toLowerCase()));
-	if (kept.length === words.length || kept.length < 2) return '';
-	return kept.join(' ');
-}
+const MIN_QUERY_WORDS = 2;
 
-const QUERY_OPERATORS_RE = /(?:^|\s)(?:site:|intitle:|inurl:|filetype:|-"|"[^"]+"|(?:^|\s)-\w+)/i;
-
-export function relaxQuery(query: string): string {
-	if (!QUERY_OPERATORS_RE.test(query)) return dropRarestTerm(query);
-	const stripped = query
-		.replace(/(?:^|\s)(?:site:\S+|intitle:\S+|inurl:\S+|filetype:\S+)|"[^"]*"|(?:^|\s)-\w+/gi, ' ')
+function stripOperators(query: string): { body: string; operators: string[] } {
+	const operators: string[] = [];
+	const body = query
+		.replace(/(?:^|\s)(?:site:\S+|intitle:\S+|inurl:\S+|filetype:\S+)|"[^"]*"|(?:^|\s)-\w+/gi, (m) => {
+			operators.push(m.trim());
+			return ' ';
+		})
 		.replace(/\s{2,}/g, ' ')
 		.trim();
-	return stripped && stripped !== query ? stripped : dropRarestTerm(query);
+	return { body, operators };
+}
+
+function words(text: string): string[] {
+	return text.split(/\s+/).filter(Boolean);
+}
+
+/** Drop the first query word that never appears in the result corpus; no corpus → drop the last word. */
+function isIdentifier(word: string): boolean {
+	return word.length > 10 || /\d/.test(word) || /^\w+[.-]\w+$/.test(word);
+}
+
+export function relaxQuery(query: string, corpus = ''): string {
+	const { body } = stripOperators(query);
+	const w = words(body);
+	if (w.length < MIN_QUERY_WORDS) return '';
+	if (!corpus) {
+		const droppable = w.filter((word) => !isIdentifier(word) && QUERY_FLUFF.has(word.toLowerCase()));
+		const victim = droppable[0];
+		if (!victim || w.length <= MIN_QUERY_WORDS) return '';
+		return w.filter((word) => word !== victim).join(' ');
+	}
+	const haystack = corpus.toLowerCase();
+	const absent = w.filter((word) => !haystack.includes(word.toLowerCase()));
+	if (!absent.length || w.length <= MIN_QUERY_WORDS) return '';
+	return body
+		.replace(new RegExp(`\\b${escapeRe(absent[0])}\\b`), '')
+		.replace(/\s{2,}/g, ' ')
+		.trim();
+}
+
+function escapeRe(s: string): string {
+	return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 export function registerWebTools(pi: ExtensionAPI) {
@@ -210,7 +238,7 @@ export function registerWebTools(pi: ExtensionAPI) {
 			let retryNote = '';
 			let retryOutcomesRef: typeof outcomes | undefined;
 			if (!selection.hits.length && !signal?.aborted) {
-				const relaxed = relaxQuery(params.query);
+				const relaxed = relaxQuery(params.query, fused.map((r) => `${r.title} ${r.snippet}`).join(' '));
 				if (relaxed && relaxed !== params.query) {
 					const retryOutcomes = await runEngines({ query: relaxed, maxResults, signal });
 					retryOutcomesRef = retryOutcomes;
