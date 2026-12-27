@@ -5,7 +5,6 @@ import { hostOf } from './urls';
 
 const SNIPPET_MAX = 240;
 const CHAPTER_TITLE_MAX = 100;
-const ERROR_SNIP = 40;
 const DEFAULT_WRAP = 100;
 const MAX_WRAP = 240;
 
@@ -103,13 +102,23 @@ function chapterTitle(r: FusedHit): string {
 	return fmtSnippet(cleanTitle(r.title, hostOf(r.url)), CHAPTER_TITLE_MAX) || r.url;
 }
 
+const ENGINE_ERROR_TAGS: [RegExp, string][] = [
+	[/aborted/i, 'abort'],
+	[/timeout/i, 'timeout'],
+	[/fetch failed|ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ssl|certificate|socket/i, 'net'],
+	[/unexpected token|json|parse/i, 'parse'],
+];
+
+function classifyEngineError(error: string): string {
+	const status = /HTTP\s+(\d{3})/i.exec(error)?.[1] ?? /^\s*(\d{3})\s/.exec(error)?.[1];
+	if (status) return status;
+	return ENGINE_ERROR_TAGS.find(([re]) => re.test(error))?.[1] ?? 'err';
+}
+
 function statusLine(v: SearchView): string {
 	const failed = new Set(v.errored.map((e) => e.engine));
 	const ok = v.enginesUsed.filter((e) => !failed.has(e)).map((e) => `✓ ${e}`);
-	const bad = v.errored.map((e) => {
-		const status = /HTTP\s+(\d{3})/i.exec(e.error)?.[1];
-		return status ? `✗ ${e.engine}:${status}` : `✗ ${e.engine}: ${e.error.slice(0, ERROR_SNIP)}`;
-	});
+	const bad = v.errored.map((e) => `✗ ${e.engine}:${classifyEngineError(e.error)}`);
 	return `engines ${[...ok, ...bad].join(' ')}`;
 }
 

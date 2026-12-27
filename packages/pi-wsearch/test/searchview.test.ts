@@ -85,13 +85,23 @@ describe('buildSearchText layout', () => {
 		expect(lines[2]).toMatch(/^## 1\./);
 	});
 
-	test('engine failure without a status falls back to engine: message', () => {
+	test('engine failure without a status gets a compact tag, raw detail stays in structuredContent', () => {
 		const text = buildSearchText({
 			hits: [hit('https://a.example/', 'A')],
-			enginesUsed: ['a', 'b'],
-			errored: [{ engine: 'b', error: '401 invalid key (long tail that gets cut)' }],
+			enginesUsed: ['a', 'b', 'c', 'd', 'e'],
+			errored: [
+				{ engine: 'b', error: '401 invalid key (long tail that gets cut)' },
+				{ engine: 'c', error: 'TypeError: fetch failed' },
+				{ engine: 'd', error: 'engine timeout timeout' },
+				{ engine: 'e', error: 'SyntaxError: Unexpected token < in JSON' },
+			],
 		});
-		expect(text.split('\n')[0]).toMatch(/^engines ✓ a ✗ b: 401 invalid key/);
+		const line = text.split('\n')[0];
+		expect(line).toContain('✗ b:401');
+		expect(line).toContain('✗ c:net');
+		expect(line).toContain('✗ d:timeout');
+		expect(line).toContain('✗ e:parse');
+		expect(line).not.toContain('invalid key');
 	});
 
 	test('multiple failures stay inline on the one header line', () => {
