@@ -12,14 +12,7 @@ import { runEngines, type EngineOutcome } from './engines';
 import { fuse, queryTermCoverage, selectSearchResults } from './fuse';
 import { buildSearchText } from './view';
 
-import {
-	colorizedResult,
-	italicizeIndices,
-	resultText,
-	terminalWrapWidth,
-	ToolCallText,
-	WrappedSearchText,
-} from './render';
+import { colorizedResult, resultText, terminalWrapWidth, ToolCallText, WrappedSearchText } from './render';
 import { fetchPageWithCache, makeFetchResult } from './fetch';
 import { handleLogin, handleLogout, websearchStatusLine } from './login';
 
@@ -300,8 +293,7 @@ export function registerWebTools(pi: ExtensionAPI) {
 		},
 		renderResult(result, options, theme) {
 			if (!options.expanded) return new Text('', 0, 0);
-			const raw = italicizeIndices(resultText(result), theme);
-			return new Text(colorizedResult(raw, theme), 0, 0);
+			return new Text(colorizedResult(resultText(result), theme), 0, 0);
 		},
 	});
 }

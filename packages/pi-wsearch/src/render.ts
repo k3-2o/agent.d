@@ -2,12 +2,6 @@ import type { Theme } from '@earendil-works/pi-coding-agent';
 import { type Component, visibleWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
 import { wrapAll } from './view';
 
-export function italicizeIndices(text: string, theme: Theme): string {
-	return text
-		.replace(/^(indices - 0 - \d+ sections?)$/gm, (m) => theme.italic(m))
-		.replace(/^- \*(\d+)\* /gm, (_, n: string) => `- ${theme.italic(n)} `);
-}
-
 const ANSI_SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 const DEFAULT_WRAP_COLS = 90;
@@ -45,7 +39,7 @@ export class WrappedSearchText implements Component {
 	render(width: number): string[] {
 		const colored = wrapAll(this.raw, Math.max(40, width))
 			.split('\n')
-			.map((line) => colorLine(line, this.theme))
+			.map((line) => colorLine(line, this.theme, 'search'))
 			.join('\n');
 		return replaceTabs(colored).split('\n');
 	}
@@ -60,7 +54,9 @@ function colorEnginesLine(l: string, theme: Theme): string {
 		.join('');
 }
 
-function colorLine(l: string, theme: Theme): string {
+export type RenderVariant = 'search' | 'fetch';
+
+function colorLine(l: string, theme: Theme, variant: RenderVariant): string {
 	const plain = l.replace(ANSI_SGR, '');
 	if (
 		plain.includes('…[section truncated') ||
@@ -71,18 +67,20 @@ function colorLine(l: string, theme: Theme): string {
 		return theme.fg('warning', l);
 	if (plain.startsWith('engines ')) return colorEnginesLine(l, theme);
 	if (plain.startsWith('No results')) return theme.fg('warning', l);
-	if (/^ {6,}\S/.test(plain) || plain.startsWith('## ')) return theme.bold(l);
-	if (/^ {6,}\S/.test(plain) || plain.startsWith('## ')) return theme.bold(l);
+	if (variant === 'search' && (/^ {6,}\S/.test(plain) || plain.startsWith('## '))) return theme.bold(l);
+	if (variant === 'fetch' && (plain.startsWith('## ') || /^ {6,}\S/.test(plain))) return theme.fg('accent', l);
+	if (variant === 'fetch' && /^- \d+ /.test(plain)) return theme.fg('dim', theme.italic(l));
+	if (variant === 'fetch' && plain.startsWith('indices - ')) return theme.fg('dim', theme.italic(l));
 	if (plain.startsWith('- ')) return theme.fg('dim', l);
 	if (plain.startsWith('[rendered via')) return theme.fg('muted', l);
 	if (/^\s{3}\S/.test(plain)) return theme.fg('muted', l);
 	return l;
 }
 
-export function colorizedResult(text: string, theme: Theme): string {
+export function colorizedResult(text: string, theme: Theme, variant: RenderVariant = 'fetch'): string {
 	return text
 		.split('\n')
-		.map((l) => colorLine(l, theme))
+		.map((l) => colorLine(l, theme, variant))
 		.join('\n');
 }
 

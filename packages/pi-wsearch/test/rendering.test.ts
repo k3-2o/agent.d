@@ -153,7 +153,7 @@ describe('WebSearch result rendering', () => {
 		);
 		const lines = render(WebSearch, raw, true);
 		const content = contentLines(lines);
-		// a ## chapter header renders bold
+		// a ## chapter header renders bold (search variant)
 		expect(content.some((l) => strip(l).startsWith('## ') && l.includes('\u001b[1m'))).toBe(true);
 		expect(content.some((l) => /^\s*\d+\. /.test(strip(l)))).toBe(false);
 		expect(content.some((l) => !l.includes(DIM))).toBe(true);
@@ -188,6 +188,26 @@ describe('WebFetch call rendering', () => {
 describe('WebFetch result rendering', () => {
 	const { WebFetch } = tools();
 
+	test('indices block renders uniform dim italic: no stacking, no muted, no asterisk markers', () => {
+		const raw = [
+			'# Page Title',
+			'indices - 0 - 1 sections',
+			'- 0 Intro section heading',
+			'## [0] Intro section heading',
+			'some body text',
+		].join('\n');
+		const lines = render(WebFetch, raw, true, 60);
+		const header = lines.find((l) => strip(l).startsWith('indices -'));
+		const bullet = lines.find((l) => strip(l).startsWith('- 0 '));
+		for (const l of [header!, bullet!]) {
+			expect(l).toContain('\u001b[2m');
+			expect(l).toContain('\u001b[3m');
+			expect(l).not.toContain('\u001b[90m');
+			expect(l).not.toContain('\u001b[31m');
+		}
+		expect(strip(bullet!).trimEnd()).toBe('- 0 Intro section heading');
+	});
+
 	test('collapsed output is empty and expansion shows full formatted output', () => {
 		const raw = [
 			'# Page Title',
@@ -206,22 +226,31 @@ describe('WebFetch result rendering', () => {
 		expect(expanded.length).toBeGreaterThan(7);
 	});
 
-	test('expanded output keeps colorizedResult styling (accent headings, italic outline indices)', () => {
+	test('expanded output keeps colorizedResult styling (accent headings, dim italic indices block)', () => {
 		const raw = [
 			'# Page Title',
 			'indices - 0 - 1 sections',
-			'- *0* Intro section heading',
+			'- 0 Intro section heading',
 			'## [0] Intro section heading',
 			'some body text',
 		].join('\n');
 		const lines = render(WebFetch, raw, true, 60);
-		expect(anyContain(lines, '\u001b[1m')).toBe(true); // ## [n] heading bold
-		expect(anyContain(lines, ACCENT)).toBe(false);
-		expect(anyContain(lines, DIM)).toBe(true); // - *n* index dim per colorLine
-		expect(lines.some((l) => l.includes('\u001b[3m'))).toBe(true); // outline index italic
+		expect(anyContain(lines, '\u001b[31m')).toBe(true); // ## [n] heading accent via colorLine
+		expect(anyContain(lines, '\u001b[2m')).toBe(true); // indices block dim
+		expect(lines.some((l) => l.includes('\u001b[3m'))).toBe(true); // indices block italic
 	});
 
-	test('search headline renders bold without accent', () => {
+	test('fetch headers stay accent while search headlines go bold — same shape, different contract', () => {
+		const web = tools().WebSearch;
+		const fetch = tools().WebFetch;
+		const searchLines = render(web, '## 1. Some Title\n', true, 60);
+		const fetchLines = render(fetch, '## [1] Some Title\n', true, 60);
+		expect(anyContain(searchLines, '\u001b[1m')).toBe(true);
+		expect(anyContain(fetchLines, ACCENT)).toBe(true);
+		expect(anyContain(fetchLines, '\u001b[1m')).toBe(false);
+	});
+
+	test('search headline renders bold, not accent', () => {
 		const web = tools().WebSearch;
 		const lines = render(web, '## 1. Some Title\n', true, 60);
 		expect(anyContain(lines, '\u001b[1m')).toBe(true);
@@ -259,7 +288,7 @@ describe('WebFetch result rendering', () => {
 		expect(snip).toContain('\u001b[90m');
 	});
 
-	test('wrapped title continuation stays accent bold, not dim', () => {
+	test('wrapped title continuation stays bold headline, not dim', () => {
 		const web = tools().WebSearch;
 		const long = '## 1. ' + 'word '.repeat(40);
 		const lines = render(web, `${long}\n   meta\n`, true, 40);
@@ -267,7 +296,7 @@ describe('WebFetch result rendering', () => {
 		expect(cont.length).toBeGreaterThan(0);
 		for (const l of cont) {
 			expect(l).toContain('\u001b[1m');
-			expect(l).not.toContain(ACCENT);
+			expect(l).not.toContain(DIM);
 		}
 	});
 
