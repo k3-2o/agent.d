@@ -30,6 +30,12 @@ const DEFAULT_MAX_CHARS = 12000;
 const LOCAL_MIN_TEXT = 240;
 const LOCAL_MIN_OUTPUT = 200;
 
+function isPdf(contentType: string, body?: string): boolean {
+	const mime = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+	if (mime === 'application/pdf') return true;
+	return body !== undefined && body.startsWith('%PDF-');
+}
+
 export interface ScrapeResult {
 	url: string;
 	title: string;
@@ -133,6 +139,10 @@ function fromChain(url: URL, doc: RemoteDoc & { renderer: Renderer }, maxChars: 
 }
 
 // Archive serves DEAD pages only (404), never 403-walls.
+function isJinaProxy(url: URL): boolean {
+	return url.hostname === 'r.jina.ai' || url.hostname === 's.jina.ai';
+}
+
 async function archivedFetch(
 	url: URL,
 	signal: AbortSignal | undefined,
@@ -208,9 +218,20 @@ export async function scrape(urlRaw: string, opts: ScrapeOptions = {}): Promise<
 		}
 	}
 
-	const isJinaProxy = url.hostname === 'r.jina.ai' || url.hostname === 's.jina.ai';
-
 	if (render === 'auto') {
+		let pdf = false;
+		try {
+			const probe = await localFetch(url, opts.signal, opts.validators);
+			pdf = isPdf(probe.contentType, probe.body.slice(0, 5));
+		} catch (e) {
+			pdf = e instanceof UnreadablePageError && /application\/pdf/.test(e.message);
+		}
+		if (pdf && !isJinaProxy(url)) {
+			const chainResult = await remoteChain(url, opts.signal, usableReaderDoc);
+			if (chainResult.ok) return fromChain(url, chainResult.doc, maxChars);
+			if (chainResult.aborted || opts.signal?.aborted) return emptyResult(url, ABORT_ERROR);
+			return emptyResult(url, 'PDF requires a reader (jina, tavily, exa, you, firecrawl, parallel); none succeeded');
+		}
 		let local: ScrapeResult | 'not-modified' | undefined;
 		let localError: unknown;
 		try {
@@ -229,7 +250,7 @@ export async function scrape(urlRaw: string, opts: ScrapeOptions = {}): Promise<
 			if (archived) return archived;
 			return emptyResult(url, sanitizeError(localError));
 		}
-		if (isJinaProxy) {
+		if (isJinaProxy(url)) {
 			return emptyResult(
 				url,
 				localError

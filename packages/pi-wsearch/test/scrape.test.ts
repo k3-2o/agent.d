@@ -119,6 +119,40 @@ describe('scrape', () => {
 		}
 	}, 30000);
 
+	test('auto: a PDF url routes to the reader chain, never the local HTML path', async () => {
+		process.env.WSEARCH_FETCH_CHAIN = 'jina';
+		resetConfigCache();
+		let readerCalled = false;
+		let localCalled = false;
+		const restoreReader = stubReader('jina', {
+			timeoutMs: 5_000,
+			read: async () => {
+				readerCalled = true;
+				return { title: 'PDF Doc', markdown: '# PDF Doc\n\nExtracted pdf body text for the reader path. '.repeat(4) };
+			},
+		});
+		const intercepted = interceptFetch((call) => {
+			if (call.url.includes('/report.pdf')) {
+				localCalled = true;
+				return new Response('%PDF-1.4 fake bytes', { headers: { 'content-type': 'application/pdf' } });
+			}
+			return new Response('not found', { status: 404 });
+		});
+		const restoreLocal = intercepted.restore;
+		try {
+			const res = await scrape(`http://127.0.0.1:${port()}/report.pdf`, { allowPrivate });
+			expect(readerCalled).toBe(true);
+			expect(localCalled).toBe(true);
+			expect(res.renderer).toBe('jina');
+			expect(res.text).toContain('Extracted pdf body text');
+		} finally {
+			restoreReader();
+			restoreLocal();
+			delete process.env.WSEARCH_FETCH_CHAIN;
+			resetConfigCache();
+		}
+	});
+
 	test('auto: permanent local failure (404) fails fast and never enters the reader chain', async () => {
 		const chain = stubAllReaders('reader chain must not be reached');
 		try {
