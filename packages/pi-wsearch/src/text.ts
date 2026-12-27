@@ -257,8 +257,23 @@ export function sliceSections(
 		const name = base.replace(/\s+/g, ' ').slice(0, 90);
 		const parts = s.length <= sectionCap ? [s] : splitSection(s, sectionCap);
 		const last = parts.length - 1;
+		const firstWords = (s: string, n: number): string => {
+			const clean = s
+				.replace(/^#+\s+/, '')
+				.replace(/[\n*`\]]/g, ' ')
+				.replace(/\s+/g, ' ')
+				.trim();
+			const cut = clean.split(' ').slice(0, n).join(' ');
+			return cut.length < clean.length ? `${cut}…` : cut;
+		};
 		parts.forEach((p, k) => {
-			outline.push(k === 0 ? name : `${name} (cont. ${k})`);
+			const label =
+				k === 0
+					? name === '(lead)'
+						? `(lead) · ${firstWords(p, 6)}`
+						: name
+					: `${name} (cont. ${k}) · ${firstWords(p, 6)}`;
+			outline.push(label.slice(0, 110));
 			if (k < last) continued.push(capped.length);
 			const body =
 				parts.length === 1 || k === last

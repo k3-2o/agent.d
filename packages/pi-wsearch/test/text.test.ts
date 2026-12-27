@@ -80,6 +80,21 @@ describe('text pipeline', () => {
 		expect(body).toContain('Real content here');
 		expect(body).not.toMatch(/^•\s*Download$/m);
 	});
+	test('headingless document: continuation outline entries carry first-words labels', () => {
+		const blob = [
+			'Looped Weight-Space Programming: LLM-Written Transformers for Long Algorithmic Reasoning',
+			'Large language models can explain an algorithm far better than they can execute it themselves in text.',
+			'Prior work avoids execution in text in three ways including program aided methods and looped models.',
+			'The same recipe carries to eight more benchmarks where the written transformers reach full marks.',
+			'Code and weights are available on GitHub for reproducibility and further study by the community.',
+		].join('\n\n');
+		const { outline } = sliceSections(blob, 200);
+		expect(outline.length).toBeGreaterThan(1);
+		expect(outline[0]).toContain('Looped Weight-Space');
+		expect(outline[1]).toContain('Prior work avoids');
+		expect(outline[1]).not.toBe(outline[0]);
+	});
+
 	test('sliceSections drops an in-body table of contents that echoes the outline', () => {
 		const doc = [
 			'# Alpha',
@@ -107,7 +122,8 @@ describe('text pipeline', () => {
 
 	test('sliceSections terminates on space-free runs and keeps the whole tail', () => {
 		const { outline, sections, continued } = sliceSections(`## A\n\n${'w'.repeat(3000)}`, 3000);
-		expect(outline).toEqual(['A', 'A (cont. 1)']);
+		expect(outline[0]).toBe('A');
+		expect(outline[1]).toMatch(/^A \(cont\. 1\)/);
 		expect(sections.length).toBe(2);
 		expect(continued).toEqual([0]);
 		expect(sections[0]).toContain('…(continues at outline index 1)');
@@ -121,7 +137,7 @@ describe('text pipeline', () => {
 		).join('\n\n');
 		const { outline, sections, continued } = sliceSections(`# Grand Doc\n\n${body}`, 3000);
 		expect(outline[0]).toBe('Grand Doc');
-		expect(outline[1]).toBe('Grand Doc (cont. 1)');
+		expect(outline[1]).toMatch(/^Grand Doc \(cont\. 1\)/);
 		expect(outline.length).toBe(sections.length);
 		let sawTail = false;
 		for (const p of sections) {
@@ -142,8 +158,8 @@ describe('text pipeline', () => {
 			`${lead}\n\n## First\n\nfirst body\n\n## Second\n\nsecond body`,
 			1000,
 		);
-		expect(outline[0]).toBe('(lead)');
-		expect(outline[1]).toBe('(lead) (cont. 1)');
+		expect(outline[0]).toMatch(/^\(lead\)/);
+		expect(outline[1]).toMatch(/^\(lead\) \(cont\. 1\)/);
 		expect(outline[outline.length - 2]).toBe('First');
 		expect(outline[outline.length - 1]).toBe('Second');
 		expect(outline.length).toBe(sections.length);
@@ -155,7 +171,8 @@ describe('text pipeline', () => {
 	test('headingless page gets a synthetically named (lead) section', () => {
 		const doc = Array.from({ length: 10 }, (_, i) => `Plain paragraph ${i} on a headingless page.`).join('\n\n');
 		const { outline, sections } = sliceSections(doc, 3000);
-		expect(outline).toEqual(['(lead)']);
+		expect(outline).toHaveLength(1);
+		expect(outline[0]).toMatch(/^\(lead\)/);
 		expect(sections).toHaveLength(1);
 		expect(sections[0]).toContain('Plain paragraph 9');
 	});
@@ -171,8 +188,9 @@ describe('text pipeline', () => {
 			'uses body',
 		].join('\n\n');
 		const { outline, sections } = sliceSections(doc, 3000);
-		expect(outline[0]).toBe('(lead)');
-		expect(outline).toEqual(['(lead)', 'History', 'Overview', 'Uses']);
+		expect(outline[0]).toMatch(/^\(lead\)/);
+		expect(outline[0]).toMatch(/^\(lead\)/);
+		expect(outline.slice(1)).toEqual(['History', 'Overview', 'Uses']);
 		expect(sections[0]).not.toMatch(/^#/); // lead is heading-less
 		expect(sections[1]).toContain('## History');
 		expect(sections[2]).toContain('## Overview');
@@ -284,7 +302,7 @@ describe('text pipeline', () => {
 		expect(cappedSections.join('')).not.toContain('not retrievable');
 		expect(cappedSections.length).toBeGreaterThan(20);
 		expect(outline[0]).toBe('H');
-		expect(outline[1]).toBe('H (cont. 1)');
+		expect(outline[1]).toMatch(/^H \(cont\. 1\)/);
 		expect(continued).toContain(0);
 		expect(continued).toContain(cappedSections.length - 2);
 		expect(continued).not.toContain(cappedSections.length - 1);
