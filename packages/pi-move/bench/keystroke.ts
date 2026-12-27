@@ -1,7 +1,6 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { findDirectories } from '../src/search/suggest.ts';
 import { relocateSession } from '../src/move-session/relocate.ts';
 import { createSessionInDir } from '../src/session/factory.ts';
@@ -47,7 +46,7 @@ try {
 		const samples: number[] = [];
 		for (let i = 0; i < 5; i++) {
 			const sourceDir = path.join(sampleRoot, `src-${i}`);
-			const created = createSessionInDir(sourceDir, { sessionDir: sourceDir }, SessionManager);
+			const created = createSessionInDir(sourceDir, { sessionDir: sourceDir });
 			const filler = JSON.stringify({
 				type: 'message',
 				id: 'warm-x',

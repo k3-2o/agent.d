@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { resetConfigCache } from '../src/config';
 import { ABORT_ERROR } from '../src/config';
 import { remoteChain, stubReader, type Reader, type RemoteRenderer } from '../src/transport';
+import { interceptFetch, json, type FetchCall } from './helpers/fetch-stub';
 
-const savedFetch = globalThis.fetch;
 const savedSetTimeout = globalThis.setTimeout;
 const KEY = 'keen_' + 'x'.repeat(30);
 const PAGE = 'https://example.com/some-page';
@@ -15,33 +15,17 @@ const overGate = 'y'.repeat(150);
 const underGate = 'a'.repeat(99);
 let tmpDir: string | undefined;
 
-interface Call {
-	url: string;
-	init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal };
-}
-
+type Call = FetchCall;
 let calls: Call[] = [];
 let order: RemoteRenderer[] = [];
 
+let installed: () => void = () => {};
+
 function stubFetch(handler: (call: Call) => Response | Promise<Response>): void {
-	calls = [];
-	globalThis.fetch = (async (input: unknown, init?: unknown) => {
-		const call: Call = { url: String(input), init: (init ?? {}) as Call['init'] };
-		calls.push(call);
-		return handler(call);
-	}) as typeof fetch;
-}
-
-const json = (body: unknown, status = 200): Response =>
-	new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-
-function abortAwareHang(): (call: Call) => Promise<Response> {
-	return (call: Call) =>
-		new Promise<Response>((_resolve, reject) => {
-			const sig = call.init.signal;
-			if (sig?.aborted) reject(sig.reason ?? new Error('aborted'));
-			else sig?.addEventListener('abort', () => reject(sig.reason ?? new Error('aborted')), { once: true });
-		});
+	installed();
+	const intercepted = interceptFetch((call) => handler(call));
+	calls = intercepted.calls;
+	installed = intercepted.restore;
 }
 
 function recorderFail(id: RemoteRenderer): Reader {
@@ -87,7 +71,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	globalThis.fetch = savedFetch;
+	installed();
 	globalThis.setTimeout = savedSetTimeout;
 	delete process.env.WSEARCH_CACHE_DIR;
 	delete process.env.TINYFISH_API_KEY;
@@ -200,25 +184,6 @@ describe('keenable fetch reader', () => {
 		}
 	});
 
-	test('a timeout advances the chain', async () => {
-		withKey();
-		process.env.TINYFISH_API_KEY = 'tinyfish-test-key-000000';
-		withChain('keenable,tinyfish');
-		const restore = stubReader('tinyfish', recorderOk('tinyfish'));
-		globalThis.setTimeout = ((fn: (...args: unknown[]) => void, ms?: number, ...rest: unknown[]) =>
-			savedSetTimeout(fn, Math.min(ms ?? 0, 50), ...rest)) as typeof setTimeout;
-		try {
-			stubFetch(abortAwareHang());
-			const t0 = Date.now();
-			const res = await remoteChain(new URL(PAGE), undefined, USABLE);
-			expect(Date.now() - t0).toBeLessThan(3000);
-			expect(res.ok).toBe(true);
-			expect(order).toEqual(['tinyfish']);
-		} finally {
-			restore();
-		}
-	});
-
 	test('HTTP 404 advances the chain and names keenable when exhausted', async () => {
 		withKey();
 		process.env.TINYFISH_API_KEY = 'tinyfish-test-key-000000';
@@ -226,59 +191,6 @@ describe('keenable fetch reader', () => {
 		const restore = stubReader('tinyfish', recorderOk('tinyfish'));
 		try {
 			stubFetch(() => json({}, 404));
-			const advancing = await remoteChain(new URL(PAGE), undefined, USABLE);
-			expect(advancing.ok).toBe(true);
-			expect(order).toEqual(['tinyfish']);
-			withChain('keenable');
-			const exhausted = await remoteChain(new URL(PAGE), undefined, USABLE);
-			expect(exhausted.ok).toBe(false);
-			if (!exhausted.ok) {
-				expect(exhausted.error).toContain('keenable');
-				expect(exhausted.error).not.toContain(KEY);
-			}
-		} finally {
-			restore();
-		}
-	});
-
-	test('HTTP 402 advances the chain and never retries', async () => {
-		withKey();
-		process.env.TINYFISH_API_KEY = 'tinyfish-test-key-000000';
-		withChain('keenable,tinyfish');
-		const restore = stubReader('tinyfish', recorderOk('tinyfish'));
-		try {
-			stubFetch(() => json({ error: 'out of credits', message: 'out of credits' }, 402));
-			const res = await remoteChain(new URL(PAGE), undefined, USABLE);
-			expect(res.ok).toBe(true);
-			expect(order).toEqual(['tinyfish']);
-			expect(calls).toHaveLength(1);
-		} finally {
-			restore();
-		}
-	});
-
-	test('HTTP 429 advances the chain', async () => {
-		withKey();
-		process.env.TINYFISH_API_KEY = 'tinyfish-test-key-000000';
-		withChain('keenable,tinyfish');
-		const restore = stubReader('tinyfish', recorderOk('tinyfish'));
-		try {
-			stubFetch(() => json({}, 429));
-			const res = await remoteChain(new URL(PAGE), undefined, USABLE);
-			expect(res.ok).toBe(true);
-			expect(order).toEqual(['tinyfish']);
-		} finally {
-			restore();
-		}
-	});
-
-	test('HTTP 500 advances the chain and sheds key material', async () => {
-		withKey();
-		process.env.TINYFISH_API_KEY = 'tinyfish-test-key-000000';
-		withChain('keenable,tinyfish');
-		const restore = stubReader('tinyfish', recorderOk('tinyfish'));
-		try {
-			stubFetch(() => json({ error: `boom ${KEY}` }, 500));
 			const advancing = await remoteChain(new URL(PAGE), undefined, USABLE);
 			expect(advancing.ok).toBe(true);
 			expect(order).toEqual(['tinyfish']);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { buildSearchText, wrappedLineKind } from '../src/view';
+import { buildSearchText } from '../src/view';
 import type { FusedHit } from '../src/fuse';
 
 function hit(url: string, title: string, over: Partial<FusedHit> = {}): FusedHit {
@@ -10,7 +10,6 @@ function hit(url: string, title: string, over: Partial<FusedHit> = {}): FusedHit
 		engines: ['serper'],
 		engineRanks: [],
 		rrfScore: 0,
-		finalScore: 0,
 		junk: false,
 		...over,
 	};
@@ -35,7 +34,7 @@ describe('buildSearchText layout', () => {
 			enginesUsed: ['serper', 'exa'],
 			errored: [],
 		});
-		expect(text.split('\n')[0]).toBe('2 engines [serper, exa]');
+		expect(text.split('\n')[0]).toBe('engines ✓ serper ✓ exa');
 		expect(text).not.toContain('"');
 		expect(text).not.toContain('—');
 		expect(text).not.toContain('–');
@@ -45,9 +44,7 @@ describe('buildSearchText layout', () => {
 		const ch2 = text.indexOf('\n## 2. ');
 		expect(ch1).toBeGreaterThan(0);
 		expect(ch2).toBeGreaterThan(ch1);
-		expect(text).toContain(
-			'\n## 1. Tokio: An async runtime for Rust · recommended first read\n   https://tokio.rs/ ⇐ serper#1, exa#2\n',
-		);
+		expect(text).toContain('\n## 1. Tokio: An async runtime for Rust\n   https://tokio.rs/ ⇐ serper#1, exa#2\n');
 		expect(text).toContain('\n## 2. async-std: A robust async runtime\n   https://async-rs.github.io/async-std/ · ');
 		expect(text).toContain('   Event-driven, non-blocking I/O platform.\n');
 	});
@@ -62,20 +59,15 @@ describe('buildSearchText layout', () => {
 		expect(text).toContain(` · ${want}`);
 	});
 
-	test('two-digit ranks keep the column aligned', () => {
-		const hits = Array.from({ length: 12 }, (_, i) => hit(`https://h${i}.example/p`, `Headline ${i + 1}`));
-		const text = buildSearchText({ hits, enginesUsed: ['a'], errored: [] });
-		expect(text).toContain('\n## 9. Headline 9\n');
-		expect(text).toContain('\n## 12. Headline 12\n');
-	});
-
-	test('engine failures warn inline with an extracted status', () => {
+	test('engine failures stay inline on the dim header line', () => {
 		const text = buildSearchText({
 			hits: [hit('https://a.example/', 'A')],
 			enginesUsed: ['a', 'b'],
 			errored: [{ engine: 'tavily', error: 'HTTP 432: {"detail":{"error":"This request exceeds your plan' }],
 		});
-		expect(text.split('\n')[0]).toBe('2 engines [a, b] ⚠ 432: tavily');
+		const lines = text.split('\n');
+		expect(lines[0]).toBe('engines ✓ a ✓ b ✗ tavily:432');
+		expect(lines[2]).toMatch(/^## 1\./);
 	});
 
 	test('engine failure without a status falls back to engine: message', () => {
@@ -84,11 +76,10 @@ describe('buildSearchText layout', () => {
 			enginesUsed: ['a', 'b'],
 			errored: [{ engine: 'b', error: '401 invalid key (long tail that gets cut)' }],
 		});
-		const head = text.split('\n')[0];
-		expect(head.startsWith('2 engines [a, b] ⚠ b: 401 invalid key')).toBe(true);
+		expect(text.split('\n')[0]).toMatch(/^engines ✓ a ✗ b: 401 invalid key/);
 	});
 
-	test('multiple failures stay on one readable line', () => {
+	test('multiple failures stay inline on the one header line', () => {
 		const text = buildSearchText({
 			hits: [hit('https://a.example/', 'A')],
 			enginesUsed: ['a'],
@@ -97,7 +88,7 @@ describe('buildSearchText layout', () => {
 				{ engine: 'serper', error: 'HTTP 401: nope' },
 			],
 		});
-		expect(text.split('\n')[0]).toBe('1 engine [a] ⚠ 432: tavily · 401: serper');
+		expect(text.split('\n')[0]).toBe('engines ✓ a ✗ tavily:432 ✗ serper:401');
 	});
 
 	test('retry note sits on the header with a middle dot', () => {
@@ -107,7 +98,7 @@ describe('buildSearchText layout', () => {
 			errored: [],
 			retryNote: 'retried as "p"',
 		});
-		expect(text.startsWith('1 engine [a] · retried as "p"')).toBe(true);
+		expect(text.startsWith('engines ✓ a · retried as "p"')).toBe(true);
 	});
 
 	test('no results: fatal error vs broaden-the-query', () => {
@@ -167,35 +158,15 @@ describe('buildSearchText layout', () => {
 		expect(text).toContain('   word long word long word long');
 	});
 
-	test('first-read tag stays on the first chapter without index rows', () => {
+	test('no first-read tag anywhere: chapters, wrapping included', () => {
 		const text = buildSearchText({
-			hits: [hit('https://a.example/', 'A'), hit('https://b.example/', 'B')],
+			hits: [hit('https://a.example/', 'T '.repeat(40)), hit('https://b.example/', 'B')],
 			enginesUsed: ['a'],
 			errored: [],
 		});
-		expect(text).not.toContain('\n 1. A · a.example\n');
-		expect(text).toContain('\n## 1. A · recommended first read\n');
+		expect(text).toContain('\n## 1. ');
 		expect(text).toContain('\n## 2. B\n');
-		const solo = buildSearchText({
-			hits: [hit('https://a.example/', 'A')],
-			enginesUsed: ['a'],
-			errored: [],
-		});
-		expect(solo).not.toContain('recommended first read');
-	});
-
-	test('the recommended tag stays atomic when the first chapter wraps', () => {
-		const text = buildSearchText(
-			{
-				hits: [hit('https://a.example/', 'T '.repeat(40)), hit('https://b.example/', 'B')],
-				enginesUsed: ['a'],
-				errored: [],
-			},
-			60,
-		);
-		for (const l of text.split('\n')) {
-			if (l.includes('recommended first read')) expect(l).toMatch(/· recommended first read$/);
-		}
+		expect(text).not.toContain('recommended first read');
 	});
 
 	test('single-engine evidence shows engine and rank', () => {
@@ -206,13 +177,6 @@ describe('buildSearchText layout', () => {
 		});
 		expect(text).toContain('⇐ exa#3');
 		expect(text).not.toContain('unverified');
-	});
-
-	test('wrapped chapter lines classify by indent, body lines remain unclassified', () => {
-		expect(wrappedLineKind('   body line at three spaces')).toBeUndefined();
-		expect(wrappedLineKind('      wrapped chapter title words')).toBe('chapter');
-		expect(wrappedLineKind('    former index indent')).toBeUndefined();
-		expect(wrappedLineKind('no indent at all')).toBeUndefined();
 	});
 
 	test('long result titles wrap into chapter continuation indents', () => {
@@ -230,7 +194,6 @@ describe('buildSearchText layout', () => {
 		);
 		const continuation = text.split('\n').find((l) => /^ {6,}\S/.test(l));
 		expect(continuation).toBeDefined();
-		expect(wrappedLineKind(continuation!)).toBe('chapter');
 	});
 
 	test('unparseable URL: no dangling separator', () => {

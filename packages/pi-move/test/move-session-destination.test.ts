@@ -46,7 +46,6 @@ describe('computeMoveDestination', () => {
 			targetDir: cwdB,
 			currentFile: file,
 			currentId: header.id,
-			sessionManagerFactory: SessionManager,
 			sessionDir: bucketB,
 		});
 		expect(path.dirname(dest.file)).toBe(bucketB);
@@ -60,7 +59,6 @@ describe('computeMoveDestination', () => {
 			targetDir: cwdA,
 			currentFile: file,
 			currentId: header.id,
-			sessionManagerFactory: SessionManager,
 			sessionDir: bucketA,
 		});
 		expect(dest.noop).toBe(true);
@@ -72,7 +70,6 @@ describe('computeMoveDestination', () => {
 			targetDir: cwdA,
 			currentFile: file,
 			currentId: header.id,
-			sessionManagerFactory: SessionManager,
 			sessionDir: bucketB,
 		});
 		expect(dest.noop).toBe(false);
@@ -84,7 +81,6 @@ describe('computeMoveDestination', () => {
 			targetDir: cwdB,
 			currentFile: file,
 			currentId: header.id,
-			sessionManagerFactory: SessionManager,
 		});
 		expect(path.isAbsolute(dest.file)).toBe(true);
 	});

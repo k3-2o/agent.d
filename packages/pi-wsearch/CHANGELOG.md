@@ -1,5 +1,28 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `engines_returned_nothing` on `WebSearch`.
+
+### Changed
+
+- Result ordering is pure RRF; consensus, exact-match, and penalty scoring are
+  gone.
+- Query relaxation strips filler (`guide`, `best`, `vs`) but never identifiers
+  (`pgvector`, `CVE-2026-1234`).
+- Coverage flags are IDF-weighted over the result set — no stopword list, and
+  substring false positives (`rust` matching `trust`) are structurally gone.
+
+### Removed
+
+- The Jina rerank dismissed
+
+### Fixed
+
+- Bare 404s now reach the archive fallback.
+
 ## 0.7.0 (2026-11-10)
 
 ### Added

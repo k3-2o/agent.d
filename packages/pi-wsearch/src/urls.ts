@@ -49,12 +49,9 @@ export function hostOf(raw: string): string {
 	}
 }
 
-/** Keeps scheme+port deliberately (http vs https twins are different pages).
- * Path CASE and query ENCODING are preserved verbatim: on case-sensitive hosts
- * `/README` and `/readme` are different resources, and `?q=a%2Fb` is not
- * `?q=a/b`. Folding them would collide fetch cache keys and merge distinct
- * hits in fuse, so the raw query pairs are only filtered and sorted, never
- * re-serialized (URLSearchParams would decode the encoding away). */
+/** Keeps scheme+port (http/https twins differ); path case and query encoding
+ * are preserved verbatim — `/README` ≠ `/readme`, `?q=a%2Fb` ≠ `?q=a/b`, and
+ * URLSearchParams would decode the encoding away. Only filter + sort pairs. */
 export function normalizeUrl(raw: string): string {
 	try {
 		const u = new URL(raw);
@@ -105,8 +102,7 @@ function pathOf(raw: string): string {
 	}
 }
 
-// ── SSRF gates: shared by scrape.ts and transport.ts; this leaf imports ──────
-// ── nothing, so both consumers stay cycle-free. ───────────────────────────────
+// SSRF gates: this leaf imports nothing, so scrape + transport stay cycle-free.
 
 function isPrivateIpv4(ipv4: string): boolean {
 	const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ipv4);
@@ -145,11 +141,10 @@ function numericIpv4(host: string): string | null {
 	return parts.join('.');
 }
 
-/** True for loopback/private/link-local numeric literals AND IPv6 forms that
- * embed them (`::ffff:a.b.c.d`, and the `::aabb:ccdd` IPv4-compatible
- * shorthand WHATWG serializes `::127.0.0.1` into). Scope is deliberate:
- * hostnames that merely RESOLVE into private space are out of the threat
- * model — the hostile web points the agent at literals, not at their DNS. */
+/** Loopback/private/link-local numeric literals AND IPv6 forms embedding them
+ * (`::ffff:a.b.c.d`, `::aabb:ccdd`). Deliberate scope: hostnames that merely
+ * RESOLVE private are out of the threat model — the hostile web aims the
+ * agent at literals, not at their DNS. */
 export function isPrivateHost(host: string): boolean {
 	const h = host.toLowerCase().replace(/^\[(.*)\]$/, '$1');
 	if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.localhost')) return true;

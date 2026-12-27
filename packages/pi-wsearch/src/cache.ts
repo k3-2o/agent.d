@@ -35,8 +35,6 @@ export class TtlCache {
 			if (!raw || typeof raw !== 'object' || typeof raw.entries !== 'object') return;
 			const total = Object.keys(raw.entries).length;
 			const cutoff = Date.now() - STALE_RESERVE_MS;
-			// Legacy files carried an explicit LRU `order` array: seed the Map in
-			// that order so eviction under the cap starts at the true oldest.
 			const order: string[] = Array.isArray(raw.order)
 				? [...raw.order.filter((k): k is string => typeof k === 'string'), ...Object.keys(raw.entries)]
 				: Object.keys(raw.entries);
@@ -46,8 +44,6 @@ export class TtlCache {
 				if (e.exp <= cutoff) continue; // beyond the stale reserve: dead
 				this.entries.set(k, e);
 			}
-			// Rewrite only when a stale/corrupt entry was actually dropped; a
-			// healthy file must never be rewritten on load.
 			if (this.entries.size !== total) this.persist();
 		} catch {
 			this.entries.clear();
@@ -113,7 +109,7 @@ export function cacheKey(parts: string[]): string {
 	return createHash('sha256').update(parts.join('|')).digest('hex');
 }
 
-/** Search results are NOT cached: exact-repeat reuse is rare; staleness risk is not worth it. */
+/** Search results are NOT cached: reuse is rare, staleness is not worth it. */
 export const CACHE_TTL_HOURS = 24;
 
 function defaultCacheDir(): string {

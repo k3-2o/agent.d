@@ -14,7 +14,15 @@ const ACCENT = '\u001b[31m';
 const reset = '\u001b[0m';
 const esc = (n: number, s: string) => `\u001b[${n}m${s}${reset}`;
 /** Fake theme: distinct real SGR per style key. */
-const SIZE: Record<string, number> = { dim: 2, accent: 31, muted: 90, warning: 33, toolOutput: 96 };
+const SIZE: Record<string, number> = {
+	dim: 2,
+	accent: 31,
+	muted: 90,
+	warning: 33,
+	toolOutput: 96,
+	success: 32,
+	error: 91,
+};
 /** Fake theme: distinct real SGR per style key. */
 const theme = {
 	fg: (code: string, s: string) => (code in SIZE ? esc(SIZE[code], s) : s),
@@ -95,8 +103,7 @@ describe('WebSearch result rendering', () => {
 						{ engine: 'serper', rank: i + 1 },
 						{ engine: 'exa', rank: 3 },
 					],
-					rrfScore: 0,
-					finalScore: 1,
+					rrfScore: 1,
 					junk: false,
 				})),
 				enginesUsed: ['serper', 'exa'],
@@ -125,8 +132,7 @@ describe('WebSearch result rendering', () => {
 							{ engine: 'serper', rank: 1 },
 							{ engine: 'exa', rank: 2 },
 						],
-						rrfScore: 0,
-						finalScore: 1,
+						rrfScore: 1,
 						junk: false,
 					},
 					{
@@ -135,8 +141,7 @@ describe('WebSearch result rendering', () => {
 						snippet: 'more body',
 						engines: ['serper'],
 						engineRanks: [{ engine: 'serper', rank: 2 }],
-						rrfScore: 0,
-						finalScore: 1,
+						rrfScore: 1,
 						junk: false,
 					},
 				],
@@ -148,8 +153,8 @@ describe('WebSearch result rendering', () => {
 		);
 		const lines = render(WebSearch, raw, true);
 		const content = contentLines(lines);
-		// a ## chapter header renders accent
-		expect(content.some((l) => strip(l).startsWith('## ') && l.includes(ACCENT))).toBe(true);
+		// a ## chapter header renders bold
+		expect(content.some((l) => strip(l).startsWith('## ') && l.includes('\u001b[1m'))).toBe(true);
 		expect(content.some((l) => /^\s*\d+\. /.test(strip(l)))).toBe(false);
 		expect(content.some((l) => !l.includes(DIM))).toBe(true);
 	});
@@ -210,8 +215,78 @@ describe('WebFetch result rendering', () => {
 			'some body text',
 		].join('\n');
 		const lines = render(WebFetch, raw, true, 60);
-		expect(anyContain(lines, ACCENT)).toBe(true); // ## [n] heading accent
+		expect(anyContain(lines, '\u001b[1m')).toBe(true); // ## [n] heading bold
+		expect(anyContain(lines, ACCENT)).toBe(false);
 		expect(anyContain(lines, DIM)).toBe(true); // - *n* index dim per colorLine
 		expect(lines.some((l) => l.includes('\u001b[3m'))).toBe(true); // outline index italic
+	});
+
+	test('search headline renders bold without accent', () => {
+		const web = tools().WebSearch;
+		const lines = render(web, '## 1. Some Title\n', true, 60);
+		expect(anyContain(lines, '\u001b[1m')).toBe(true);
+		expect(anyContain(lines, ACCENT)).toBe(false);
+	});
+
+	test('engines line colors per-engine: success green, failure red, base muted', () => {
+		const web = tools().WebSearch;
+		const lines = render(web, 'engines ✓ a ✓ b ✗ tavily:432 · retried as "x"\n', true, 60);
+		const line = lines.find((l) => strip(l).startsWith('engines'));
+		expect(line).toContain('\u001b[32m✓ a');
+		expect(line).toContain('\u001b[91m✗ tavily:432');
+		expect(line).toContain('\u001b[90mengines ');
+		expect(line).toContain('\u001b[90m · retried as "x"');
+	});
+
+	test('wrapped title continuation that starts with a number keeps headline styling', () => {
+		const web = tools().WebSearch;
+		const lines = render(web, '## 1. ' + '1999. '.repeat(15) + '\n   meta\n', true, 40);
+		const cont = lines.filter((l) => /^\s{6,}1999/.test(strip(l)));
+		expect(cont.length).toBeGreaterThan(0);
+		for (const l of cont) {
+			expect(l).toContain('\u001b[1m');
+			expect(l).not.toContain(DIM);
+			expect(l).not.toContain('\u001b[3m');
+		}
+	});
+
+	test('search meta and snippet lines render muted', () => {
+		const web = tools().WebSearch;
+		const lines = render(web, '## 1. T\n   https://a.example/ · 2026-01-01\n   snippet body here\n', true, 60);
+		const meta = lines.find((l) => strip(l).includes('https://a.example/'));
+		const snip = lines.find((l) => strip(l).includes('snippet body'));
+		expect(meta).toContain('\u001b[90m');
+		expect(snip).toContain('\u001b[90m');
+	});
+
+	test('wrapped title continuation stays accent bold, not dim', () => {
+		const web = tools().WebSearch;
+		const long = '## 1. ' + 'word '.repeat(40);
+		const lines = render(web, `${long}\n   meta\n`, true, 40);
+		const cont = lines.filter((l) => /^\s{6,}/.test(strip(l)));
+		expect(cont.length).toBeGreaterThan(0);
+		for (const l of cont) {
+			expect(l).toContain('\u001b[1m');
+			expect(l).not.toContain(ACCENT);
+		}
+	});
+
+	test('engines status line renders muted', () => {
+		const web = tools().WebSearch;
+		const lines = render(web, 'engines ✓ a ✓ b\n', true, 60);
+		expect(anyContain(lines, '\u001b[90m')).toBe(true);
+		expect(anyContain(lines, DIM)).toBe(false);
+	});
+
+	test('no-results line renders warning', () => {
+		const web = tools().WebSearch;
+		const lines = render(web, 'No results. Broaden the query.\n', true, 60);
+		expect(anyContain(lines, '\u001b[33m')).toBe(true);
+	});
+
+	test('search engine-status line renders muted', () => {
+		const web = tools().WebSearch;
+		const lines = render(web, 'engines ✓ a ✓ b ✗ tavily:432\n', true, 60);
+		expect(anyContain(lines, '\u001b[90m')).toBe(true);
 	});
 });

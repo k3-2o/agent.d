@@ -1,8 +1,7 @@
 /**
- * Key sources, in order (first hit wins): process.env → the dedicated
- * ~/.pi/agent/wsearch/env file → the user's detected shell config. Any value
- * may be `!command` (runs once per process; stdout = key). Values are never
- * logged, returned, or serialized.
+ * Key sources (first hit wins): process.env → ~/.pi/agent/wsearch/env → the
+ * user's shell config. Values may be `!command` (stdout = key, once per
+ * process); never logged, returned, or serialized.
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -110,8 +109,7 @@ export function shellConfigFiles(shell = process.env.SHELL): string[] {
 	return SHELL_FILES[base] ?? DEFAULT_SHELL_FILES;
 }
 
-// A '#' starts a comment only at a word boundary, outside quotes: 'K=a#b'
-// keeps the hash; 'K=a # comment' drops it (runs before unquoting).
+// '#' is a comment only at a word boundary, outside quotes (before unquoting).
 function stripComment(v: string): string {
 	let inS = false;
 	let inD = false;
@@ -201,7 +199,7 @@ export function resetConfigCache(): void {
 	origins = {};
 }
 
-// !command resolution is synchronous (spawnSync, 5s each, once per process).
+// spawnSync, 5s each, once per process.
 export function getConfig(): WebConfig {
 	if (cached) return cached;
 	const env = process.env;
@@ -247,7 +245,7 @@ export function getConfig(): WebConfig {
 		fetchChain:
 			(env.WSEARCH_FETCH_CHAIN ?? keysFile.WSEARCH_FETCH_CHAIN ?? shell.WSEARCH_FETCH_CHAIN)?.trim() || undefined,
 	};
-	// iterate the catalog keyed on spec.key: a SPECS reorder can never mis-map keys
+	// keyed on spec.key: a SPECS reorder can never mis-map keys
 	for (const spec of SPECS) cached[spec.key] = find(spec);
 	return cached;
 }

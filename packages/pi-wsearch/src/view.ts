@@ -8,8 +8,6 @@ const ERROR_SNIP = 40;
 const DEFAULT_WRAP = 100;
 const MAX_WRAP = 240;
 
-export const READ_FIRST_TAG = ' · recommended first read';
-
 interface ErroredEngine {
 	engine: string;
 	error: string;
@@ -104,28 +102,23 @@ function chapterTitle(r: FusedHit): string {
 	return fmtSnippet(cleanTitle(r.title, hostOf(r.url)), CHAPTER_TITLE_MAX) || r.url;
 }
 
-function compactWarn(e: ErroredEngine): string {
-	const status = /HTTP\s+(\d{3})/i.exec(e.error)?.[1];
-	return status ? `${status}: ${e.engine}` : `${e.engine}: ${e.error.slice(0, ERROR_SNIP)}`;
-}
-
-export type WrappedKind = 'chapter';
-
-export function wrappedLineKind(plain: string): WrappedKind | undefined {
-	return /^ {6,}\S/.test(plain) ? 'chapter' : undefined;
+function statusLine(v: SearchView): string {
+	const failed = new Set(v.errored.map((e) => e.engine));
+	const ok = v.enginesUsed.filter((e) => !failed.has(e)).map((e) => `✓ ${e}`);
+	const bad = v.errored.map((e) => {
+		const status = /HTTP\s+(\d{3})/i.exec(e.error)?.[1];
+		return status ? `✗ ${e.engine}:${status}` : `✗ ${e.engine}: ${e.error.slice(0, ERROR_SNIP)}`;
+	});
+	return `engines ${[...ok, ...bad].join(' ')}`;
 }
 
 export function buildSearchText(v: SearchView, wrapWidth?: number): string {
-	const count = v.hits.length;
 	const width = Math.max(40, Math.min(MAX_WRAP, wrapWidth ?? DEFAULT_WRAP));
-	const engineWord = v.enginesUsed.length === 1 ? 'engine' : 'engines';
-	if (!count) {
+	if (!v.hits.length) {
 		return v.fatal ? `No results: ${v.fatal.error}\n` : `No results. Broaden the query.\n`;
 	}
-	let text = `${v.enginesUsed.length} ${engineWord} [${v.enginesUsed.join(', ')}]`;
+	let text = statusLine(v);
 	if (v.retryNote) text += ` · ${v.retryNote}`;
-	const warns = v.errored.map(compactWarn);
-	if (warns.length) text += ` ⚠ ${warns.join(' · ')}`;
 	text += '\n';
 	v.hits.forEach((r, i) => {
 		const title = chapterTitle(r);
@@ -135,7 +128,7 @@ export function buildSearchText(v: SearchView, wrapWidth?: number): string {
 		let meta = r.url;
 		if (when) meta += ` · ${when}`;
 		if (via) meta += ` ${via}`;
-		text += `\n## ${i + 1}. ${title}${i === 0 && count > 1 ? READ_FIRST_TAG : ''}\n`;
+		text += `\n## ${i + 1}. ${title}\n`;
 		text += `   ${meta}\n`;
 		if (snippet) text += `   ${snippet}\n`;
 	});
@@ -151,8 +144,7 @@ export function wrapAll(text: string, width: number): string {
 
 function wrapLine(line: string, width: number): string {
 	if (line.length <= width) return line;
-	const hasTag = line.endsWith(READ_FIRST_TAG);
-	const body = hasTag ? line.slice(0, line.length - READ_FIRST_TAG.length) : line;
+	const body = line;
 	const m = /^(##\s*\d+\.\s+|\s*\d+\.\s+|\s*)/.exec(body);
 	const head = m?.[1] ?? '';
 	const indent = head.replace(/\S/g, ' ');
@@ -185,14 +177,6 @@ function wrapLine(line: string, width: number): string {
 	}
 	if (cur) out.push(cur);
 	const lines = out.map((l, i) => (i ? indent + l : head + l));
-	if (hasTag) {
-		const last = lines.length - 1;
-		if (last >= 0 && lines[last].length + READ_FIRST_TAG.length <= width) {
-			lines[last] += READ_FIRST_TAG;
-		} else {
-			lines.push(indent + READ_FIRST_TAG.trimStart());
-		}
-	}
 	return lines.join('\n');
 }
 

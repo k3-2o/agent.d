@@ -272,7 +272,7 @@ function jsonLdDate(nodes: DomNode[]): string | undefined {
 					const hit = walk(JSON.parse(n.data ?? ''));
 					if (hit) return hit;
 				} catch {
-					// malformed embedded JSON: skip
+					// not JSON: skip
 				}
 			}
 		}

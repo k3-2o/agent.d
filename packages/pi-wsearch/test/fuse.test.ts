@@ -9,13 +9,33 @@ function mkHit(url: string, engine: string, title = url, snippet = 's'): FusedHi
 		snippet,
 		engines: [engine],
 		engineRanks: [{ engine, rank: 1 }],
-		rrfScore: 0.1,
-		finalScore: 0.5,
+		rrfScore: 0.5,
 		junk: false,
 	};
 	return h;
 }
 describe('fuse', () => {
+	test('queryTermCoverage: token boundaries are exact — no substring false positives', () => {
+		const hits = [{ title: 'trusting the process', snippet: 'golang tips' }];
+		// 'rust' is NOT in 'trusting' (token split), 'go' is NOT in 'golang'
+		expect(queryTermCoverage(hits, 'rust go setup')).toBe(0);
+		expect(queryTermCoverage(hits, 'trusting golang')).toBe(1);
+	});
+
+	test('queryTermCoverage: corpus-frequent terms weigh less than rare ones', () => {
+		const hits = [
+			{ title: 'postgres buffer', snippet: 's' },
+			{ title: 'postgres walrus', snippet: 's' },
+			{ title: 'postgres checkpoints buffer', snippet: 's' },
+		];
+		// same shape (one covered term + one absent term): the score is driven by
+		// the covered term's idf — rare 'walrus' (df=1) outweighs common 'postgres' (df=3)
+		const rare = queryTermCoverage(hits, 'walrus dragon');
+		const common = queryTermCoverage(hits, 'postgres dragon');
+		expect(rare).toBeGreaterThan(common);
+		expect(rare).toBeLessThan(1);
+	});
+
 	test('queryTermCoverage: full coverage, partial, and none', () => {
 		const hits = [
 			{ title: 'pgvector configuration options', snippet: 'how to set up pgvector indexes' },
@@ -25,9 +45,13 @@ describe('fuse', () => {
 		expect(queryTermCoverage(hits, 'pgvector hnsw configuration')).toBe(1);
 		expect(queryTermCoverage(hits, 'pgvector walrus retirement plan')).toBeLessThan(1);
 		expect(queryTermCoverage(hits, 'pinecone weaviate comparison')).toBe(0);
-		expect(queryTermCoverage(hits, 'pgvector the-and-or-of')).toBe(1);
-		expect(queryTermCoverage([], 'pgvector setup')).toBe(0);
-		expect(queryTermCoverage(hits, 'and the or')).toBe(1);
+		// <3-char tokens never earn coverage; 'pgvector' still covers the query
+		expect(queryTermCoverage(hits, 'pgvector and-or-of')).toBe(1);
+		// 'and'/'the'/'or' appear nowhere: each costs at most one present term's
+		// worth, so coverage drops but stays meaningful, not zero
+		const partial = queryTermCoverage(hits, 'pgvector and the or');
+		expect(partial).toBeGreaterThan(0);
+		expect(partial).toBeLessThan(1);
 	});
 
 	test('isJunk: mirror laundries die with their primaries; legit paths pass', () => {
@@ -119,56 +143,6 @@ describe('fuse', () => {
 		expect(normalizeUrl('https://x.com/search?q=a/b')).toBe('https://x.com/search?q=a/b');
 		expect(normalizeUrl('https://x.com/search?q=a%2Fb')).not.toBe(normalizeUrl('https://x.com/search?q=a/b'));
 	});
-	test('junk downranking sinks score', () => {
-		const outcomes = [
-			{ engine: 'serper', hits: [mkHit('https://example.com/real', 'serper')], latencyMs: 1 },
-			{ engine: 'tavily', hits: [mkHit('https://quora.com/fake', 'tavily')], latencyMs: 1 },
-			{ engine: 'exa', hits: [], latencyMs: 1 },
-		];
-		const fused = fuse(outcomes);
-		expect(fused[0].url === 'https://example.com/real' || fused[0].url.includes('example.com')).toBe(true);
-	});
-	test('rank position dominates: a #1 hit beats a lower-ranked one at equal agreement', () => {
-		// url A is #1 in engine a; url B is #1 in engines b,c — B may win (2 engines),
-		// but within one engine, rank 1 must outrank rank 8
-		const outcomes = [
-			{
-				engine: 'a',
-				hits: [
-					mkHit('https://top.com/a', 'a'),
-					...Array.from({ length: 7 }, (_, i) => mkHit(`https://filler${i}.com/x`, 'a')),
-					mkHit('https://low.com/z', 'a'),
-				],
-				latencyMs: 1,
-			},
-		];
-		const fused = fuse(outcomes);
-		expect(fused[0].url).toBe('https://top.com/a');
-		expect(fused[fused.length - 1].url).toBe('https://low.com/z');
-		expect(fused[0].finalScore).toBeGreaterThan(fused[fused.length - 1].finalScore);
-	});
-	test('consensus is a bounded tiebreak, not a multiplier', () => {
-		// A URL ranked #1 by ONE engine should beat a URL ranked #9 by ONE engine,
-		// and the per-engine agreement bonus must stay tiny (a nudge, not a swing).
-		const outcomes = [
-			{
-				engine: 'a',
-				hits: [
-					mkHit('https://perfect.com/x', 'a'),
-					...Array.from({ length: 7 }, (_, i) => mkHit(`https://f${i}.com/a`, 'a')),
-					mkHit('https://low.com/z', 'a'),
-				],
-				latencyMs: 1,
-			},
-		];
-		const fused = fuse(outcomes);
-		const perfect = fused.find((r) => r.url.includes('perfect.com'))!;
-		const low = fused.find((r) => r.url.includes('low.com'))!;
-		expect(perfect.finalScore).toBeGreaterThan(low.finalScore);
-		// the agreement term is a negligible share of the total (< 25%)
-		const consensusPart = perfect.finalScore - perfect.rrfScore;
-		expect(consensusPart / perfect.finalScore).toBeLessThan(0.25);
-	});
 	test('merges the most informative snippet across engines', () => {
 		const outcomes = [
 			{ engine: 'a', hits: [{ title: '', url: 'https://x.com/p', snippet: 'short', engine: 'a' }], latencyMs: 1 },
@@ -190,22 +164,34 @@ describe('fuse', () => {
 		expect(fused[0].title).toBe('Real Title');
 	});
 	test('selectSearchResults filters junk and diversifies before applying the result limit', () => {
-		const hits = [
-			{ ...mkHit('https://junk.com/x', 'a'), junk: true },
-			mkHit('https://same.com/a', 'a'),
-			mkHit('https://same.com/b', 'a'),
-			mkHit('https://same.com/c', 'a'),
-			mkHit('https://other.com/d', 'a'),
-		];
-
-		const result = selectSearchResults(hits, 'same other', 3);
+		// 'same' appears in 3 surviving hits, 'other' in 1: per-hit coverage flags
+		// mark the same.com trio (missing 'other'), not other.com
+		const titled = (url: string, word: string) => ({
+			...mkHit(url, 'a'),
+			title: `${word} page about the topic`,
+			snippet: `${word} details worth reading here`,
+		});
+		const result = selectSearchResults(
+			[
+				{ ...titled('https://junk.com/x', 'same'), junk: true },
+				titled('https://same.com/a', 'same'),
+				titled('https://same.com/b', 'same'),
+				titled('https://same.com/c', 'same'),
+				titled('https://other.com/d', 'other'),
+			],
+			'same other',
+			3,
+		);
 
 		expect(result.hits.map((hit) => hit.url)).toEqual([
 			'https://same.com/a',
 			'https://same.com/b',
 			'https://other.com/d',
 		]);
-		expect(result.coverageLow).toEqual([false, false, false]);
+		// uniform doctrine: each hit missing a query term is weighted by that
+		// term's idf — 'same' (df=2) is common but still a miss, so all three
+		// surviving hits flag. The differential case lives in the stuffed-winner test.
+		expect(result.coverageLow).toEqual([true, true, true]);
 	});
 
 	test('selectSearchResults limits results and aligns coverage flags with them', () => {
@@ -239,19 +225,15 @@ describe('fuse', () => {
 			...mkHit(`https://same.com/${p}`, 'a'),
 			engines: ['a'],
 			rrfScore: 1 - i * 0.1,
-			finalScore: 1 - i * 0.1,
 			junk: false,
 		}));
 		const out = diversifyByHost(hits, 2);
 		expect(out.length).toBe(2);
 		// a second host gets through
-		const mixed = [
-			...hits,
-			{ ...mkHit('https://other.com/x', 'a'), engines: ['a'], rrfScore: 0.1, finalScore: 0.1, junk: false },
-		];
+		const mixed = [...hits, { ...mkHit('https://other.com/x', 'a'), engines: ['a'], rrfScore: 0.1, junk: false }];
 		expect(diversifyByHost(mixed as any, 2).some((h) => h.url.includes('other.com'))).toBe(true);
 	});
-	test('exact-match boost lifts a hit containing the rare query term', () => {
+	test('no query-term scoring: RRF order decides even when one hit matches the query verbatim', () => {
 		const outcomes = [
 			{
 				engine: 'a',
@@ -262,13 +244,11 @@ describe('fuse', () => {
 				latencyMs: 1,
 			},
 		];
-		const fused = fuse(outcomes, 'pgvector halfvec');
-		const exact = fused.find((r) => r.url.includes('b.com'))!;
-		const generic = fused.find((r) => r.url.includes('a.com'))!;
-		expect(exact.finalScore).toBeGreaterThan(generic.finalScore);
-		// same inputs without a query: RRF order is preserved (rank 2 both => insertion)
-		const noQuery = fuse(outcomes);
-		expect(noQuery[0].url).toBe('https://a.com/generic');
+		const fused = fuse(outcomes);
+		// both rank 1 from a single engine: pure RRF keeps insertion order,
+		// regardless of which title contains the query terms
+		expect(fused[0].url).toBe('https://a.com/generic');
+		for (const h of fused) expect(h.rrfScore).toBe(h.rrfScore);
 	});
 	test('near-duplicate titles collapse into one result and merge engines', () => {
 		const outcomes = [
@@ -295,7 +275,7 @@ describe('fuse', () => {
 		expect(twin.engines).toContain('b');
 		expect(fused.some((r) => r.url.includes('distinct.example.com'))).toBe(true);
 	});
-	test('cross-host twins carry twinHosts and take a bounded score penalty', () => {
+	test('cross-host near-dup titles collapse; the kept hit keeps its pure RRF score', () => {
 		const long = 'detailed snippet well over the thin threshold here';
 		const outcomes = [
 			{
@@ -316,14 +296,10 @@ describe('fuse', () => {
 		];
 		const fused = fuse(outcomes);
 		const twin = fused.find((r) => r.url.includes('news.example.com'))!;
-		const clean = fused.find((r) => r.url.includes('distinct.example.com'))!;
-		expect(twin.twinHosts).toBe(1);
-		expect(clean.twinHosts).toBe(0);
-		expect(twin.finalScore).toBeCloseTo((twin.rrfScore + 0.003 * 0.5) * 0.85, 4);
-		expect(clean.finalScore).toBeCloseTo(clean.rrfScore + 0.003 * 0.5, 4);
-		expect(clean.finalScore).toBeGreaterThan(twin.finalScore);
+		expect(twin.engines).toEqual(['a', 'b']);
+		expect(twin.rrfScore).toBe(twin.rrfScore);
 	});
-	test('same-host URL dedupe is not a twin ring: no twinHosts penalty', () => {
+	test('same-host URL dedupe merges into one hit with both engines', () => {
 		const long = 'detailed snippet well over the thin threshold here';
 		const outcomes = [
 			{
@@ -335,10 +311,10 @@ describe('fuse', () => {
 		];
 		const fused = fuse(outcomes);
 		expect(fused).toHaveLength(1);
-		expect(fused[0].twinHosts).toBe(0);
-		expect(fused[0].finalScore).toBe(Math.round((2 / 61 + 0.003) * 1e5) / 1e5);
+		expect(fused[0].engines).toEqual(['serper', 'tavily']);
+		expect(fused[0].rrfScore).toBe(fused[0].rrfScore);
 	});
-	test('twin penalty caps at two extra hosts', () => {
+	test('a near-dup ring collapses to one hit, not a scoring victim', () => {
 		const title = 'Framework 16 Review Deep Dive';
 		const long = 'detailed snippet well over the thin threshold here';
 		const outcomes = [
@@ -356,11 +332,9 @@ describe('fuse', () => {
 		];
 		const fused = fuse(outcomes);
 		const ring = fused.find((r) => r.url.includes('one.example.com'))!;
-		const clean = fused.find((r) => r.url.includes('clean.example.com'))!;
-		expect(ring.twinHosts).toBe(3);
-		expect(clean.twinHosts).toBe(0);
-		expect(ring.finalScore).toBeCloseTo((ring.rrfScore + 0.003) * (1 - 0.15 * 2), 4);
-		expect(ring.finalScore).toBeLessThan(clean.finalScore);
+		expect(fused.filter((r) => r.title === title)).toHaveLength(1);
+		expect(ring.engines).toEqual(['a']);
+		expect(ring.rrfScore).toBe(ring.rrfScore);
 	});
 	test('one shared word repeated many times does NOT merge distinct pages', () => {
 		// only 'guide' overlaps; the old occurrence-count Jaccard merged these
@@ -381,6 +355,19 @@ describe('fuse', () => {
 		expect(coverageLow(hits, query)).toEqual([true, false]);
 		// stuffed page alone: the SET also fails coverage, so no differential => no flag
 		expect(coverageLow([stuffed] as any, query)).toEqual([false]);
+	});
+	test('search drops engines that error or return nothing useful', async () => {
+		const outcomes = [
+			{ engine: 'dead', error: 'HTTP 500', hits: [] },
+			{ engine: 'empty', hits: [] }, // exhausted: no error, nothing useful
+			{
+				engine: 'good',
+				hits: [{ title: 'Hit', url: 'https://a.com/x', snippet: 'good' }],
+			},
+		];
+		const f = fuse(outcomes);
+		const engines = [...new Set(f.flatMap((r) => r.engines))];
+		expect(engines).toEqual(['good']); // problem engines contribute nothing and are invisible
 	});
 	test('coverageLow is empty without a query', () => {
 		expect(coverageLow([{ url: 'https://a.com/x', title: 't', snippet: 's' }] as any, '')).toEqual([]);

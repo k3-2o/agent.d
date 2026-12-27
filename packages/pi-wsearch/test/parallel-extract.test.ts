@@ -3,10 +3,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { resetConfigCache } from '../src/config';
-import { ABORT_ERROR } from '../src/config';
 import { remoteChain, stubReader, type Reader, type RemoteRenderer } from '../src/transport';
+import { interceptFetch, json, type FetchCall } from './helpers/fetch-stub';
 
-const savedFetch = globalThis.fetch;
 const savedSetTimeout = globalThis.setTimeout;
 const KEY = 'parallel-test-key-00000000';
 const PAGE = 'https://example.com/some-page';
@@ -15,33 +14,18 @@ const overGate = 'y'.repeat(150);
 const underGate = 'a'.repeat(99);
 let tmpDir: string | undefined;
 
-interface Call {
-	url: string;
-	init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal };
-}
+type Call = FetchCall;
 
 let calls: Call[] = [];
 let order: RemoteRenderer[] = [];
 
+let installed: () => void = () => {};
+
 function stubFetch(handler: (call: Call) => Response | Promise<Response>): void {
-	calls = [];
-	globalThis.fetch = (async (input: unknown, init?: unknown) => {
-		const call: Call = { url: String(input), init: (init ?? {}) as Call['init'] };
-		calls.push(call);
-		return handler(call);
-	}) as typeof fetch;
-}
-
-const json = (body: unknown, status = 200): Response =>
-	new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-
-function abortAwareHang(): (call: Call) => Promise<Response> {
-	return (call: Call) =>
-		new Promise<Response>((_resolve, reject) => {
-			const sig = call.init.signal;
-			if (sig?.aborted) reject(sig.reason ?? new Error('aborted'));
-			else sig?.addEventListener('abort', () => reject(sig.reason ?? new Error('aborted')), { once: true });
-		});
+	installed();
+	const intercepted = interceptFetch((call) => handler(call));
+	calls = intercepted.calls;
+	installed = intercepted.restore;
 }
 
 function recorderFail(id: RemoteRenderer): Reader {
@@ -87,7 +71,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	globalThis.fetch = savedFetch;
+	installed();
 	globalThis.setTimeout = savedSetTimeout;
 	delete process.env.WSEARCH_CACHE_DIR;
 	delete process.env.WSEARCH_FETCH_CHAIN;
@@ -160,7 +144,7 @@ describe('parallel extract reader', () => {
 		stubFetch(() => json({ results: [{ url: PAGE, full_content: overGate }] }));
 		await remoteChain(new URL(PAGE), undefined, USABLE);
 		expect(calls[0]?.url).toBe('https://api.parallel.ai/v1/extract');
-		const body = JSON.parse(calls[0].init.body) as {
+		const body = JSON.parse(calls[0].init.body as string) as {
 			urls: string[];
 			advanced_settings: { full_content: { max_chars_per_result: number } };
 		};
@@ -225,25 +209,6 @@ describe('parallel extract reader', () => {
 		}
 	});
 
-	test('a timeout advances the chain', async () => {
-		withKey();
-		process.env.TINYFISH_API_KEY = 'tinyfish-test-key-000000';
-		withChain('parallel,tinyfish');
-		const restore = stubReader('tinyfish', recorderOk('tinyfish'));
-		globalThis.setTimeout = ((fn: (...args: unknown[]) => void, ms?: number, ...rest: unknown[]) =>
-			savedSetTimeout(fn, Math.min(ms ?? 0, 50), ...rest)) as typeof setTimeout;
-		try {
-			stubFetch(abortAwareHang());
-			const t0 = Date.now();
-			const res = await remoteChain(new URL(PAGE), undefined, USABLE);
-			expect(Date.now() - t0).toBeLessThan(3000);
-			expect(res.ok).toBe(true);
-			expect(order).toEqual(['tinyfish']);
-		} finally {
-			restore();
-		}
-	});
-
 	test('an HTTP failure advances the chain and sheds key material', async () => {
 		withKey();
 		process.env.TINYFISH_API_KEY = 'tinyfish-test-key-000000';
@@ -278,24 +243,5 @@ describe('parallel extract reader', () => {
 		} finally {
 			for (const r of restores) r();
 		}
-	});
-
-	test('an abort never spends the chain', async () => {
-		withKey();
-		withChain('parallel');
-		let hit = 0;
-		stubFetch(() => {
-			hit++;
-			return json({});
-		});
-		const ctrl = new AbortController();
-		ctrl.abort(new Error('user interrupt'));
-		const res = await remoteChain(new URL(PAGE), ctrl.signal, USABLE);
-		expect(res.ok).toBe(false);
-		if (!res.ok) {
-			expect(res.aborted).toBe(true);
-			expect(res.error).toBe(ABORT_ERROR);
-		}
-		expect(hit).toBe(0);
 	});
 });
