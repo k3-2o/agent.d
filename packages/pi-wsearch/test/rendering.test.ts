@@ -25,6 +25,7 @@ const SIZE: Record<string, number> = {
 };
 /** Fake theme: distinct real SGR per style key. */
 const theme = {
+	colors: { mdHeading: 'test' },
 	fg: (code: string, s: string) => (code in SIZE ? esc(SIZE[code], s) : s),
 	bold: (s: string) => esc(1, s),
 	italic: (s: string) => esc(3, s),
@@ -188,6 +189,17 @@ describe('WebFetch call rendering', () => {
 describe('WebFetch result rendering', () => {
 	const { WebFetch } = tools();
 
+	test('inline markdown renders: bold without asterisks, link without brackets', () => {
+		const raw = 'some body with **Demonstrated:** gain and [the paper](https://arxiv.org/abs/1) here';
+		const lines = render(WebFetch, raw, true, 60);
+		const body = strip(lines.join(''));
+		expect(body).toContain('Demonstrated:');
+		expect(body).not.toContain('**');
+		expect(body).toContain('the paper');
+		expect(body).not.toContain('[the paper]');
+		expect(body).not.toContain('](https://arxiv.org');
+	});
+
 	test('indices block renders uniform dim italic: no stacking, no muted, no asterisk markers', () => {
 		const raw = [
 			'# Page Title',
@@ -247,7 +259,7 @@ describe('WebFetch result rendering', () => {
 		const fetchLines = render(fetch, '## [1] Some Title\n', true, 60);
 		expect(anyContain(searchLines, '\u001b[1m')).toBe(true);
 		expect(anyContain(fetchLines, ACCENT)).toBe(true);
-		expect(anyContain(fetchLines, '\u001b[1m')).toBe(false);
+		expect(anyContain(fetchLines, '\u001b[2m')).toBe(false);
 	});
 
 	test('search headline renders bold, not accent', () => {

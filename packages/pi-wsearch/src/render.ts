@@ -1,5 +1,5 @@
 import type { Theme } from '@earendil-works/pi-coding-agent';
-import { type Component, visibleWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
+import { type Component, Markdown, visibleWidth, wrapTextWithAnsi, type MarkdownTheme } from '@earendil-works/pi-tui';
 import { wrapAll } from './view';
 
 const ANSI_SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
@@ -37,11 +37,8 @@ export class WrappedSearchText implements Component {
 	}
 	invalidate(): void {}
 	render(width: number): string[] {
-		const colored = wrapAll(this.raw, Math.max(40, width))
-			.split('\n')
-			.map((line) => colorLine(line, this.theme, 'search'))
-			.join('\n');
-		return replaceTabs(colored).split('\n');
+		const wrapped = wrapAll(this.raw, Math.max(40, width));
+		return replaceTabs(colorizedResult(wrapped, this.theme, 'search')).split('\n');
 	}
 }
 
@@ -56,8 +53,23 @@ function colorEnginesLine(l: string, theme: Theme): string {
 
 export type RenderVariant = 'search' | 'fetch';
 
-function colorLine(l: string, theme: Theme, variant: RenderVariant): string {
+export function colorizedResult(text: string, theme: Theme, variant: RenderVariant = 'fetch'): string {
+	const markdown = hasMarkdownTheme(theme);
+	return text
+		.split('\n')
+		.map((l) => toolLine(l, theme, variant, markdown))
+		.join('\n');
+}
+
+function hasMarkdownTheme(theme: Theme): boolean {
+	const colors = (theme as Partial<Theme>).colors as Record<string, unknown> | undefined;
+	return !!colors && 'mdHeading' in colors;
+}
+
+function toolLine(l: string, theme: Theme, variant: RenderVariant, markdown: boolean): string {
 	const plain = l.replace(ANSI_SGR, '');
+	if (variant === 'fetch' && (plain.startsWith('indices - ') || /^- \d+ /.test(plain)))
+		return theme.fg('dim', theme.italic(l));
 	if (
 		plain.includes('…[section truncated') ||
 		plain.includes('…(continues at outline index') ||
@@ -67,21 +79,38 @@ function colorLine(l: string, theme: Theme, variant: RenderVariant): string {
 		return theme.fg('warning', l);
 	if (plain.startsWith('engines ')) return colorEnginesLine(l, theme);
 	if (plain.startsWith('No results')) return theme.fg('warning', l);
-	if (variant === 'search' && (/^ {6,}\S/.test(plain) || plain.startsWith('## '))) return theme.bold(l);
-	if (variant === 'fetch' && (plain.startsWith('## ') || /^ {6,}\S/.test(plain))) return theme.fg('accent', l);
-	if (variant === 'fetch' && /^- \d+ /.test(plain)) return theme.fg('dim', theme.italic(l));
-	if (variant === 'fetch' && plain.startsWith('indices - ')) return theme.fg('dim', theme.italic(l));
-	if (plain.startsWith('- ')) return theme.fg('dim', l);
 	if (plain.startsWith('[rendered via')) return theme.fg('muted', l);
-	if (/^\s{3}\S/.test(plain)) return theme.fg('muted', l);
-	return l;
+	if (variant === 'search') {
+		if (/^ {6,}\S/.test(plain) || plain.startsWith('## ')) return theme.bold(l);
+		if (plain.startsWith('- ')) return theme.fg('dim', l);
+		if (/^\s{3}\S/.test(plain)) return theme.fg('muted', l);
+	}
+	if (!markdown) return l;
+	return new Markdown(l, 0, 0, markdownThemeFor(variant, theme)).render(terminalWrapWidth()).join('\n').trimEnd();
 }
 
-export function colorizedResult(text: string, theme: Theme, variant: RenderVariant = 'fetch'): string {
-	return text
-		.split('\n')
-		.map((l) => colorLine(l, theme, variant))
-		.join('\n');
+function markdownThemeFor(variant: RenderVariant, theme: Theme): MarkdownTheme {
+	const headingStyle = variant === 'search' ? (s: string) => theme.bold(s) : (s: string) => theme.fg('accent', s);
+	const extended = theme as Partial<Theme> & {
+		strikethrough?: (s: string) => string;
+		underline?: (s: string) => string;
+	};
+	return {
+		heading: headingStyle,
+		link: (s) => theme.fg('accent', s),
+		linkUrl: (s) => theme.fg('muted', s),
+		code: (s) => theme.fg('toolOutput', s),
+		codeBlock: (s) => theme.fg('toolOutput', s),
+		codeBlockBorder: (s) => theme.fg('muted', s),
+		quote: (s) => theme.fg('dim', s),
+		quoteBorder: (s) => theme.fg('muted', s),
+		hr: (s) => theme.fg('dim', s),
+		listBullet: (s) => theme.fg('dim', s),
+		bold: (s) => theme.bold(s),
+		italic: (s) => theme.italic(s),
+		strikethrough: (s) => extended.strikethrough?.(s) ?? s,
+		underline: (s) => extended.underline?.(s) ?? s,
+	};
 }
 
 export function resultText(result: { content: { type: string; text?: string }[] }): string {
