@@ -200,22 +200,29 @@ export function registerWebTools(pi: ExtensionAPI) {
 			if (signal?.aborted) throw new Error(ABORT_ERROR);
 			const maxResults = params.max_results ?? DEFAULT_MAX_RESULTS;
 			const outcomes = await runEngines({ query: params.query, maxResults, signal });
-			const errored = outcomes
-				.filter((o) => o.error && o.engine !== 'none')
-				.map((o) => ({ engine: o.engine, error: o.error! }));
 			// signal may have fired mid-round: still an abort, never a results payload
 			if (signal?.aborted) throw new Error(ABORT_ERROR);
 			let fused = fuse(outcomes);
 			let selection = selectSearchResults(fused, params.query, maxResults);
+			let errored = outcomes
+				.filter((o) => o.error && o.engine !== 'none')
+				.map((o) => ({ engine: o.engine, error: o.error! }));
 			let retryNote = '';
+			let retryOutcomesRef: typeof outcomes | undefined;
 			if (!selection.hits.length && !signal?.aborted) {
 				const relaxed = relaxQuery(params.query);
 				if (relaxed && relaxed !== params.query) {
 					const retryOutcomes = await runEngines({ query: relaxed, maxResults, signal });
+					retryOutcomesRef = retryOutcomes;
 					if (!signal?.aborted) {
 						fused = fuse(retryOutcomes);
 						selection = selectSearchResults(fused, params.query, maxResults);
-						if (selection.hits.length) retryNote = `retried as "${relaxed}"`;
+						if (selection.hits.length) {
+							retryNote = `retried as "${relaxed}"`;
+							errored = retryOutcomes
+								.filter((o) => o.error && o.engine !== 'none')
+								.map((o) => ({ engine: o.engine, error: o.error! }));
+						}
 					}
 				}
 			}
@@ -223,6 +230,7 @@ export function registerWebTools(pi: ExtensionAPI) {
 			const nothingReturned = visible.length === 0 && !signal?.aborted;
 			const enginesUsed = [...new Set(fused.flatMap((r) => r.engines))];
 			const offtopic = visible.length > 0 && queryTermCoverage(visible, params.query) < 0.5;
+			const lastOutcomes = retryNote ? retryOutcomesRef! : outcomes;
 			const text = buildSearchText(
 				{
 					hits: visible,
@@ -230,7 +238,7 @@ export function registerWebTools(pi: ExtensionAPI) {
 					errored,
 					fatal: visible.length
 						? undefined
-						: outcomes.find((o): o is EngineOutcome & { error: string } => o.engine === 'none' && !!o.error),
+						: lastOutcomes.find((o): o is EngineOutcome & { error: string } => o.engine === 'none' && !!o.error),
 					retryNote,
 				},
 				terminalWrapWidth(),
