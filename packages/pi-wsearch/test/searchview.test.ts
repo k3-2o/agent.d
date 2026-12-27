@@ -1,6 +1,21 @@
 import { describe, expect, test } from 'bun:test';
-import { buildSearchText } from '../src/view';
+import { buildSearchText, wrapAll } from '../src/view';
 import type { FusedHit } from '../src/fuse';
+
+describe('wrapAll', () => {
+	test('carries ANSI style across wrapped lines', () => {
+		const styled = `\u001b[2m- heading text that is quite long and will definitely need to wrap at this narrower width for sure\u001b[22m`;
+		const out = wrapAll(styled, 40).split('\n');
+		expect(out.length).toBeGreaterThan(1);
+		for (const l of out) expect(l).toContain('\u001b[2m');
+	});
+
+	test('keeps hanging indent for headed lines', () => {
+		const out = wrapAll('## 5. ' + 'word '.repeat(30), 40).split('\n');
+		expect(out.length).toBeGreaterThan(1);
+		expect(out[1]).toMatch(/^ {6}\S/);
+	});
+});
 
 function hit(url: string, title: string, over: Partial<FusedHit> = {}): FusedHit {
 	return {

@@ -1,4 +1,4 @@
-import type { Theme } from '@earendil-works/pi-coding-agent';
+import { getMarkdownTheme, type Theme } from '@earendil-works/pi-coding-agent';
 import { type Component, Markdown, visibleWidth, wrapTextWithAnsi, type MarkdownTheme } from '@earendil-works/pi-tui';
 import { wrapAll } from './view';
 
@@ -80,37 +80,20 @@ function toolLine(l: string, theme: Theme, variant: RenderVariant, markdown: boo
 	if (plain.startsWith('engines ')) return colorEnginesLine(l, theme);
 	if (plain.startsWith('No results')) return theme.fg('warning', l);
 	if (plain.startsWith('[rendered via')) return theme.fg('muted', l);
+	if (/^ {6,}\S/.test(plain) || plain.startsWith('## ')) {
+		return variant === 'search' ? theme.bold(l) : theme.fg('accent', l);
+	}
 	if (variant === 'search') {
-		if (/^ {6,}\S/.test(plain) || plain.startsWith('## ')) return theme.bold(l);
 		if (plain.startsWith('- ')) return theme.fg('dim', l);
 		if (/^\s{3}\S/.test(plain)) return theme.fg('muted', l);
 	}
 	if (!markdown) return l;
-	return new Markdown(l, 0, 0, markdownThemeFor(variant, theme)).render(terminalWrapWidth()).join('\n').trimEnd();
+	return new Markdown(l, 0, 0, markdownThemeFor(variant)).render(terminalWrapWidth()).join('\n').trimEnd();
 }
 
-function markdownThemeFor(variant: RenderVariant, theme: Theme): MarkdownTheme {
-	const headingStyle = variant === 'search' ? (s: string) => theme.bold(s) : (s: string) => theme.fg('accent', s);
-	const extended = theme as Partial<Theme> & {
-		strikethrough?: (s: string) => string;
-		underline?: (s: string) => string;
-	};
-	return {
-		heading: headingStyle,
-		link: (s) => theme.fg('accent', s),
-		linkUrl: (s) => theme.fg('muted', s),
-		code: (s) => theme.fg('toolOutput', s),
-		codeBlock: (s) => theme.fg('toolOutput', s),
-		codeBlockBorder: (s) => theme.fg('muted', s),
-		quote: (s) => theme.fg('dim', s),
-		quoteBorder: (s) => theme.fg('muted', s),
-		hr: (s) => theme.fg('dim', s),
-		listBullet: (s) => theme.fg('dim', s),
-		bold: (s) => theme.bold(s),
-		italic: (s) => theme.italic(s),
-		strikethrough: (s) => extended.strikethrough?.(s) ?? s,
-		underline: (s) => extended.underline?.(s) ?? s,
-	};
+function markdownThemeFor(variant: RenderVariant): MarkdownTheme {
+	const base = getMarkdownTheme();
+	return variant === 'search' ? { ...base, heading: (s: string) => base.bold(s) } : base;
 }
 
 export function resultText(result: { content: { type: string; text?: string }[] }): string {

@@ -189,6 +189,13 @@ describe('WebFetch call rendering', () => {
 describe('WebFetch result rendering', () => {
 	const { WebFetch } = tools();
 
+	test('markdown body styles come from pi md tokens, not hand-mapped roles', () => {
+		const raw = 'body with **bold**\n\n---\n\n- item one';
+		const lines = render(WebFetch, raw, true, 60);
+		// mdHr/mdListBullet resolve to 256-color codes from the real theme; hand mapping would emit our fake SGRs
+		expect(lines.join('\n')).toContain('\u001b[38;5;');
+	});
+
 	test('inline markdown renders: bold without asterisks, link without brackets', () => {
 		const raw = 'some body with **Demonstrated:** gain and [the paper](https://arxiv.org/abs/1) here';
 		const lines = render(WebFetch, raw, true, 60);

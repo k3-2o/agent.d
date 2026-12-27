@@ -1,5 +1,6 @@
 /* oxlint-disable eslint/max-depth, eslint/no-await-in-loop -- sequential network/rendering loops: order and retry state are load-bearing */
 import type { FusedHit } from './fuse';
+import { visibleWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
 import { hostOf } from './urls';
 
 const SNIPPET_MAX = 240;
@@ -143,57 +144,10 @@ export function wrapAll(text: string, width: number): string {
 }
 
 function wrapLine(line: string, width: number): string {
-	if (line.length <= width) return line;
-	const body = line;
-	const m = /^(##\s*\d+\.\s+|\s*\d+\.\s+|\s*)/.exec(body);
+	if (visibleWidth(line) <= width) return line;
+	const m = /^(##\s*\d+\.\s+|\s*\d+\.\s+|\s*)/.exec(line);
 	const head = m?.[1] ?? '';
 	const indent = head.replace(/\S/g, ' ');
-	const words = body.slice(head.length).split(' ');
-	const limit = width - indent.length;
-	const out: string[] = [];
-	let cur = '';
-	for (const word of words) {
-		if (!word) continue;
-		const fits = cur ? cur.length + 1 + word.length <= limit : word.length <= limit;
-		if (fits) {
-			cur = cur ? `${cur} ${word}` : word;
-			continue;
-		}
-		if (cur) {
-			out.push(cur);
-			cur = '';
-		}
-		if (word.length > limit) {
-			for (const chunk of breakToken(word, limit)) {
-				if (cur) {
-					out.push(cur);
-					cur = '';
-				}
-				cur = chunk;
-			}
-		} else {
-			cur = word;
-		}
-	}
-	if (cur) out.push(cur);
-	const lines = out.map((l, i) => (i ? indent + l : head + l));
-	return lines.join('\n');
-}
-
-function breakToken(token: string, limit: number): string[] {
-	const out: string[] = [];
-	let from = 0;
-	while (token.length - from > limit) {
-		let cut = from + limit;
-		for (let i = cut - 1; i > from; i--) {
-			if (i < token.length && /[/\-_.?=&]/.test(token[i])) {
-				cut = i + 1;
-				break;
-			}
-		}
-		out.push(token.slice(from, cut));
-		from = cut;
-	}
-	out.push(token.slice(from));
-	return out;
+	const wrapped = wrapTextWithAnsi(line.slice(head.length), width - indent.length);
+	return wrapped.map((l, i) => (i ? indent + l : head + l)).join('\n');
 }
