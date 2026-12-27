@@ -5,6 +5,10 @@
 ### Added
 
 - `engines_returned_nothing` on `WebSearch`.
+- PDF urls route to the reader chain (jina, exa, tavily, you, firecrawl,
+  parallel) instead of failing local HTML extraction.
+- Query relaxation is evidence-based: the dropped word is one absent from
+  result text; identifiers (`CVE-2026-1234`, `node.js`) are never dropped.
 
 ### Changed
 
