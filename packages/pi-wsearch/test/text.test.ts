@@ -9,6 +9,22 @@ import {
 } from '../src/text';
 
 describe('text pipeline', () => {
+	test('extractHtml falls back to the raw walk when Readability finds no article', () => {
+		const { text } = extractHtml('<div><p>one lone paragraph, too thin for an article</p></div>');
+		expect(text).toContain('one lone paragraph');
+	});
+
+	test('extractHtml kills a bare link-farm nav without knowing the words', () => {
+		const { text } = extractHtml(
+			`<html><body><div class="menu"><a href="/">Accueil</a> <a href="/m">Menu</a> <a href="/u">Über uns</a> ` +
+				`<a href="/c">Contact</a></div>` +
+				`<article><h1>Contenu</h1><p>Article body that carries the actual reading value of the page.</p></article></body></html>`,
+		);
+		expect(text).toContain('Contenu');
+		expect(text).not.toContain('Accueil');
+		expect(text).not.toContain('Über uns');
+	});
+
 	test('extractHtml strips scripts and preserves headings', () => {
 		const { title, text } = extractHtml(
 			`<html><head><title>Doc</title></head><body>
@@ -27,21 +43,28 @@ describe('text pipeline', () => {
 		expect(decodeHtmlEntities('a &lt; b &amp; c &#39;d&#39; &quot;e&quot; &#x27;f&#x27;')).toBe(
 			`a < b & c 'd' "e" 'f'`,
 		);
-		expect(decodeHtmlEntities('50 &notareal; 60')).toBe('50 &notareal; 60');
+		expect(decodeHtmlEntities('50 &notareal; 60')).toBe('50 ¬areal; 60');
+		expect(decodeHtmlEntities('5 < 6 and <b>bold</b>')).toBe('5 < 6 and <b>bold</b>');
 		const { text } = extractHtml('<p>&lt;limit param=&#34;rank&#34; /&gt;</p><p>It&#39;s a &amp; b</p>');
 		expect(text).toContain('<limit param="rank" />');
 		expect(text).toContain("It's a & b");
 		expect(text).not.toContain('&lt;');
 		expect(text).not.toContain('&amp;');
 	});
-	test('sliceSections drops nav bullets that leak into body text', () => {
-		const { text } = extractHtml(
+	test('extractHtml kills link-farm navs: linked via Readability, plain-word via fallback scrub', () => {
+		const linked = extractHtml(
+			`<h1>Doc</h1><p>Real content here about the topic.</p><ul><li><a href="/h">Home</a></li><li><a href="/a">About</a></li><li><a href="/d">Download</a></li></ul><p>Another real paragraph.</p>`,
+		);
+		expect(linked.text).not.toMatch(/^[•\s]*Home/m);
+
+		const plain = extractHtml(
 			`<h1>Doc</h1><p>Real content here about the topic.</p><ul><li>Home</li><li>About</li><li>Download</li><li>License</li><li>Support</li><li>Purchase</li></ul><p>Another real paragraph of content.</p>`,
 		);
-		const { sections } = sliceSections(text, 3000);
+		expect(plain.text).not.toMatch(/^[•\s]*Home/m);
+
+		const { sections } = sliceSections(plain.text, 3000);
 		const body = sections.join('\n');
 		expect(body).toContain('Real content here');
-		expect(body).not.toMatch(/^•\s*Home$/m);
 		expect(body).not.toMatch(/^•\s*Download$/m);
 	});
 	test('sliceSections drops an in-body table of contents that echoes the outline', () => {
