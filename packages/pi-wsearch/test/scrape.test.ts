@@ -155,6 +155,8 @@ describe('scrape', () => {
 
 	test('auto: a JS-gated stub page falls to the reader chain without isLowQualityOutput', async () => {
 		// verifies the reader fallthrough that isLowQualityOutput used to handle
+		process.env.WSEARCH_FETCH_CHAIN = 'jina';
+		resetConfigCache();
 		const restoreReader = stubReader('jina', {
 			timeoutMs: 5_000,
 			read: async () => ({
@@ -178,6 +180,8 @@ describe('scrape', () => {
 		} finally {
 			restoreReader();
 			restoreLocal();
+			delete process.env.WSEARCH_FETCH_CHAIN;
+			resetConfigCache();
 		}
 	});
 
