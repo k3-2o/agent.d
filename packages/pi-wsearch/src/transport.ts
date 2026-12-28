@@ -73,44 +73,6 @@ export function stripDataUriImages(markdown: string): string {
 	return markdown.replace(DATA_URI_IMAGE_RE, (_m, alt: string) => (alt.trim() ? `![${alt}]` : ''));
 }
 
-export function isLowQualityOutput(content: string): boolean {
-	const lower = content.toLowerCase();
-	if (
-		/\b(?:experiencing an access issue|unusual traffic|confirm you are (?:a )?(?:human|not a bot))\b/.test(lower) ||
-		(lower.includes('icanhazip.com') && lower.length < 2048)
-	)
-		return true;
-	const jsGated = [
-		'enable javascript',
-		'javascript required',
-		'turn on javascript',
-		'please enable javascript',
-		'browser not supported',
-	];
-	if (content.length < 1024 && jsGated.some((t) => lower.includes(t))) return true;
-	const lines = content.split('\n').filter((l) => l.trim());
-	if (lines.length > 30) {
-		const seen = new Map<string, number>();
-		for (const l of lines) seen.set(l, (seen.get(l) ?? 0) + 1);
-		const dupChars = [...seen.entries()].reduce((n, [, c]) => (c > 1 ? n + c : n), 0);
-		if (dupChars / lines.length > 0.3) return true;
-	}
-	const words = lower.split(/\s+/).filter(Boolean);
-	if (words.length > 150) {
-		const grams = new Map<string, number>();
-		for (let i = 0; i <= words.length - 5; i++) {
-			const g = words.slice(i, i + 5).join(' ');
-			grams.set(g, (grams.get(g) ?? 0) + 1);
-		}
-		const repeatedGrams = [...grams.values()].filter((c) => c > 1).length;
-		if (repeatedGrams / grams.size > 0.2) return true;
-	}
-	const totalChars = lines.reduce((n, l) => n + l.trim().length, 0);
-	const shortChars = lines.reduce((n, l) => (l.trim().length < 40 ? n + l.trim().length : n), 0);
-	if (lines.length > 10 && totalChars > 0 && shortChars / totalChars > 0.6) return true;
-	return false;
-}
-
 export function isRawText(contentType: string): boolean {
 	const mime = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
 	return mime === 'text/plain' || mime === 'text/markdown' || mime.endsWith('+markdown');
@@ -227,7 +189,7 @@ export async function readBodyBounded(res: Response, maxBytes: number): Promise<
 	return out;
 }
 
-export interface ConditionalValidators {
+interface ConditionalValidators {
 	etag?: string;
 	lastModified?: string;
 }
@@ -592,7 +554,7 @@ export function stubReader(id: RemoteRenderer, impl: Reader): () => void {
 	};
 }
 
-export type ChainResult =
+type ChainResult =
 	| { ok: true; doc: RemoteDoc & { renderer: Renderer } }
 	| { ok: false; aborted: boolean; error: string };
 

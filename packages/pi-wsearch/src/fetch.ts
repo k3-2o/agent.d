@@ -23,14 +23,14 @@ type FetchDetails = {
 	error?: string;
 };
 
-export interface FetchResult {
+interface FetchResult {
 	content: { type: 'text'; text: string }[];
 	details: FetchDetails;
 	structuredContent: JsonValue;
 	isError?: boolean;
 }
 
-export interface FetchPageOptions {
+interface FetchPageOptions {
 	allowPrivate?: boolean;
 	signal?: AbortSignal;
 	scrapePage?: (url: string, options: ScrapeOptions) => Promise<ScrapeResult>;

@@ -9,7 +9,6 @@ import {
 	looksLikeHtml,
 	remoteChain,
 	isRawText,
-	isLowQualityOutput,
 	stripDataUriImages,
 	type RemoteDoc,
 	type Renderer,
@@ -107,7 +106,7 @@ async function tryLocal(
 	const { outline, sections, continued } = sliceSections(text, DEFAULT_SECTION_CAP, title);
 	const { text: out, truncated } = joinSections(outline, sections, maxChars);
 	if (render === 'auto' && text.length < LOCAL_MIN_TEXT) return undefined;
-	if (render === 'auto' && (sections.length === 0 || out.length < LOCAL_MIN_OUTPUT || isLowQualityOutput(out))) {
+	if (render === 'auto' && (sections.length === 0 || out.length < LOCAL_MIN_OUTPUT)) {
 		return undefined;
 	}
 	return {

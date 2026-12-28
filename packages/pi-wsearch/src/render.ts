@@ -51,7 +51,7 @@ function colorEnginesLine(l: string, theme: Theme): string {
 		.join('');
 }
 
-export type RenderVariant = 'search' | 'fetch';
+type RenderVariant = 'search' | 'fetch';
 
 export function colorizedResult(text: string, theme: Theme, variant: RenderVariant = 'fetch'): string {
 	const markdown = hasMarkdownTheme(theme);

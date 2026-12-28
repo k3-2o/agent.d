@@ -153,6 +153,34 @@ describe('scrape', () => {
 		}
 	});
 
+	test('auto: a JS-gated stub page falls to the reader chain without isLowQualityOutput', async () => {
+		// verifies the reader fallthrough that isLowQualityOutput used to handle
+		const restoreReader = stubReader('jina', {
+			timeoutMs: 5_000,
+			read: async () => ({
+				title: 'Real Doc',
+				markdown: '# Real Doc\n\n' + 'Genuine extracted content from the reader after the JS gate. '.repeat(4),
+			}),
+		});
+		const intercepted = interceptFetch((call) => {
+			if (call.url.includes('/jsgate')) {
+				return new Response('<html><body><p>Please enable JavaScript to view this site.</p></body></html>', {
+					headers: { 'content-type': 'text/html' },
+				});
+			}
+			return new Response('not found', { status: 404 });
+		});
+		const restoreLocal = intercepted.restore;
+		try {
+			const res = await scrape(`http://127.0.0.1:${port()}/jsgate`, { allowPrivate });
+			expect(res.renderer).toBe('jina');
+			expect(res.text).toContain('Genuine extracted content');
+		} finally {
+			restoreReader();
+			restoreLocal();
+		}
+	});
+
 	test('auto: permanent local failure (404) fails fast and never enters the reader chain', async () => {
 		const chain = stubAllReaders('reader chain must not be reached');
 		try {

@@ -309,7 +309,7 @@ function jsonLdDate(nodes: DomNode[]): string | undefined {
 	return undefined;
 }
 
-export interface HeadScan {
+interface HeadScan {
 	title: string;
 	publishedAt?: string;
 }

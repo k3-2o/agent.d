@@ -13,7 +13,7 @@ interface ErroredEngine {
 	error: string;
 }
 
-export interface SearchView {
+interface SearchView {
 	hits: FusedHit[];
 	enginesUsed: string[];
 	errored: ErroredEngine[];

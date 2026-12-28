@@ -287,17 +287,11 @@ export function sliceSections(
 
 /** Whole-line news junk in reader output. Prose lines are untouched. */
 const READER_JUNK_LINE_RE = [
-	// "REUTERS/Sofiia Gatilova", "AP Photo/John Smith"
 	/^(?:reuters|ap photo|getty images|afp|epa)\/(?:[a-z0-9][\w.' -]{1,80})$/i,
-	// "…REUTERS/Rachel Wisniewski/File Photo"
 	/\/(?:file|handout)\s+photo\s*\.*$/i,
-	// "Item 1 of 15"
 	/^item\s+\d{1,3}\s+of\s+\d{1,3}\s*$/i,
-	// "0:48"
 	/^\d{1,3}:\d{2}$/,
-	// "* 1 hour ago", "just now"
 	/^[*\-–—]?\s*(?:just now|today|yesterday|\d+\s*(?:m|min(?:ute)?s?|hrs?|h|hours?|d|days?|w|weeks?)\s*ago\.?)\s*$/i,
-	// "Skip to content", "Related articles", "Back to top"
 	/^(?:skip to (?:content|main)|related (?:articles|posts|links)|back to top|share this|follow (?:us|@)|table of contents|©|all rights reserved)$/i,
 ];
 
