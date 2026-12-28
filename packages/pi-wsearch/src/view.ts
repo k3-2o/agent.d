@@ -117,8 +117,8 @@ function classifyEngineError(error: string): string {
 
 function statusLine(v: SearchView): string {
 	const failed = new Set(v.errored.map((e) => e.engine));
-	const ok = v.enginesUsed.filter((e) => !failed.has(e)).map((e) => `✓${e}`);
-	const bad = v.errored.map((e) => `✗${e.engine}:${classifyEngineError(e.error)}`);
+	const ok = v.enginesUsed.filter((e) => !failed.has(e)).map((e) => `✓ ${e}`);
+	const bad = v.errored.map((e) => `✗ ${e.engine}:${classifyEngineError(e.error)}`);
 	return `engines ${[...ok, ...bad].join(' ')}`;
 }
 

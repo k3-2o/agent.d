@@ -278,10 +278,10 @@ describe('WebFetch result rendering', () => {
 
 	test('engines line colors per-engine: success green, failure red, base muted', () => {
 		const web = tools().WebSearch;
-		const lines = render(web, 'engines ✓a ✓b ✗tavily:432 · retried as "x"\n', true, 60);
+		const lines = render(web, 'engines ✓ a ✓ b ✗ tavily:432 · retried as "x"\n', true, 60);
 		const line = lines.find((l) => strip(l).startsWith('engines'));
-		expect(line).toContain('\u001b[32m✓a');
-		expect(line).toContain('\u001b[91m✗tavily:432');
+		expect(line).toContain('\u001b[32m✓ a');
+		expect(line).toContain('\u001b[91m✗ tavily:432');
 		expect(line).toContain('\u001b[90mengines ');
 		expect(line).toContain('\u001b[90m · retried as "x"');
 	});
@@ -321,7 +321,7 @@ describe('WebFetch result rendering', () => {
 
 	test('engines status line renders muted', () => {
 		const web = tools().WebSearch;
-		const lines = render(web, 'engines ✓a ✓b\n', true, 60);
+		const lines = render(web, 'engines ✓ a ✓ b\n', true, 60);
 		expect(anyContain(lines, '\u001b[90m')).toBe(true);
 		expect(anyContain(lines, DIM)).toBe(false);
 	});
@@ -334,7 +334,7 @@ describe('WebFetch result rendering', () => {
 
 	test('search engine-status line renders muted', () => {
 		const web = tools().WebSearch;
-		const lines = render(web, 'engines ✓a ✓b ✗tavily:432\n', true, 60);
+		const lines = render(web, 'engines ✓ a ✓ b ✗ tavily:432\n', true, 60);
 		expect(anyContain(lines, '\u001b[90m')).toBe(true);
 	});
 });
