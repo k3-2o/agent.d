@@ -312,17 +312,8 @@ function reader(timeoutMs: number, read: Reader['read']): Reader {
 	return { timeoutMs, read };
 }
 
-const READER_KEYS: Partial<Record<RemoteRenderer, string>> = {
-	firecrawl: 'firecrawlKey',
-	tavily: 'tavilyKey',
-	tinyfish: 'tinyfishKey',
-	serper: 'serperKey',
-	parallel: 'parallelKey',
-	keenable: 'keenableKey',
-};
-
 function readerKey(id: RemoteRenderer): string | undefined {
-	const field = READER_KEYS[id] ?? `${id}Key`;
+	const field = `${id}Key`;
 	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pi/JSON boundary cast
 	return getConfig()[field as keyof ReturnType<typeof getConfig>] as string | undefined;
 }
