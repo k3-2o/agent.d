@@ -12,14 +12,7 @@ import { runEngines, type EngineOutcome } from './engines';
 import { fuse, queryTermCoverage, selectSearchResults } from './fuse';
 import { buildSearchText } from './view';
 
-import {
-	colorizedResult,
-	italicizeIndices,
-	resultText,
-	terminalWrapWidth,
-	ToolCallText,
-	WrappedSearchText,
-} from './render';
+import { colorizedResult, resultText, terminalWrapWidth, ToolCallText, WrappedSearchText } from './render';
 import { fetchPageWithCache, makeFetchResult } from './fetch';
 import { handleLogin, handleLogout, websearchStatusLine } from './login';
 
@@ -37,16 +30,12 @@ const SEARCH_OUTPUT = Type.Object({
 	engines_errored: Type.Optional(Type.Array(Type.Object({ engine: Type.String(), error: Type.String() }))),
 	engines_returned_nothing: Type.Optional(
 		Type.Boolean({
-			description:
-				'True when zero results survived after an automatic retry with a relaxed query. ' +
-				'The engines found nothing for this phrasing: reformulate the query with different vocabulary.',
+			description: 'Zero results even after a relaxed-query retry. Reformulate with different vocabulary.',
 		}),
 	),
 	results_look_offtopic: Type.Optional(
 		Type.Boolean({
-			description:
-				'True when the hits barely match the query terms; the results are probably not what the ' +
-				'query meant. Reformulate instead of fetching these.',
+			description: 'Hits barely match the query; likely not what was meant. Reformulate instead of fetching.',
 		}),
 	),
 	results: Type.Array(
@@ -57,8 +46,7 @@ const SEARCH_OUTPUT = Type.Object({
 			score: Type.Number(),
 			coverage_low: Type.Optional(
 				Type.Boolean({
-					description:
-						'The hit matched only a few query terms while the result set matched most. Stuffing signature; distrust.',
+					description: 'Matched few query terms vs the result set: keyword stuffing. Distrust.',
 				}),
 			),
 		}),
@@ -70,7 +58,7 @@ export const FETCH_PARAMS = Type.Object(
 		url: Type.String({
 			minLength: 8,
 			maxLength: 800,
-			description: 'Absolute HTTP(S) URL of an HTML, plain-text, or Markdown page.',
+			description: 'Absolute HTTP(S) URL. HTML, text, Markdown, or PDF.',
 		}),
 		sections: Type.Array(Type.Integer({ minimum: 0 }), {
 			minItems: 1,
@@ -102,6 +90,7 @@ const FETCH_OUTPUT = Type.Object({
 });
 
 // Generic filler stripped wholesale before any identifier-shaped token.
+
 const QUERY_FLUFF = new Set([
 	'best',
 	'top',
@@ -156,23 +145,50 @@ const QUERY_FLUFF = new Set([
 	'2026',
 ]);
 
-function dropRarestTerm(query: string): string {
-	const words = query.split(/\s+/).filter((w) => w && !/^(?:site|inurl|intitle|filetype):/i.test(w));
-	if (words.length < 2) return '';
-	const kept = words.filter((w) => !QUERY_FLUFF.has(w.toLowerCase()));
-	if (kept.length === words.length || kept.length < 2) return '';
-	return kept.join(' ');
-}
+const MIN_QUERY_WORDS = 2;
 
-const QUERY_OPERATORS_RE = /(?:^|\s)(?:site:|intitle:|inurl:|filetype:|-"|"[^"]+"|(?:^|\s)-\w+)/i;
-
-export function relaxQuery(query: string): string {
-	if (!QUERY_OPERATORS_RE.test(query)) return dropRarestTerm(query);
-	const stripped = query
-		.replace(/(?:^|\s)(?:site:\S+|intitle:\S+|inurl:\S+|filetype:\S+)|"[^"]*"|(?:^|\s)-\w+/gi, ' ')
+function stripOperators(query: string): { body: string; operators: string[] } {
+	const operators: string[] = [];
+	const body = query
+		.replace(/(?:^|\s)(?:site:\S+|intitle:\S+|inurl:\S+|filetype:\S+)|"[^"]*"|(?:^|\s)-\w+/gi, (m) => {
+			operators.push(m.trim());
+			return ' ';
+		})
 		.replace(/\s{2,}/g, ' ')
 		.trim();
-	return stripped && stripped !== query ? stripped : dropRarestTerm(query);
+	return { body, operators };
+}
+
+function words(text: string): string[] {
+	return text.split(/\s+/).filter(Boolean);
+}
+
+/** Drop the first query word that never appears in the result corpus; no corpus → drop the last word. */
+function isIdentifier(word: string): boolean {
+	return word.length > 10 || /\d/.test(word) || /^\w+[.-]\w+$/.test(word);
+}
+
+export function relaxQuery(query: string, corpus = ''): string {
+	const { body } = stripOperators(query);
+	const w = words(body);
+	if (w.length < MIN_QUERY_WORDS) return '';
+	if (!corpus) {
+		const droppable = w.filter((word) => !isIdentifier(word) && QUERY_FLUFF.has(word.toLowerCase()));
+		const victim = droppable[0];
+		if (!victim || w.length <= MIN_QUERY_WORDS) return '';
+		return w.filter((word) => word !== victim).join(' ');
+	}
+	const haystack = corpus.toLowerCase();
+	const absent = w.filter((word) => !haystack.includes(word.toLowerCase()));
+	if (!absent.length || w.length <= MIN_QUERY_WORDS) return '';
+	return body
+		.replace(new RegExp(`\\b${escapeRe(absent[0])}\\b`), '')
+		.replace(/\s{2,}/g, ' ')
+		.trim();
+}
+
+function escapeRe(s: string): string {
+	return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 export function registerWebTools(pi: ExtensionAPI) {
@@ -207,22 +223,29 @@ export function registerWebTools(pi: ExtensionAPI) {
 			if (signal?.aborted) throw new Error(ABORT_ERROR);
 			const maxResults = params.max_results ?? DEFAULT_MAX_RESULTS;
 			const outcomes = await runEngines({ query: params.query, maxResults, signal });
-			const errored = outcomes
-				.filter((o) => o.error && o.engine !== 'none')
-				.map((o) => ({ engine: o.engine, error: o.error! }));
 			// signal may have fired mid-round: still an abort, never a results payload
 			if (signal?.aborted) throw new Error(ABORT_ERROR);
 			let fused = fuse(outcomes);
 			let selection = selectSearchResults(fused, params.query, maxResults);
+			let errored = outcomes
+				.filter((o) => o.error && o.engine !== 'none')
+				.map((o) => ({ engine: o.engine, error: o.error! }));
 			let retryNote = '';
+			let retryOutcomesRef: typeof outcomes | undefined;
 			if (!selection.hits.length && !signal?.aborted) {
-				const relaxed = relaxQuery(params.query);
+				const relaxed = relaxQuery(params.query, fused.map((r) => `${r.title} ${r.snippet}`).join(' '));
 				if (relaxed && relaxed !== params.query) {
 					const retryOutcomes = await runEngines({ query: relaxed, maxResults, signal });
+					retryOutcomesRef = retryOutcomes;
 					if (!signal?.aborted) {
 						fused = fuse(retryOutcomes);
 						selection = selectSearchResults(fused, params.query, maxResults);
-						if (selection.hits.length) retryNote = `retried as "${relaxed}"`;
+						if (selection.hits.length) {
+							retryNote = `retried as "${relaxed}"`;
+							errored = retryOutcomes
+								.filter((o) => o.error && o.engine !== 'none')
+								.map((o) => ({ engine: o.engine, error: o.error! }));
+						}
 					}
 				}
 			}
@@ -230,6 +253,7 @@ export function registerWebTools(pi: ExtensionAPI) {
 			const nothingReturned = visible.length === 0 && !signal?.aborted;
 			const enginesUsed = [...new Set(fused.flatMap((r) => r.engines))];
 			const offtopic = visible.length > 0 && queryTermCoverage(visible, params.query) < 0.5;
+			const lastOutcomes = retryNote ? retryOutcomesRef! : outcomes;
 			const text = buildSearchText(
 				{
 					hits: visible,
@@ -237,7 +261,7 @@ export function registerWebTools(pi: ExtensionAPI) {
 					errored,
 					fatal: visible.length
 						? undefined
-						: outcomes.find((o): o is EngineOutcome & { error: string } => o.engine === 'none' && !!o.error),
+						: lastOutcomes.find((o): o is EngineOutcome & { error: string } => o.engine === 'none' && !!o.error),
 					retryNote,
 				},
 				terminalWrapWidth(),
@@ -300,8 +324,7 @@ export function registerWebTools(pi: ExtensionAPI) {
 		},
 		renderResult(result, options, theme) {
 			if (!options.expanded) return new Text('', 0, 0);
-			const raw = italicizeIndices(resultText(result), theme);
-			return new Text(colorizedResult(raw, theme), 0, 0);
+			return new Text(colorizedResult(resultText(result), theme), 0, 0);
 		},
 	});
 }

@@ -16,7 +16,7 @@ export interface EngineOutcome {
 	error?: string;
 }
 
-export interface SearchOptions {
+interface SearchOptions {
 	query: string;
 	maxResults?: number;
 	engines?: EngineName[];

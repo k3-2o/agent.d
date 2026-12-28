@@ -23,14 +23,14 @@ type FetchDetails = {
 	error?: string;
 };
 
-export interface FetchResult {
+interface FetchResult {
 	content: { type: 'text'; text: string }[];
 	details: FetchDetails;
 	structuredContent: JsonValue;
 	isError?: boolean;
 }
 
-export interface FetchPageOptions {
+interface FetchPageOptions {
 	allowPrivate?: boolean;
 	signal?: AbortSignal;
 	scrapePage?: (url: string, options: ScrapeOptions) => Promise<ScrapeResult>;
@@ -86,7 +86,7 @@ function fetchErrorResult(details: FetchDetails): FetchResult {
 export function makeFetchResult(res: Awaited<ReturnType<typeof scrape>>, sections: number[]): FetchResult {
 	const want = [...new Set(sections.map((i) => Math.max(0, Math.min(res.sections.length - 1, i))))];
 	const body = res.outline.length
-		? `indices - 0 - ${res.outline.length - 1} section${res.outline.length === 1 ? '' : 's'}\n${res.outline.map((h, i) => `- *${i}* ${h}`).join('\n')}\n\n`
+		? `indices - 0 - ${res.outline.length - 1} section${res.outline.length === 1 ? '' : 's'}\n${res.outline.map((h, i) => `- ${i} ${h}`).join('\n')}\n\n`
 		: '';
 	const parts: string[] = [];
 	want.forEach((idx) => {

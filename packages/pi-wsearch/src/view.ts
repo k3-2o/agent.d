@@ -1,10 +1,10 @@
 /* oxlint-disable eslint/max-depth, eslint/no-await-in-loop -- sequential network/rendering loops: order and retry state are load-bearing */
 import type { FusedHit } from './fuse';
+import { visibleWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui';
 import { hostOf } from './urls';
 
 const SNIPPET_MAX = 240;
 const CHAPTER_TITLE_MAX = 100;
-const ERROR_SNIP = 40;
 const DEFAULT_WRAP = 100;
 const MAX_WRAP = 240;
 
@@ -13,7 +13,7 @@ interface ErroredEngine {
 	error: string;
 }
 
-export interface SearchView {
+interface SearchView {
 	hits: FusedHit[];
 	enginesUsed: string[];
 	errored: ErroredEngine[];
@@ -102,13 +102,23 @@ function chapterTitle(r: FusedHit): string {
 	return fmtSnippet(cleanTitle(r.title, hostOf(r.url)), CHAPTER_TITLE_MAX) || r.url;
 }
 
+const ENGINE_ERROR_TAGS: [RegExp, string][] = [
+	[/aborted/i, 'abort'],
+	[/timeout/i, 'timeout'],
+	[/fetch failed|ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ssl|certificate|socket/i, 'net'],
+	[/unexpected token|json|parse/i, 'parse'],
+];
+
+function classifyEngineError(error: string): string {
+	const status = /HTTP\s+(\d{3})/i.exec(error)?.[1] ?? /^\s*(\d{3})\s/.exec(error)?.[1];
+	if (status) return status;
+	return ENGINE_ERROR_TAGS.find(([re]) => re.test(error))?.[1] ?? 'err';
+}
+
 function statusLine(v: SearchView): string {
 	const failed = new Set(v.errored.map((e) => e.engine));
 	const ok = v.enginesUsed.filter((e) => !failed.has(e)).map((e) => `✓ ${e}`);
-	const bad = v.errored.map((e) => {
-		const status = /HTTP\s+(\d{3})/i.exec(e.error)?.[1];
-		return status ? `✗ ${e.engine}:${status}` : `✗ ${e.engine}: ${e.error.slice(0, ERROR_SNIP)}`;
-	});
+	const bad = v.errored.map((e) => `✗ ${e.engine}:${classifyEngineError(e.error)}`);
 	return `engines ${[...ok, ...bad].join(' ')}`;
 }
 
@@ -143,57 +153,10 @@ export function wrapAll(text: string, width: number): string {
 }
 
 function wrapLine(line: string, width: number): string {
-	if (line.length <= width) return line;
-	const body = line;
-	const m = /^(##\s*\d+\.\s+|\s*\d+\.\s+|\s*)/.exec(body);
+	if (visibleWidth(line) <= width) return line;
+	const m = /^(##\s*\d+\.\s+|\s*\d+\.\s+|\s*)/.exec(line);
 	const head = m?.[1] ?? '';
 	const indent = head.replace(/\S/g, ' ');
-	const words = body.slice(head.length).split(' ');
-	const limit = width - indent.length;
-	const out: string[] = [];
-	let cur = '';
-	for (const word of words) {
-		if (!word) continue;
-		const fits = cur ? cur.length + 1 + word.length <= limit : word.length <= limit;
-		if (fits) {
-			cur = cur ? `${cur} ${word}` : word;
-			continue;
-		}
-		if (cur) {
-			out.push(cur);
-			cur = '';
-		}
-		if (word.length > limit) {
-			for (const chunk of breakToken(word, limit)) {
-				if (cur) {
-					out.push(cur);
-					cur = '';
-				}
-				cur = chunk;
-			}
-		} else {
-			cur = word;
-		}
-	}
-	if (cur) out.push(cur);
-	const lines = out.map((l, i) => (i ? indent + l : head + l));
-	return lines.join('\n');
-}
-
-function breakToken(token: string, limit: number): string[] {
-	const out: string[] = [];
-	let from = 0;
-	while (token.length - from > limit) {
-		let cut = from + limit;
-		for (let i = cut - 1; i > from; i--) {
-			if (i < token.length && /[/\-_.?=&]/.test(token[i])) {
-				cut = i + 1;
-				break;
-			}
-		}
-		out.push(token.slice(from, cut));
-		from = cut;
-	}
-	out.push(token.slice(from));
-	return out;
+	const wrapped = wrapTextWithAnsi(line.slice(head.length), width - indent.length);
+	return wrapped.map((l, i) => (i ? indent + l : head + l)).join('\n');
 }

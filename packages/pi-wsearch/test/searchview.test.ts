@@ -1,6 +1,21 @@
 import { describe, expect, test } from 'bun:test';
-import { buildSearchText } from '../src/view';
+import { buildSearchText, wrapAll } from '../src/view';
 import type { FusedHit } from '../src/fuse';
+
+describe('wrapAll', () => {
+	test('carries ANSI style across wrapped lines', () => {
+		const styled = `\u001b[2m- heading text that is quite long and will definitely need to wrap at this narrower width for sure\u001b[22m`;
+		const out = wrapAll(styled, 40).split('\n');
+		expect(out.length).toBeGreaterThan(1);
+		for (const l of out) expect(l).toContain('\u001b[2m');
+	});
+
+	test('keeps hanging indent for headed lines', () => {
+		const out = wrapAll('## 5. ' + 'word '.repeat(30), 40).split('\n');
+		expect(out.length).toBeGreaterThan(1);
+		expect(out[1]).toMatch(/^ {6}\S/);
+	});
+});
 
 function hit(url: string, title: string, over: Partial<FusedHit> = {}): FusedHit {
 	return {
@@ -70,13 +85,23 @@ describe('buildSearchText layout', () => {
 		expect(lines[2]).toMatch(/^## 1\./);
 	});
 
-	test('engine failure without a status falls back to engine: message', () => {
+	test('engine failure without a status gets a compact tag, raw detail stays in structuredContent', () => {
 		const text = buildSearchText({
 			hits: [hit('https://a.example/', 'A')],
-			enginesUsed: ['a', 'b'],
-			errored: [{ engine: 'b', error: '401 invalid key (long tail that gets cut)' }],
+			enginesUsed: ['a', 'b', 'c', 'd', 'e'],
+			errored: [
+				{ engine: 'b', error: '401 invalid key (long tail that gets cut)' },
+				{ engine: 'c', error: 'TypeError: fetch failed' },
+				{ engine: 'd', error: 'engine timeout timeout' },
+				{ engine: 'e', error: 'SyntaxError: Unexpected token < in JSON' },
+			],
 		});
-		expect(text.split('\n')[0]).toMatch(/^engines ✓ a ✗ b: 401 invalid key/);
+		const line = text.split('\n')[0];
+		expect(line).toContain('✗ b:401');
+		expect(line).toContain('✗ c:net');
+		expect(line).toContain('✗ d:timeout');
+		expect(line).toContain('✗ e:parse');
+		expect(line).not.toContain('invalid key');
 	});
 
 	test('multiple failures stay inline on the one header line', () => {

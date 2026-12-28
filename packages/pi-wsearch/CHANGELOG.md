@@ -5,6 +5,10 @@
 ### Added
 
 - `engines_returned_nothing` on `WebSearch`.
+- PDF urls route to the reader chain (jina, exa, tavily, you, firecrawl,
+  parallel) instead of failing local HTML extraction.
+- Query relaxation is evidence-based: the dropped word is one absent from
+  result text; identifiers (`CVE-2026-1234`, `node.js`) are never dropped.
 
 ### Changed
 
@@ -12,16 +16,23 @@
   gone.
 - Query relaxation strips filler (`guide`, `best`, `vs`) but never identifiers
   (`pgvector`, `CVE-2026-1234`).
-- Coverage flags are IDF-weighted over the result set — no stopword list, and
-  substring false positives (`rust` matching `trust`) are structurally gone.
+- Coverage flags are IDF-weighted over the result set.
+- Local HTML extraction runs on Mozilla Readability (linkedom).
+- Tool output renders via pi-tui `Markdown`; engine failures show compact tags
+  (`✗ exa:net`, `✗ jina:402`); outline block renders uniform dim italic.
 
 ### Removed
 
-- The Jina rerank dismissed
+- The Jina rerank backend.
+- Hand-rolled boilerplate filters and the entity table;
+  `htmlparser2` dependency.
 
 ### Fixed
 
 - Bare 404s now reach the archive fallback.
+- Reader-chain tests no longer depend on ambient API keys.
+- Large-page outline no longer eats the whole text budget; clip marker points
+  at codemode `WebFetch` or curl.
 
 ## 0.7.0 (2026-11-10)
 

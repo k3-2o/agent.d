@@ -2,6 +2,15 @@ import { describe, expect, test } from 'bun:test';
 import { headScan, treeToMarkdownish } from '../src/dom';
 
 describe('dom tree tier', () => {
+	test('treeToMarkdownish: dumb walk keeps non-skip raw blocks, extraction tier decides junk', () => {
+		const text = treeToMarkdownish(
+			`<html><body><div><a href="/">Accueil</a><a href="/m">Menu</a></div>` +
+				`<article><h1>Contenu</h1><p>Article body.</p></article></body></html>`,
+		);
+		expect(text).toContain('Contenu');
+		expect(text).toContain('Accueil');
+	});
+
 	test('treeToMarkdownish: headings, bullets, and block separation', () => {
 		const text = treeToMarkdownish(
 			`<h2>Steps</h2><ul><li>Get the key</li><li>Install it<ul><li>Nested step</li></ul></li></ul><p>Done.</p>`,

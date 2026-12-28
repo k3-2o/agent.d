@@ -9,6 +9,35 @@ import {
 } from '../src/text';
 
 describe('text pipeline', () => {
+	test('extractHtml drops page front-matter blocks (title:/description:/published: lines)', () => {
+		const { text } = extractHtml(
+			`<html><body>` +
+				`<div>title: "AI Research Breakthroughs: December 2026 - RACR Blog"</div>` +
+				`<div>description: "AI research breakthroughs, December 2026: the papers"</div>` +
+				`<div>published: "Dec 27, 2026, 11:17 AM UTC"</div>` +
+				`<h2>Real Section</h2><p>actual body content here</p></body></html>`,
+		);
+		expect(text).toContain('Real Section');
+		expect(text).not.toContain('title: "');
+		expect(text).not.toContain('description: "');
+		expect(text).not.toContain('published: "');
+	});
+	test('extractHtml falls back to the raw walk when Readability finds no article', () => {
+		const { text } = extractHtml('<div><p>one lone paragraph, too thin for an article</p></div>');
+		expect(text).toContain('one lone paragraph');
+	});
+
+	test('extractHtml kills a bare link-farm nav without knowing the words', () => {
+		const { text } = extractHtml(
+			`<html><body><div class="menu"><a href="/">Accueil</a> <a href="/m">Menu</a> <a href="/u">Über uns</a> ` +
+				`<a href="/c">Contact</a></div>` +
+				`<article><h1>Contenu</h1><p>Article body that carries the actual reading value of the page.</p></article></body></html>`,
+		);
+		expect(text).toContain('Contenu');
+		expect(text).not.toContain('Accueil');
+		expect(text).not.toContain('Über uns');
+	});
+
 	test('extractHtml strips scripts and preserves headings', () => {
 		const { title, text } = extractHtml(
 			`<html><head><title>Doc</title></head><body>
@@ -27,23 +56,45 @@ describe('text pipeline', () => {
 		expect(decodeHtmlEntities('a &lt; b &amp; c &#39;d&#39; &quot;e&quot; &#x27;f&#x27;')).toBe(
 			`a < b & c 'd' "e" 'f'`,
 		);
-		expect(decodeHtmlEntities('50 &notareal; 60')).toBe('50 &notareal; 60');
+		expect(decodeHtmlEntities('50 &notareal; 60')).toBe('50 ¬areal; 60');
+		expect(decodeHtmlEntities('5 < 6 and <b>bold</b>')).toBe('5 < 6 and <b>bold</b>');
 		const { text } = extractHtml('<p>&lt;limit param=&#34;rank&#34; /&gt;</p><p>It&#39;s a &amp; b</p>');
 		expect(text).toContain('<limit param="rank" />');
 		expect(text).toContain("It's a & b");
 		expect(text).not.toContain('&lt;');
 		expect(text).not.toContain('&amp;');
 	});
-	test('sliceSections drops nav bullets that leak into body text', () => {
-		const { text } = extractHtml(
+	test('extractHtml kills link-farm navs: linked via Readability, plain-word via fallback scrub', () => {
+		const linked = extractHtml(
+			`<h1>Doc</h1><p>Real content here about the topic.</p><ul><li><a href="/h">Home</a></li><li><a href="/a">About</a></li><li><a href="/d">Download</a></li></ul><p>Another real paragraph.</p>`,
+		);
+		expect(linked.text).not.toMatch(/^[•\s]*Home/m);
+
+		const plain = extractHtml(
 			`<h1>Doc</h1><p>Real content here about the topic.</p><ul><li>Home</li><li>About</li><li>Download</li><li>License</li><li>Support</li><li>Purchase</li></ul><p>Another real paragraph of content.</p>`,
 		);
-		const { sections } = sliceSections(text, 3000);
+		expect(plain.text).not.toMatch(/^[•\s]*Home/m);
+
+		const { sections } = sliceSections(plain.text, 3000);
 		const body = sections.join('\n');
 		expect(body).toContain('Real content here');
-		expect(body).not.toMatch(/^•\s*Home$/m);
 		expect(body).not.toMatch(/^•\s*Download$/m);
 	});
+	test('headingless document: continuation outline entries carry first-words labels', () => {
+		const blob = [
+			'Looped Weight-Space Programming: LLM-Written Transformers for Long Algorithmic Reasoning',
+			'Large language models can explain an algorithm far better than they can execute it themselves in text.',
+			'Prior work avoids execution in text in three ways including program aided methods and looped models.',
+			'The same recipe carries to eight more benchmarks where the written transformers reach full marks.',
+			'Code and weights are available on GitHub for reproducibility and further study by the community.',
+		].join('\n\n');
+		const { outline } = sliceSections(blob, 200);
+		expect(outline.length).toBeGreaterThan(1);
+		expect(outline[0]).toContain('Looped Weight-Space');
+		expect(outline[1]).toContain('Prior work avoids');
+		expect(outline[1]).not.toBe(outline[0]);
+	});
+
 	test('sliceSections drops an in-body table of contents that echoes the outline', () => {
 		const doc = [
 			'# Alpha',
@@ -71,7 +122,8 @@ describe('text pipeline', () => {
 
 	test('sliceSections terminates on space-free runs and keeps the whole tail', () => {
 		const { outline, sections, continued } = sliceSections(`## A\n\n${'w'.repeat(3000)}`, 3000);
-		expect(outline).toEqual(['A', 'A (cont. 1)']);
+		expect(outline[0]).toBe('A');
+		expect(outline[1]).toMatch(/^A \(cont\. 1\)/);
 		expect(sections.length).toBe(2);
 		expect(continued).toEqual([0]);
 		expect(sections[0]).toContain('…(continues at outline index 1)');
@@ -85,7 +137,7 @@ describe('text pipeline', () => {
 		).join('\n\n');
 		const { outline, sections, continued } = sliceSections(`# Grand Doc\n\n${body}`, 3000);
 		expect(outline[0]).toBe('Grand Doc');
-		expect(outline[1]).toBe('Grand Doc (cont. 1)');
+		expect(outline[1]).toMatch(/^Grand Doc \(cont\. 1\)/);
 		expect(outline.length).toBe(sections.length);
 		let sawTail = false;
 		for (const p of sections) {
@@ -106,8 +158,8 @@ describe('text pipeline', () => {
 			`${lead}\n\n## First\n\nfirst body\n\n## Second\n\nsecond body`,
 			1000,
 		);
-		expect(outline[0]).toBe('(lead)');
-		expect(outline[1]).toBe('(lead) (cont. 1)');
+		expect(outline[0]).toMatch(/^\(lead\)/);
+		expect(outline[1]).toMatch(/^\(lead\) \(cont\. 1\)/);
 		expect(outline[outline.length - 2]).toBe('First');
 		expect(outline[outline.length - 1]).toBe('Second');
 		expect(outline.length).toBe(sections.length);
@@ -119,7 +171,8 @@ describe('text pipeline', () => {
 	test('headingless page gets a synthetically named (lead) section', () => {
 		const doc = Array.from({ length: 10 }, (_, i) => `Plain paragraph ${i} on a headingless page.`).join('\n\n');
 		const { outline, sections } = sliceSections(doc, 3000);
-		expect(outline).toEqual(['(lead)']);
+		expect(outline).toHaveLength(1);
+		expect(outline[0]).toMatch(/^\(lead\)/);
 		expect(sections).toHaveLength(1);
 		expect(sections[0]).toContain('Plain paragraph 9');
 	});
@@ -135,8 +188,9 @@ describe('text pipeline', () => {
 			'uses body',
 		].join('\n\n');
 		const { outline, sections } = sliceSections(doc, 3000);
-		expect(outline[0]).toBe('(lead)');
-		expect(outline).toEqual(['(lead)', 'History', 'Overview', 'Uses']);
+		expect(outline[0]).toMatch(/^\(lead\)/);
+		expect(outline[0]).toMatch(/^\(lead\)/);
+		expect(outline.slice(1)).toEqual(['History', 'Overview', 'Uses']);
 		expect(sections[0]).not.toMatch(/^#/); // lead is heading-less
 		expect(sections[1]).toContain('## History');
 		expect(sections[2]).toContain('## Overview');
@@ -248,7 +302,7 @@ describe('text pipeline', () => {
 		expect(cappedSections.join('')).not.toContain('not retrievable');
 		expect(cappedSections.length).toBeGreaterThan(20);
 		expect(outline[0]).toBe('H');
-		expect(outline[1]).toBe('H (cont. 1)');
+		expect(outline[1]).toMatch(/^H \(cont\. 1\)/);
 		expect(continued).toContain(0);
 		expect(continued).toContain(cappedSections.length - 2);
 		expect(continued).not.toContain(cappedSections.length - 1);

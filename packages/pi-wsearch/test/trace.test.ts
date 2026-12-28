@@ -34,6 +34,32 @@ afterEach(() => {
 	rmSync(dir, { recursive: true, force: true });
 });
 
+describe('retry status reporting', () => {
+	test('status line reflects the retry round that produced the results', async () => {
+		let firstRound = true;
+		const { restore } = interceptFetch((call) => {
+			if (!call.url.includes('google.serper.dev')) return Response.error();
+			if (firstRound) {
+				firstRound = false;
+				return Response.error();
+			}
+			return Response.json({ organic: [{ title: 'Example page', link: url, snippet: 'Search result' }] });
+		});
+		try {
+			const tools = new Map<string, any>();
+			registerWebTools({ registerTool: (tool: any) => tools.set(tool.name, tool) } as any);
+			const search = await tools
+				.get('WebSearch')
+				.execute('search-id', { query: 'best rust async runtime benchmarks 2026' });
+			const raw = search.content[0].text as string;
+			expect(raw).toContain('retried as');
+			expect(raw).not.toContain('✗ serper:');
+		} finally {
+			restore();
+		}
+	});
+});
+
 describe('search then fetch', () => {
 	test('fetch succeeds without recording a search-to-fetch trace', async () => {
 		const { restore } = interceptFetch((call) => {

@@ -1,7 +1,5 @@
 /* oxlint-disable eslint/max-depth, eslint/no-await-in-loop -- sequential network/rendering loops: order and retry state are load-bearing */
 import { parse } from 'parse5';
-import { adapter } from 'parse5-htmlparser2-tree-adapter';
-import { parseDocument } from 'htmlparser2';
 
 interface DomNode {
 	type: string;
@@ -9,6 +7,28 @@ interface DomNode {
 	attribs?: Record<string, string>;
 	data?: string;
 	children?: DomNode[];
+}
+
+function convert(node: Parse5Node): DomNode {
+	if (node.nodeName === '#comment') return { type: 'comment', data: node.data };
+	if (node.nodeName === '#text') return { type: 'text', data: node.value };
+	const attribs: Record<string, string> = {};
+	for (const a of node.attrs ?? []) attribs[a.name] = a.value;
+	return {
+		type: 'tag',
+		name: node.tagName ?? node.nodeName,
+		attribs,
+		children: (node.childNodes ?? []).map(convert),
+	};
+}
+
+interface Parse5Node {
+	nodeName: string;
+	tagName?: string;
+	attrs?: { name: string; value: string }[];
+	value?: string;
+	data?: string;
+	childNodes?: Parse5Node[];
 }
 
 const SKIP = new Set(['script', 'style', 'noscript', 'svg', 'nav', 'footer', 'aside', 'head', 'title']);
@@ -20,7 +40,7 @@ function isKatex(n: DomNode): boolean {
 }
 
 function toDom(html: string): DomNode {
-	return parse(html, { treeAdapter: adapter });
+	return convert(parse(html));
 }
 
 function inlineOf(n: DomNode): string {
@@ -289,7 +309,7 @@ function jsonLdDate(nodes: DomNode[]): string | undefined {
 	return undefined;
 }
 
-export interface HeadScan {
+interface HeadScan {
 	title: string;
 	publishedAt?: string;
 }
@@ -297,7 +317,7 @@ export interface HeadScan {
 export function headScan(html: string): HeadScan {
 	let doc: DomNode;
 	try {
-		doc = parseDocument(html);
+		doc = toDom(html);
 	} catch {
 		const title = /<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1]?.trim()?.slice(0, 200) ?? '';
 		return { title };
