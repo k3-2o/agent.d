@@ -30,16 +30,12 @@ const SEARCH_OUTPUT = Type.Object({
 	engines_errored: Type.Optional(Type.Array(Type.Object({ engine: Type.String(), error: Type.String() }))),
 	engines_returned_nothing: Type.Optional(
 		Type.Boolean({
-			description:
-				'True when zero results survived after an automatic retry with a relaxed query. ' +
-				'The engines found nothing for this phrasing: reformulate the query with different vocabulary.',
+			description: 'Zero results even after a relaxed-query retry. Reformulate with different vocabulary.',
 		}),
 	),
 	results_look_offtopic: Type.Optional(
 		Type.Boolean({
-			description:
-				'True when the hits barely match the query terms; the results are probably not what the ' +
-				'query meant. Reformulate instead of fetching these.',
+			description: 'Hits barely match the query; likely not what was meant. Reformulate instead of fetching.',
 		}),
 	),
 	results: Type.Array(
@@ -50,8 +46,7 @@ const SEARCH_OUTPUT = Type.Object({
 			score: Type.Number(),
 			coverage_low: Type.Optional(
 				Type.Boolean({
-					description:
-						'The hit matched only a few query terms while the result set matched most. Stuffing signature; distrust.',
+					description: 'Matched few query terms vs the result set: keyword stuffing. Distrust.',
 				}),
 			),
 		}),
@@ -63,7 +58,7 @@ export const FETCH_PARAMS = Type.Object(
 		url: Type.String({
 			minLength: 8,
 			maxLength: 800,
-			description: 'Absolute HTTP(S) URL of an HTML, plain-text, or Markdown page.',
+			description: 'Absolute HTTP(S) URL. HTML, text, Markdown, or PDF.',
 		}),
 		sections: Type.Array(Type.Integer({ minimum: 0 }), {
 			minItems: 1,
