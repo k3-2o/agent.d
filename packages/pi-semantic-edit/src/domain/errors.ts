@@ -51,18 +51,10 @@ function quoteShort(text: string): string {
 	return '"' + clipped.replace(/"/g, "'") + '"';
 }
 
-export function malformedPatchError(message: string, lineIndex?: number): EditError {
-	const at = lineIndex !== undefined ? ` (line ${lineIndex + 1})` : '';
-	return {
-		kind: 'malformed-patch',
-		message: `Malformed patch${at}: ${message}`,
-	};
-}
-
 export function missingPathError(): EditError {
 	return {
 		kind: 'missing-path',
-		message: 'Missing path: pass a "path" (aider blocks need a path line before SEARCH).',
+		message: 'Missing path: pass an edits[] entry or a top-level "path".',
 	};
 }
 

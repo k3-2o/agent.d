@@ -1,5 +1,3 @@
-import { parseAiderBlocks } from '../domain/parser';
-
 export interface EditRequestLike {
 	path: string;
 	oldText: string;
@@ -35,24 +33,9 @@ function parseEditsArray(value: unknown, path: string): EditRequestLike[] {
 	return result;
 }
 
-function editsFromPatch(patch: string, defaultPath: string): EditRequestLike[] {
-	const blocks = parseAiderBlocks(patch);
-	return blocks.map((b) => ({
-		path: b.path || defaultPath,
-		oldText: b.oldText,
-		newText: b.newText,
-		replaceAll: false,
-	}));
-}
-
 export function normalizeEditArgs(input: unknown): EditRequestLike[] | null {
 	const args = asRecord(input);
 	if (!args) return null;
-
-	if (typeof args.patch === 'string') {
-		const fallbackPath = typeof args.path === 'string' ? args.path : '';
-		return editsFromPatch(args.patch, fallbackPath);
-	}
 
 	const path = typeof args.path === 'string' ? args.path : '';
 

@@ -13,14 +13,7 @@ import {
 import type { EditError } from '../domain/types';
 import { applyBlocks } from '../domain/editor';
 import { coherenceCheck } from '../domain/coherence';
-import {
-	fileNotFoundError,
-	malformedPatchError,
-	missingPathError,
-	staleReadError,
-	validationError,
-} from '../domain/errors';
-import { MalformedPatchError } from '../domain/parser';
+import { fileNotFoundError, missingPathError, staleReadError, validationError } from '../domain/errors';
 import { detectLineEnding, normalizeNewlines, resolveToCwd, restoreLineEndings, stripBom } from '../domain/utils';
 import { editToolSchema, type EditToolInput } from './schema';
 import { asRecord, normalizeEditArgs, type EditRequestLike } from './normalize';
@@ -148,16 +141,7 @@ export function createRobustEditTool(cwd: string, pi: ExtensionAPI) {
 
 		prepareArguments(input: any) {
 			if (!input || typeof input !== 'object') return input;
-			let reqs: EditRequestLike[] | null;
-			try {
-				reqs = normalizeEditArgs(input);
-			} catch (err) {
-				if (err instanceof MalformedPatchError) return input;
-				throw err;
-			}
-			if (typeof input.patch === 'string') {
-				return reqs ? { path: reqs[0]?.path ?? '', edits: reqs } : input;
-			}
+			const reqs = normalizeEditArgs(input);
 			if (reqs) {
 				const first = reqs[0];
 				return { path: first?.path ?? '', edits: reqs };
@@ -178,15 +162,7 @@ export function createRobustEditTool(cwd: string, pi: ExtensionAPI) {
 
 			const baseCwd = ctx?.cwd ?? cwd;
 
-			let blocks: EditRequestLike[] | null;
-			try {
-				blocks = normalizeEditArgs(input);
-			} catch (err) {
-				if (err instanceof MalformedPatchError) {
-					throw toolError(malformedPatchError(err.message, err.index));
-				}
-				throw err;
-			}
+			const blocks = normalizeEditArgs(input);
 			if (!blocks || blocks.length === 0) {
 				const raw = asRecord(input) ?? {};
 				const stringEdits = typeof raw.edits === 'string';

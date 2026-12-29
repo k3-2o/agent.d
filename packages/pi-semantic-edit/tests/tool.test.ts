@@ -268,41 +268,26 @@ describe('prepareArguments normalization', () => {
 		expect(prepared.edits).toEqual([{ path: 'legacy.ts', oldText: 'a', newText: 'b', replaceAll: false }]);
 	});
 
-	it('normalizes a deprecated aider patch into edits[]', () => {
-		const prepared = tool.prepareArguments({
-			patch: 'src/foo.ts\n<<<<<<< SEARCH\nold\n=======\nnew\n>>>>>>> REPLACE',
-		});
-		expect(prepared.path).toBe('src/foo.ts');
-		expect(prepared.edits).toEqual([{ path: 'src/foo.ts', oldText: 'old', newText: 'new', replaceAll: false }]);
-	});
-
-	it('execute still applies a deprecated aider patch (session resume)', async () => {
+	it('rejects aider patch input now the format is removed', async () => {
 		await writeFixture('resume.ts', 'hello\n');
-		const result = await tool.execute(
-			'1',
-			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- partial params double
-			{ patch: 'resume.ts\n<<<<<<< SEARCH\nhello\n=======\ngoodbye\n>>>>>>> REPLACE' } as never,
-			undefined,
-			undefined,
-			{},
-		);
-		expect(result.content[0].text).toContain('Successfully replaced');
-		expect(await readFile(join(dir, 'resume.ts'), 'utf-8')).toBe('goodbye\n');
-	});
-
-	it('surfaces a malformed aider patch as a typed malformed-patch error (not a raw exception)', async () => {
 		const err = await tool
-			.execute('1', { patch: 'bad.ts\n<<<<<<< SEARCH\n=======\n>>>>>>> REPLACE' } as never, undefined, undefined, {})
+			.execute(
+				'1',
+				{ patch: 'resume.ts\n<<<<<<< SEARCH\nhello\n=======\ngoodbye\n>>>>>>> REPLACE' } as never,
+				undefined,
+				undefined,
+				{},
+			)
 			.then(() => null)
 			.catch((e) => e);
 		expect(err).not.toBeNull();
-		expect(err.editError.kind).toBe('malformed-patch');
-		expect(errMsg(err)).toContain('SEARCH block with no content');
+		expect(err.editError.kind).toBe('validation');
+		expect(await readFile(join(dir, 'resume.ts'), 'utf-8')).toBe('hello\n');
 	});
 
 	it('reports a missing path as a typed missing-path error (A-2)', async () => {
 		const err = await tool
-			.execute('1', { patch: '<<<<<<< SEARCH\nold\n=======\nnew\n>>>>>>> REPLACE' } as never, undefined, undefined, {})
+			.execute('1', { edits: [{ oldText: 'old', newText: 'new' }] } as never, undefined, undefined, {})
 			.then(() => null)
 			.catch((e) => e);
 		expect(err).not.toBeNull();

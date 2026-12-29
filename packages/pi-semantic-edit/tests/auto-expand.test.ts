@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { applyBlocks, resolveBlocks } from '../src/domain/editor';
-import { parseAiderBlocks } from '../src/domain/parser';
 
 function parse(path: string, oldText: string, newText: string) {
-	return parseAiderBlocks(`${path}\n<<<<<<< SEARCH\n${oldText}\n=======\n${newText}\n>>>>>>> REPLACE`);
+	return [{ path, oldText, newText }];
 }
 
 describe('auto-expand disambiguation', () => {

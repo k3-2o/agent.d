@@ -36,7 +36,7 @@ describe('normalizedFind (unicode fold)', () => {
 });
 
 describe('findMatch: unicode as the final pass', () => {
-	it('single-line curly-quote SEARCH resolves via unicode_normalized', () => {
+	it('single-line curly-quote oldText resolves via normalized', () => {
 		const original = 'const config = {\n  name: "demo",\n  retries: 3,\n};';
 		const result = findMatch(original, '  name: \u201cdemo\u201d,');
 		expect(result).not.toBeNull();

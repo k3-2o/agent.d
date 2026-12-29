@@ -87,7 +87,7 @@ function diffOps(yourLines: string[], fileWindow: string[]): DiffOp[] {
 	if (maxDistance === 0) return [];
 	const offset = maxDistance;
 	const trace: Int32Array[] = [];
-	let v = new Int32Array(2 * maxDistance + 1);
+	const v = new Int32Array(2 * maxDistance + 1);
 	for (let d = 0; d <= maxDistance; d++) {
 		trace.push(v.slice());
 		for (let k = -d; k <= d; k += 2) {

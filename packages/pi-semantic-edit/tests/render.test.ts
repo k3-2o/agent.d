@@ -45,21 +45,6 @@ async function previewText(args: Record<string, unknown>): Promise<string> {
 }
 
 describe('edit preview renderer', () => {
-	it('previews only the first file in a multi-file legacy patch', async () => {
-		await writeFile(join(dir, 'first.ts'), 'const value = 1;\n', 'utf-8');
-		await writeFile(join(dir, 'second.ts'), 'const value = 2;\n', 'utf-8');
-
-		const rendered = await previewText({
-			patch:
-				'first.ts\n<<<<<<< SEARCH\nconst value = 1;\n=======\nconst value = 10;\n>>>>>>> REPLACE\n' +
-				'second.ts\n<<<<<<< SEARCH\nconst value = 2;\n=======\nconst value = 20;\n>>>>>>> REPLACE',
-		});
-
-		expect(rendered).toContain('const value = 1;');
-		expect(rendered).toContain('const value = 10;');
-		expect(rendered).not.toContain('const value = 20;');
-	});
-
 	it('previews multiline edits in BOM-prefixed CRLF files', async () => {
 		await writeFile(join(dir, 'normalized.ts'), '\uFEFFbefore\r\nlet a = 1;\r\nlet b = 2;\r\nafter\r\n', 'utf-8');
 

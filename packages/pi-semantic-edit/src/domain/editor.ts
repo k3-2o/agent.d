@@ -127,7 +127,6 @@ function resolveReplaceAllSpans(
 		return { ok: false, error: validationError('internal invariant violated: matched text not found in content') };
 	}
 	for (const span of spans) {
-		const actual = content.slice(span.start, span.end);
 		resolved.push({
 			edit: { path, oldText: block.oldText, newText: block.newText },
 			match: { ...match, passName: spans.length > 1 ? 'replace_all' : match.passName },

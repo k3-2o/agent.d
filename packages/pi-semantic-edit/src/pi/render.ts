@@ -35,13 +35,9 @@ function linkPath(styledText: string, rawPath: string | null, cwd: string): stri
 	return hyperlink(styledText, absPath.startsWith('/') ? `file://${absPath}` : `file://${resolve(cwd, absPath)}`);
 }
 
-function firstPatchPath(input: unknown): string | null {
+function editPath(input: unknown): string | null {
 	const args = asRecord(input);
 	if (!args) return null;
-	if (typeof args.patch === 'string') {
-		const reqs = normalizeEditArgs(args);
-		return reqs?.[0]?.path || null;
-	}
 	return typeof args.path === 'string' ? args.path : null;
 }
 
@@ -54,7 +50,7 @@ function renderToolPath(rawPath: string | null, theme: any, cwd: string): string
 }
 
 function formatEditCall(args: any, theme: any, cwd: string): string {
-	const pathDisplay = renderToolPath(firstPatchPath(args), theme, cwd);
+	const pathDisplay = renderToolPath(editPath(args), theme, cwd);
 	return `${theme.fg('toolTitle', theme.bold('edit'))} ${pathDisplay}`;
 }
 
@@ -142,7 +138,7 @@ function formatEditResult(
 	const resultDiff = result.details?.diff;
 	if (resultDiff && resultDiff !== preview?.diff)
 		return renderDiff(resultDiff, {
-			filePath: firstPatchPath(args) ?? undefined,
+			filePath: editPath(args) ?? undefined,
 		});
 	return undefined;
 }
