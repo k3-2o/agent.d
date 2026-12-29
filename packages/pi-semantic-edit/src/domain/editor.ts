@@ -1,5 +1,5 @@
 import { applyEdits } from './apply';
-import { explainMiss, findMatch } from './chain';
+import { explainMiss, findMatch } from './matcher';
 import { ambiguousError, noOpError, notFoundError, overlappingError, validationError } from './errors';
 import { reportOccurrences } from './uniqueness';
 import type { EditError, EditRequest, FailedEdit, MatchResult, ResolvedEdit } from './types';

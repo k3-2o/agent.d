@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { findMatch } from '../src/domain/chain';
+import { findMatch } from '../src/domain/matcher';
 import { normalizedFind } from '../src/domain/passes';
 
 describe('normalizedFind (unicode fold)', () => {

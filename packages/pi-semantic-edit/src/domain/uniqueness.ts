@@ -1,4 +1,4 @@
-import { findOccurrencePositions } from './chain';
+import { findOccurrencePositions } from './matcher';
 
 export interface OccurrenceReport {
 	count: number;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { applyEdits } from '../src/domain/apply';
-import { findMatch } from '../src/domain/chain';
+import { findMatch } from '../src/domain/matcher';
 import { reportOccurrences, formatLinePositions } from '../src/domain/uniqueness';
 import type { ResolvedEdit } from '../src/domain/types';
 

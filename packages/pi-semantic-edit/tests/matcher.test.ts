@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { explainMiss, findMatch } from '../src/domain/chain';
+import { explainMiss, findMatch } from '../src/domain/matcher';
 
 describe('findMatch tiers', () => {
 	it('exact match returns byte-identical text at the exact tier', () => {
