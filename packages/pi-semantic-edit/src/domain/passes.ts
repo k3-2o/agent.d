@@ -36,9 +36,10 @@ function unescape(s: string): string {
 	return s
 		.replaceAll('\\n', '\n')
 		.replaceAll('\\t', '\t')
-		.replaceAll('\\\\', '\\')
 		.replaceAll('\\"', '"')
-		.replaceAll("\\'", "'");
+		.replaceAll("\\'", "'")
+		.replace(/\\([A-Za-z#*_ ])/g, '$1')
+		.replaceAll('\\\\', '\\');
 }
 
 const LINE_NORMALIZERS = [trimLine, collapseWsLine, unicodeFoldLine];

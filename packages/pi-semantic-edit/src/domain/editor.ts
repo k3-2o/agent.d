@@ -14,6 +14,7 @@ export interface ResolveBlocksResult {
 
 export function resolveBlocks(content: string, blocks: EditRequest[], path: string): ResolveBlocksResult {
 	const resolved: ResolvedEdit[] = [];
+	let skippedNoOp = false;
 	for (const block of blocks) {
 		if (block.oldText.length === 0) {
 			if (content.length === 0) {
@@ -31,10 +32,8 @@ export function resolveBlocks(content: string, blocks: EditRequest[], path: stri
 			};
 		}
 		if (block.oldText === block.newText) {
-			return {
-				ok: false,
-				error: validationError('oldText and newText are identical (no-op). Change newText or drop the edit.'),
-			};
+			skippedNoOp = true;
+			continue;
 		}
 
 		const match = findMatch(content, block.oldText);
@@ -73,6 +72,9 @@ export function resolveBlocks(content: string, blocks: EditRequest[], path: stri
 			start,
 			end: start + match.actual.length,
 		});
+	}
+	if (resolved.length === 0 && skippedNoOp) {
+		return { ok: false, error: noOpError() };
 	}
 	return { ok: true, resolved };
 }

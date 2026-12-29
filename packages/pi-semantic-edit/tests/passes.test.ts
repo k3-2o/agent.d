@@ -91,3 +91,12 @@ describe('safety invariant: actual is always verbatim in original', () => {
 		}
 	});
 });
+
+describe('normalizedFind escape artifacts', () => {
+	it('unescapes a backslash before an escape-signal character like #', () => {
+		const original = '#include <stdbool.h>\n#define MAX 100\n';
+		expect(normalizedFind(original, '\\#include <stdbool.h>\n#define MAX 100')).toBe(
+			'#include <stdbool.h>\n#define MAX 100',
+		);
+	});
+});

@@ -91,7 +91,7 @@ describe('resolveBlocks', () => {
 		const blocks = patch('f.ts', 'same', 'same');
 		const outcome = resolveBlocks('same here', blocks, 'f.ts');
 		expect(outcome.ok).toBe(false);
-		expect(outcome.error!.kind).toBe('validation');
+		expect(outcome.error!.kind).toBe('no-op');
 	});
 
 	it('resolves multiple blocks against the ORIGINAL content', () => {
@@ -191,5 +191,24 @@ describe('not-found hints from the diff engine', () => {
 		expect(outcome.error!.closestCandidate!.similarity).toBeCloseTo(0.8, 5);
 		expect(outcome.error!.closestCandidate!.lineDiffs!.length).toBeGreaterThan(0);
 		expect(outcome.error!.closestCandidate!.lineDiffs![0].lineNumber).toBe(5);
+	});
+});
+
+describe('no-op edits in a batch', () => {
+	it('applies the meaningful edits and skips an identical edit in the same call', () => {
+		const blocks = [
+			{ path: 'f.ts', oldText: 'let a = 1;', newText: 'let a = 2;' },
+			{ path: 'f.ts', oldText: 'let b = 3;', newText: 'let b = 3;' },
+		];
+		const result = applyBlocks('let a = 1;\nlet b = 3;', blocks, 'f.ts');
+		expect(result.ok).toBe(true);
+		expect((result as { content: string }).content).toBe('let a = 2;\nlet b = 3;');
+	});
+
+	it('refuses when every edit is a no-op', () => {
+		const blocks = [{ path: 'f.ts', oldText: 'let b = 3;', newText: 'let b = 3;' }];
+		const result = applyBlocks('let b = 3;', blocks, 'f.ts');
+		expect(result.ok).toBe(false);
+		expect((result as { error: { kind: string } }).error.kind).toBe('no-op');
 	});
 });
