@@ -273,13 +273,10 @@ export function createShakeCommandSpec(pi: ExtensionAPI): {
 				return undoShakes(ctx, pi, branch, shakeState);
 			}
 
-			const plan = planScope(branch, mode, shakeState, config);
-
 			if (dryRun) {
 				const target = allScopes ? await pickDryRunScope(ctx) : mode;
 				if (target === undefined) return;
 
-				// Rebuild for the chosen scope (bare form's `plan` is elide's).
 				const scopedPlan = planScope(branch, target, shakeState, config);
 
 				if (scopedPlan.length === 0) {
@@ -306,6 +303,7 @@ export function createShakeCommandSpec(pi: ExtensionAPI): {
 				return;
 			}
 
+			const plan = planScope(branch, mode, shakeState, config);
 			if (plan.length === 0) {
 				const nothing =
 					mode === 'images'
@@ -320,7 +318,8 @@ export function createShakeCommandSpec(pi: ExtensionAPI): {
 			// Wall size before this run (distinct stuck entries, not raw context_edit rows).
 			const wallBeforeSize = shakeState.wall.size;
 			const { appliedIds, skipped, logFailed } = applyEdits(ctx, plan, pi);
-			const wallAfterSize = new Set([...analyzeShakeState(branch).wall, ...appliedIds]).size;
+			// Disjoint from the wall: planner skips editedTargets.
+			const wallAfterSize = wallBeforeSize + appliedIds.length;
 
 			// Summaries count what actually applied, not what was planned.
 			const appliedSet = new Set(appliedIds);
