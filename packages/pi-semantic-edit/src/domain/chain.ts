@@ -33,7 +33,7 @@ function fuzzyMatch(orig: string, old: string): MatchResult | null {
 }
 
 export function explainMiss(original: string, oldContent: string): ClosestCandidate | null {
-	const outcome = diffLines(normalizeNewlines(oldContent), normalizeNewlines(original));
+	const outcome = diffLines(normalizeNewlines(oldContent), normalizeNewlines(original), { allowLongWindows: true });
 	if (outcome !== null && outcome.best.similarity >= MIN_HINT_SIMILARITY) {
 		return windowHint(original, outcome.best);
 	}

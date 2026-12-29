@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { findMatch } from '../src/domain/chain';
+import { explainMiss, findMatch } from '../src/domain/chain';
 
 describe('findMatch tiers', () => {
 	it('exact match returns byte-identical text at the exact tier', () => {
@@ -132,5 +132,36 @@ describe('findMatch fuzzy thresholds', () => {
 		const file = `${block}\n\nseparator\n\n${block}`;
 		const result = findMatch(file, driftedBlock('label'));
 		expect(result).toBeNull();
+	});
+});
+
+describe('explainMiss region hints', () => {
+	it('names the full region when the block grew 5 lines beyond the query', async () => {
+		const extra = ['  extra();', '  extra2();', '  extra3();', '  extra4();', '  extra5();'];
+		const file = [
+			'function big() {',
+			'  const a = 1;',
+			...extra,
+			'  const b = 2;',
+			'  const c = 3;',
+			'  const d = 4;',
+			'  return [a, b, c, d];',
+			'}',
+		].join('\n');
+		const oldText = [
+			'function big() {',
+			'  const a = 1;',
+			'  const b = 2;',
+			'  const c = 3;',
+			'  const d = 4;',
+			'  return [a, b, c, d];',
+			'}',
+		].join('\n');
+
+		const hint = explainMiss(file, oldText);
+
+		expect(hint).not.toBeNull();
+		expect(hint!.startLine).toBeLessThanOrEqual(1);
+		expect(hint!.endLine).toBeGreaterThanOrEqual(10);
 	});
 });

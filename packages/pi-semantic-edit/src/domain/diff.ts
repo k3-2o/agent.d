@@ -21,7 +21,11 @@ export interface BestLineDiff {
 const WINDOW_SLACK = 2;
 const SIMILARITY_EPSILON = 1e-9;
 
-export function diffLines(oldText: string, fileContent: string): BestLineDiff | null {
+export function diffLines(
+	oldText: string,
+	fileContent: string,
+	opts?: { allowLongWindows?: boolean },
+): BestLineDiff | null {
 	if (oldText.length === 0) return null;
 	const yourLines = oldText.split('\n');
 	const fileLines = fileContent.split('\n');
@@ -34,6 +38,10 @@ export function diffLines(oldText: string, fileContent: string): BestLineDiff | 
 	if (yourSet.size === 0) return null;
 
 	const ctx: DiffContext = { yourFp, fileFp, yourLines, fileLines, yourLen: yourLines.length };
+	const span = opts?.allowLongWindows ? anchorSpan(yourFp, fileFp, fileLines.length) : null;
+	const slack = span
+		? Math.max(WINDOW_SLACK, Math.min(span.end - span.start - yourLines.length, yourLines.length))
+		: WINDOW_SLACK;
 
 	const matchedPrefix = new Int32Array(fileFp.length + 1);
 	for (let i = 0; i < fileFp.length; i++) {
@@ -43,7 +51,7 @@ export function diffLines(oldText: string, fileContent: string): BestLineDiff | 
 	let best: LineDiff | null = null;
 	let tieCount = 0;
 	for (let start = 0; start < fileLines.length; start++) {
-		const maxWindow = Math.min(fileLines.length - start, yourLines.length + WINDOW_SLACK);
+		const maxWindow = Math.min(fileLines.length - start, yourLines.length + slack);
 		for (let window = minWindow; window <= maxWindow; window++) {
 			const upperBound = matchedPrefix[start + window] - matchedPrefix[start];
 			const ubRatio = upperBound / Math.max(yourLines.length, window);
@@ -59,6 +67,9 @@ export function diffLines(oldText: string, fileContent: string): BestLineDiff | 
 		}
 	}
 	if (best === null) return null;
+	if (span && best && span.start <= best.startLine && span.end >= best.endLine) {
+		best = diffWindow(ctx, span.start, span.end - span.start);
+	}
 	return { best, isBestUnique: tieCount === 1 };
 }
 
@@ -68,6 +79,36 @@ interface DiffContext {
 	yourLines: string[];
 	fileLines: string[];
 	yourLen: number;
+}
+
+function anchorSpan(yourFp: string[], fileFp: string[], fileLen: number): { start: number; end: number } | null {
+	const index = new Map<string, number[]>();
+	for (let f = 0; f < fileFp.length; f++) {
+		const fp = fileFp[f];
+		if (fp.length === 0) continue;
+		const list = index.get(fp);
+		if (list) list.push(f);
+		else index.set(fp, [f]);
+	}
+	let minPhase = Infinity;
+	let maxPhase = -Infinity;
+	let count = 0;
+	for (let i = 0; i < yourFp.length; i++) {
+		const fp = yourFp[i];
+		if (fp.length === 0) continue;
+		const positions = index.get(fp);
+		if (!positions) continue;
+		for (const f of positions) {
+			const phase = f - i;
+			if (phase < minPhase) minPhase = phase;
+			if (phase > maxPhase) maxPhase = phase;
+			if (++count > 10000) return null;
+		}
+	}
+	if (minPhase === Infinity) return null;
+	const end = Math.min(maxPhase + yourFp.length, fileLen);
+	if (end - minPhase <= yourFp.length + WINDOW_SLACK) return null;
+	return { start: Math.max(0, minPhase), end };
 }
 
 function windowSize(diff: LineDiff): number {
