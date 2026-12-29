@@ -168,7 +168,7 @@ function planElide(branch: Entry[], editedTargets: Set<string>, config: ShakeCon
 
 		if (entry.type === 'message' || entry.type === 'custom_message') {
 			if (!isEditableEntry(entry)) continue;
-			const content = entry.type === 'message' ? (entry.message?.content as string | Block[]) : entry.content;
+			const content = rawContent(entry);
 			if (content === undefined) continue;
 			const label = entry.type === 'message' ? (entry.message?.role ?? 'message') : (entry.customType ?? 'custom');
 			const perBlock = findFencedRanges(content, config);
@@ -201,7 +201,7 @@ function planImages(branch: Entry[], editedTargets: Set<string>): PlanEdit[] {
 	for (let i = boundary; i < branch.length; i++) {
 		const entry = branch[i];
 		if (editedTargets.has(entry.id)) continue;
-		const content = entry.type === 'message' ? entry.message?.content : entry.content;
+		const content = rawContent(entry);
 		if (content === undefined || typeof content === 'string') continue;
 		if (!isEditableEntry(entry)) continue;
 		const blocks = content;
@@ -230,8 +230,8 @@ function planThinking(branch: Entry[], editedTargets: Set<string>): PlanEdit[] {
 		const entry = branch[i];
 		if (editedTargets.has(entry.id)) continue;
 		if (entry.type !== 'message' || entry.message?.role !== 'assistant') continue;
-		const content = entry.message.content;
-		if (typeof content === 'string') continue;
+		const content = rawContent(entry);
+		if (typeof content === 'string' || content === undefined) continue;
 		const blocks = content;
 		const thinking = blocks.filter((b) => b.type === 'thinking') as ThinkingBlock[];
 		if (thinking.length === 0) continue;
