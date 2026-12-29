@@ -12,8 +12,6 @@ Install: `pi install npm:pi-semantic-edit`
 - No-match errors quote the closest real text and name the differing lines.
 - A match that absorbed content drift on a file changed since the model last saw it is refused with the changed lines.
 
-Aider `patch` blocks still work for old sessions; deprecated.
-
 Docs: [Reference](https://github.com/k3-2o/pi-semantic-edit/blob/main/docs/REFERENCE.md) (contract, tiers, errors) · [Explanation](https://github.com/k3-2o/pi-semantic-edit/blob/main/docs/EXPLANATION.md) (design rationale)
 
 MIT, see [LICENSE](LICENSE).

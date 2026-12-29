@@ -19,9 +19,9 @@ Each edit:
 
 Multiple edits in one call match against the **original** file, not incrementally.
 
-### Legacy edit shapes
+### Accepting edit shapes
 
-`patch` (aider SEARCH/REPLACE string, pre-0.3.0 sessions), `edits` as a JSON string or single edit object, and top-level `oldText`/`newText` all normalize into `edits[]` before matching.
+`edits`, `edits` as a JSON string or a single edit object, and top-level `oldText`/`newText` all normalize into `edits[]` before matching.
 
 ## Matcher tiers
 

@@ -10,7 +10,6 @@ The tool's input is **Pi's built-in `edits[]` contract**, plus one optional per-
 
 - The built-in's prompt guidelines already steer the model to `edits[]`; zero new format to learn. The tool shadows the built-in so completely that the model notices nothing until its edit drifts and tolerance kicks in.
 - `replaceAll` is the escape hatch for rename-everywhere edits, with OpenDev (`replace_all`) and OpenCode (`replaceAll`) precedent.
-- The aider SEARCH/REPLACE block format is legacy, designed before standardized tool calls. Still accepted (deprecated) so old sessions keep working; not the contract.
 
 ## The matcher: three tiers around one diff
 
@@ -53,4 +52,4 @@ Every failed edit leaves the file untouched and states **what was found** and **
 - Bui, N. D. Q., "Building Effective AI Coding Agents for the Terminal," arXiv:2603.05344. Lineage of the matcher; §3.4 on absorbing LLM imprecision.
 - [opendev-to/opendev](https://github.com/opendev-to/opendev): the Rust reference the first version ported.
 - [sst/opencode](https://github.com/sst/opencode): `replaceAll` precedent.
-- Pi's built-in `edit` (`packages/coding-agent/src/core/tools/edit.ts`): the `edits[]` contract, legacy coercion, rendering parity.
+- Pi's built-in `edit` (`packages/coding-agent/src/core/tools/edit.ts`): the `edits[]` contract, rendering parity.
