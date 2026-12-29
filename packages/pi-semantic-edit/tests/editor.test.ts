@@ -179,7 +179,7 @@ describe('empty-file seeding', () => {
 describe('not-found hints from the diff engine', () => {
 	it('reports the closest window with differing lines when the fuzzy bar is missed', () => {
 		const yourLines = Array.from({ length: 20 }, (_, i) => `line ${i} = ${i};`);
-		const fileLines = yourLines.map((l, i) => (i === 4 || i === 11 || i === 15 || i === 17 ? `${l} // drift` : l));
+		const fileLines = yourLines.map((l, i) => (i === 4 || i === 11 || i === 15 || i === 17 ? `line ${i} = DIFF;` : l));
 		const content = fileLines.join('\n');
 		const blocks = [{ path: 'f.ts', oldText: yourLines.join('\n'), newText: 'x' }];
 

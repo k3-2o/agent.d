@@ -101,7 +101,7 @@ describe('findMatch fuzzy thresholds', () => {
 
 	it('accepts at exactly the 0.85 similarity bar (17/20 lines)', () => {
 		const yourLines = Array.from({ length: 20 }, (_, i) => `line ${i} = ${i};`);
-		const fileLines = yourLines.map((l, i) => (i === 4 || i === 11 || i === 17 ? `${l} // drift` : l));
+		const fileLines = yourLines.map((l, i) => (i === 4 || i === 11 || i === 17 ? `line ${i} = DIFF;` : l));
 		const result = findMatch(fileLines.join('\n'), yourLines.join('\n'));
 		expect(result).not.toBeNull();
 		expect(result!.passName).toBe('fuzzy');
@@ -109,9 +109,17 @@ describe('findMatch fuzzy thresholds', () => {
 
 	it('refuses below the bar (16/20)', () => {
 		const yourLines = Array.from({ length: 20 }, (_, i) => `line ${i} = ${i};`);
-		const fileLines = yourLines.map((l, i) => (i === 4 || i === 11 || i === 15 || i === 17 ? `${l} // drift` : l));
+		const fileLines = yourLines.map((l, i) => (i === 4 || i === 11 || i === 15 || i === 17 ? `line ${i} = DIFF;` : l));
 		const result = findMatch(fileLines.join('\n'), yourLines.join('\n'));
 		expect(result).toBeNull();
+	});
+
+	it('accepts comment-only drift across the block as a full match', () => {
+		const yourLines = Array.from({ length: 10 }, (_, i) => `let v${i} = ${i};`);
+		const fileLines = yourLines.map((l, i) => (i % 3 === 0 ? `${l} // drifted note` : l));
+		const result = findMatch(fileLines.join('\n'), yourLines.join('\n'));
+		expect(result).not.toBeNull();
+		expect(result!.passName).toBe('fuzzy');
 	});
 
 	it('refuses a 2-line oldText instead of fuzzy-matching it', () => {

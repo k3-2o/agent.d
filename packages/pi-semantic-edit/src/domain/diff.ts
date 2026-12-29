@@ -28,12 +28,28 @@ export function diffLines(oldText: string, fileContent: string): BestLineDiff | 
 	const minWindow = Math.max(1, yourLines.length - WINDOW_SLACK);
 	if (fileLines.length < minWindow) return null;
 
+	const yourFp = yourLines.map(tokenFingerprint);
+	const fileFp = fileLines.map(tokenFingerprint);
+	const yourSet = new Set(yourFp.filter((fp) => fp.length > 0));
+	if (yourSet.size === 0) return null;
+
+	const ctx: DiffContext = { yourFp, fileFp, yourLines, fileLines, yourLen: yourLines.length };
+
+	const matchedPrefix = new Int32Array(fileFp.length + 1);
+	for (let i = 0; i < fileFp.length; i++) {
+		matchedPrefix[i + 1] = matchedPrefix[i] + (yourSet.has(fileFp[i]) ? 1 : 0);
+	}
+
 	let best: LineDiff | null = null;
 	let tieCount = 0;
 	for (let start = 0; start < fileLines.length; start++) {
 		const maxWindow = Math.min(fileLines.length - start, yourLines.length + WINDOW_SLACK);
 		for (let window = minWindow; window <= maxWindow; window++) {
-			const candidate = diffWindow(yourLines, fileLines, start, window);
+			const upperBound = matchedPrefix[start + window] - matchedPrefix[start];
+			const ubRatio = upperBound / Math.max(yourLines.length, window);
+			if (best !== null && ubRatio < best.similarity) continue;
+			if (best !== null && best.similarity === 0 && upperBound === 0) continue;
+			const candidate = diffWindow(ctx, start, window);
 			if (best === null || isBetterWindow(candidate, best)) {
 				best = candidate;
 				tieCount = 1;
@@ -44,6 +60,14 @@ export function diffLines(oldText: string, fileContent: string): BestLineDiff | 
 	}
 	if (best === null) return null;
 	return { best, isBestUnique: tieCount === 1 };
+}
+
+interface DiffContext {
+	yourFp: string[];
+	fileFp: string[];
+	yourLines: string[];
+	fileLines: string[];
+	yourLen: number;
 }
 
 function windowSize(diff: LineDiff): number {
@@ -61,12 +85,12 @@ function isTiedWindow(candidate: LineDiff, best: LineDiff): boolean {
 	return windowSize(candidate) === windowSize(best);
 }
 
-function diffWindow(yourLines: string[], fileLines: string[], start: number, window: number): LineDiff {
-	const fileWindow = fileLines.slice(start, start + window);
-	const ops = diffOps(yourLines, fileWindow);
-	const changedLines = collectChanges(ops, yourLines, fileWindow, start);
+function diffWindow(ctx: DiffContext, start: number, window: number): LineDiff {
+	const fileWindow = ctx.fileFp.slice(start, start + window);
+	const ops = diffOps(ctx.yourFp, fileWindow);
+	const changedLines = collectChanges(ops, ctx.yourLines, ctx.fileLines.slice(start, start + window), start);
 	const matched = ops.filter((op) => op.kind === 'equal').length;
-	const similarity = matched / Math.max(yourLines.length, window);
+	const similarity = matched / Math.max(ctx.yourLen, window);
 	return { similarity, startLine: start, endLine: start + window, matchedLines: matched, changedLines };
 }
 
@@ -76,13 +100,22 @@ interface DiffOp {
 	fileIndex: number;
 }
 
-function sameLine(a: string, b: string): boolean {
-	return a.trim() === b.trim();
+export function tokenFingerprint(line: string): string {
+	return line
+		.replace(/\/\*[\s\S]*?\*\//g, '')
+		.replace(/\/\/.*$/g, '')
+		.replace(/(["'`])(?:\\.|(?!\1)[^\\\n])*\1/g, '<s>')
+		.replace(/\s+/g, ' ')
+		.trim();
 }
 
-function diffOps(yourLines: string[], fileWindow: string[]): DiffOp[] {
-	const n = yourLines.length;
-	const m = fileWindow.length;
+function sameLine(a: string, b: string): boolean {
+	return a === b;
+}
+
+function diffOps(yourFp: string[], fileWindowFp: string[]): DiffOp[] {
+	const n = yourFp.length;
+	const m = fileWindowFp.length;
 	const maxDistance = n + m;
 	if (maxDistance === 0) return [];
 	const offset = maxDistance;
@@ -98,22 +131,22 @@ function diffOps(yourLines: string[], fileWindow: string[]): DiffOp[] {
 				x = v[offset + k - 1] + 1;
 			}
 			let y = x - k;
-			while (x < n && y < m && sameLine(yourLines[x], fileWindow[y])) {
+			while (x < n && y < m && sameLine(yourFp[x], fileWindowFp[y])) {
 				x++;
 				y++;
 			}
 			v[offset + k] = x;
 			if (x >= n && y >= m) {
-				return backtrack(trace, offset, yourLines, fileWindow);
+				return backtrack(trace, offset, yourFp, fileWindowFp);
 			}
 		}
 	}
 	throw new Error('myers diff failed to terminate');
 }
 
-function backtrack(trace: Int32Array[], offset: number, yourLines: string[], fileWindow: string[]): DiffOp[] {
-	let x = yourLines.length;
-	let y = fileWindow.length;
+function backtrack(trace: Int32Array[], offset: number, yourFp: string[], fileWindowFp: string[]): DiffOp[] {
+	let x = yourFp.length;
+	let y = fileWindowFp.length;
 	const ops: DiffOp[] = [];
 	for (let d = trace.length - 1; d >= 0; d--) {
 		const v = trace[d];

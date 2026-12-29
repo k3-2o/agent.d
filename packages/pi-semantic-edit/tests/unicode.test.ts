@@ -84,7 +84,7 @@ describe('normalizedFind: confusable homoglyphs', () => {
 		expect(findMatch(original, 'data')!.passName).toBe('exact');
 	});
 
-	it('resolves Cyrillic oldText via unicode_normalized in the full chain', () => {
+	it('resolves Cyrillic oldText via the normalized tier in the full chain', () => {
 		const result = findMatch('data', 'd\u0430t\u0430');
 		expect(result!.passName).toBe('normalized');
 	});

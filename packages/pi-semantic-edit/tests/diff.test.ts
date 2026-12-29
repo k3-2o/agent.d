@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { diffLines } from '../src/domain/diff';
+import { diffLines, tokenFingerprint } from '../src/domain/diff';
 
 describe('diffLines', () => {
 	it('scores an 0.8-similarity window honestly, leaving the accept decision to the caller', () => {
@@ -108,5 +108,96 @@ describe('diffLines ambiguity and edges', () => {
 		expect(result!.best.startLine).toBe(3);
 		expect(result!.best.endLine).toBe(6);
 		expect(result!.best.similarity).toBeCloseTo(1, 5);
+	});
+});
+
+describe('tokenFingerprint line equality', () => {
+	it('strips string and comment contents, keeps code tokens', () => {
+		expect(tokenFingerprint('lines.push(`Order ${order.id} — status: ${order.status}`);')).toBe(
+			tokenFingerprint('lines.push(`Order ${order.user} is different`);'),
+		);
+		expect(tokenFingerprint('// validate the input')).toBe(tokenFingerprint('// validate input'));
+		expect(tokenFingerprint('throw new Error("missing name")')).toBe(
+			tokenFingerprint('throw new Error("missing label")'),
+		);
+		expect(tokenFingerprint('if (!parsed.name) {')).not.toBe(tokenFingerprint('if (!parsed.label) {'));
+		expect(tokenFingerprint('a = 1 + 2')).toBe(tokenFingerprint('  a = 1 + 2  '));
+	});
+
+	it('counts a string-content-only line change as equal in the diff', () => {
+		const file = [
+			'function load(path) {',
+			'  const raw = read(path);',
+			'  if (!raw) throw new Error("empty");',
+			'  return raw;',
+			'}',
+		].join('\n');
+		const oldText = [
+			'function load(path) {',
+			'  const raw = read(path);',
+			'  if (!raw) throw new Error("missing");',
+			'  return raw;',
+		].join('\n');
+
+		const result = diffLines(oldText, file);
+
+		expect(result).not.toBeNull();
+		expect(result!.best.similarity).toBeCloseTo(1, 5);
+		expect(result!.best.startLine).toBe(0);
+	});
+});
+
+describe('anchor-seeded candidate starts', () => {
+	it('matches a block whose first line structurally differs, via middle-line anchors', () => {
+		const file = [
+			'export function load(path) {',
+			'  const raw = read(path);',
+			'  if (!raw) throw new Error("empty");',
+			'  return raw;',
+			'}',
+			'',
+			'export function normalize(input) {',
+			'  const raw = read(input);',
+			'  if (!raw) throw new Error("empty");',
+			'  return raw;',
+			'}',
+		].join('\n');
+		const oldText = [
+			'export function loadAlt(path) {',
+			'  const raw = read(path);',
+			'  if (!raw) throw new Error("empty");',
+			'  return raw;',
+			'}',
+		].join('\n');
+
+		const result = diffLines(oldText, file);
+
+		expect(result).not.toBeNull();
+		expect(result!.best.startLine).toBe(0);
+		expect(result!.best.similarity).toBeCloseTo(0.8, 5);
+	});
+
+	it('falls back to the window scan when no line anchors exist', () => {
+		const file = ['aaa', 'bbb', 'ccc', 'ddd', 'eee'].join('\n');
+		const oldText = ['111', '222', '333', '444', '555'].join('\n');
+
+		const result = diffLines(oldText, file);
+
+		expect(result).not.toBeNull();
+		expect(result!.best.similarity).toBeCloseTo(0, 5);
+	});
+});
+
+describe('anchor span integrity', () => {
+	it('does not truncate the span to a best-scoring sub-window when boundary lines drifted', () => {
+		const file = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot'].join('\n');
+		const oldText = ['ALPHA', 'bravo', 'charlie', 'delta', 'echo', 'FOXTROT'].join('\n');
+
+		const result = diffLines(oldText, file);
+
+		expect(result).not.toBeNull();
+		expect(result!.best.startLine).toBe(0);
+		expect(result!.best.endLine).toBe(6);
+		expect(result!.best.similarity).toBeCloseTo(4 / 6, 5);
 	});
 });

@@ -16,21 +16,11 @@ const snapshot = (content: string, size = content.length): FileSnapshot => ({
 
 describe('evaluateStaleness', () => {
 	it('never refuses formatting-class passes, even with a stale snapshot', () => {
-		for (const pass of [
-			'line_trimmed',
-			'whitespace_normalized',
-			'indentation_flexible',
-			'escape_normalized',
-			'trimmed_boundary',
-			'multi_occurrence',
-			'unicode_normalized',
-			'auto_expand',
-			'replace_all',
-		]) {
+		for (const pass of ['exact', 'normalized', 'auto_expand', 'replace_all']) {
 			expect(
 				evaluateStaleness({
 					passName: pass,
-					crossesBoundary: true,
+					crossesBoundary: false,
 					snapshot: snapshot('old'),
 					currentContent: 'new',
 				}).stale,
@@ -51,7 +41,7 @@ describe('evaluateStaleness', () => {
 
 	it('refuses a content-absorbing pass when the file changed since the last read', () => {
 		const v = evaluateStaleness({
-			passName: 'block_anchor',
+			passName: 'fuzzy',
 			crossesBoundary: false,
 			snapshot: snapshot('function b() {\n  return 2;\n}\n'),
 			currentContent: 'function b() {\n  return 2; // drifted\n}\n',
@@ -63,7 +53,7 @@ describe('evaluateStaleness', () => {
 	it('allows a content-absorbing pass when the snapshot is fresh (model saw this version)', () => {
 		expect(
 			evaluateStaleness({
-				passName: 'context_aware',
+				passName: 'fuzzy',
 				crossesBoundary: false,
 				snapshot: snapshot('aaa\nbbb\nccc\n'),
 				currentContent: 'aaa\nbbb\nccc\n',
@@ -74,7 +64,7 @@ describe('evaluateStaleness', () => {
 	it('allows a content-absorbing pass when there is no snapshot (edited blind)', () => {
 		expect(
 			evaluateStaleness({
-				passName: 'block_anchor',
+				passName: 'fuzzy',
 				crossesBoundary: false,
 				snapshot: undefined,
 				currentContent: 'whatever\n',
@@ -118,7 +108,7 @@ describe('evaluateStaleness', () => {
 		const big: FileSnapshot = { content: null, size: 500_000, mtimeMs: 1000 };
 		expect(
 			evaluateStaleness({
-				passName: 'block_anchor',
+				passName: 'fuzzy',
 				crossesBoundary: false,
 				snapshot: big,
 				currentContent: '',
@@ -128,7 +118,7 @@ describe('evaluateStaleness', () => {
 		).toBe(false);
 		expect(
 			evaluateStaleness({
-				passName: 'block_anchor',
+				passName: 'fuzzy',
 				crossesBoundary: false,
 				snapshot: big,
 				currentContent: '',
@@ -197,7 +187,7 @@ describe('ReadTracker + checkStaleGuard', () => {
 		const v = checkStaleGuard({
 			tracker,
 			path: '/x.ts',
-			matchPasses: ['exact', 'block_anchor'],
+			matchPasses: ['exact', 'fuzzy'],
 			spans: [
 				{ start: 0, end: 3 },
 				{ start: 0, end: 3 },
@@ -213,7 +203,7 @@ describe('ReadTracker + checkStaleGuard', () => {
 		const v = checkStaleGuard({
 			tracker,
 			path: '/x.ts',
-			matchPasses: ['line_trimmed', 'unicode_normalized'],
+			matchPasses: ['normalized', 'normalized'],
 			spans: [
 				{ start: 0, end: 3 },
 				{ start: 0, end: 3 },
@@ -256,7 +246,7 @@ describe('checkStaleGuard span overlap', () => {
 		const far = checkStaleGuard({
 			tracker,
 			path: '/x.ts',
-			matchPasses: ['block_anchor'],
+			matchPasses: ['fuzzy'],
 			spans: [span],
 			currentContent: content,
 		});
@@ -272,7 +262,7 @@ describe('checkStaleGuard span overlap', () => {
 		const v = checkStaleGuard({
 			tracker,
 			path: '/x.ts',
-			matchPasses: ['block_anchor'],
+			matchPasses: ['fuzzy'],
 			spans: [span],
 			currentContent: content,
 		});
