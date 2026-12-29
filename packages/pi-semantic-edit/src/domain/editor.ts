@@ -1,14 +1,6 @@
 import { applyEdits } from './apply';
-import { findClosestCandidate } from './closest';
-import { findMatch } from './chain';
-import {
-	ambiguousError,
-	disproportionateError,
-	noOpError,
-	notFoundError,
-	overlappingError,
-	validationError,
-} from './errors';
+import { explainMiss, findMatch } from './chain';
+import { ambiguousError, noOpError, notFoundError, overlappingError, validationError } from './errors';
 import { reportOccurrences } from './uniqueness';
 import type { EditError, EditRequest, FailedEdit, MatchResult, ResolvedEdit } from './types';
 
@@ -27,7 +19,7 @@ export function resolveBlocks(content: string, blocks: EditRequest[], path: stri
 			if (content.length === 0) {
 				resolved.push({
 					edit: { path, oldText: block.oldText, newText: block.newText },
-					match: { actual: '', passName: 'simple' },
+					match: { actual: '', passName: 'exact' },
 					start: 0,
 					end: 0,
 				});
@@ -47,12 +39,8 @@ export function resolveBlocks(content: string, blocks: EditRequest[], path: stri
 
 		const match = findMatch(content, block.oldText);
 		if (!match) {
-			const closest = findClosestCandidate(content, block.oldText);
+			const closest = explainMiss(content, block.oldText);
 			return { ok: false, error: notFoundError(path, closest ?? undefined) };
-		}
-
-		if (isDisproportionateMatch(match.actual, block.oldText)) {
-			return { ok: false, error: disproportionateError(path) };
 		}
 
 		if (block.replaceAll) {
@@ -140,9 +128,6 @@ function resolveReplaceAllSpans(
 	}
 	for (const span of spans) {
 		const actual = content.slice(span.start, span.end);
-		if (isDisproportionateMatch(actual, block.oldText)) {
-			return { ok: false, error: disproportionateError(path) };
-		}
 		resolved.push({
 			edit: { path, oldText: block.oldText, newText: block.newText },
 			match: { ...match, passName: spans.length > 1 ? 'replace_all' : match.passName },
@@ -222,14 +207,6 @@ function findAllSpans(content: string, needle: string): { start: number; end: nu
 		from = idx + 1;
 	}
 	return spans;
-}
-
-function isDisproportionateMatch(search: string, oldText: string): boolean {
-	const oldLines = oldText.split('\n').length;
-	const searchLines = search.split('\n').length;
-	if (searchLines >= Math.max(oldLines + 3, oldLines * 2)) return true;
-	if (oldLines === 1) return false;
-	return search.trim().length > Math.max(oldText.trim().length + 500, oldText.trim().length * 4);
 }
 
 function countOccurrences(content: string, needle: string): number {

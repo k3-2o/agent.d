@@ -1,84 +1,128 @@
 import { describe, expect, it } from 'bun:test';
-import { findMatch, findOccurrencePositions } from '../src/domain/chain';
-import { REPLACER_CHAIN } from '../src/domain/passes';
+import { findMatch } from '../src/domain/chain';
 
-describe('REPLACER_CHAIN', () => {
-	it('has 10 passes: 9 OpenDev in order, then our unicode pass', () => {
-		expect(REPLACER_CHAIN.map((p) => p.name)).toEqual([
-			'simple',
-			'line_trimmed',
-			'block_anchor',
-			'whitespace_normalized',
-			'indentation_flexible',
-			'escape_normalized',
-			'trimmed_boundary',
-			'context_aware',
-			'multi_occurrence',
-			'unicode_normalized',
-		]);
+describe('findMatch tiers', () => {
+	it('exact match returns byte-identical text at the exact tier', () => {
+		const content = 'fn main() {\n    println!("hello");\n}';
+		const result = findMatch(content, 'println!("hello");');
+		expect(result).not.toBeNull();
+		expect(result!.actual).toBe('println!("hello");');
+		expect(result!.passName).toBe('exact');
 	});
 });
 
-describe('findMatch chain behavior', () => {
-	it('short-circuits: exact match costs the simple pass only', () => {
-		const result = findMatch('fn main() {\n    println!("hi");\n}', 'println!("hi");');
-		expect(result!.passName).toBe('simple');
-	});
-
-	it('progresses to later passes only when earlier ones fail', () => {
-		const original = 'fn foo() {\n    let x = 1;\n    let y = 2;\n}';
-		const result = findMatch(original, 'let x = 1;\nlet y = 2;');
-		expect(result!.passName).toBe('line_trimmed');
-	});
-
-	it('normalizes line endings before matching', () => {
-		const result = findMatch('a\r\nb\r\nc', 'a\nb');
+describe('findMatch normalized tier', () => {
+	it('matches smart-quote drift at the normalized tier', () => {
+		const content = 'const greeting = "hello";';
+		const result = findMatch(content, 'const greeting = \u201Chello\u201D;');
 		expect(result).not.toBeNull();
-		expect(result!.actual).toBe('a\nb');
+		expect(result!.passName).toBe('normalized');
 	});
 
-	it('unicode pass catches single-line curly-quote drift (pass 10)', () => {
-		const original = 'const config = {\n  name: "demo",\n  retries: 3,\n};';
-		const result = findMatch(original, '  name: \u201cdemo\u201d,');
+	it('matches trailing-whitespace drift at the normalized tier', () => {
+		const content = 'let x = 1;   \nlet y = 2;';
+		const result = findMatch(content, 'let x = 1;\nlet y = 2;');
 		expect(result).not.toBeNull();
-		expect(result!.passName).toBe('unicode_normalized');
-		expect(result!.actual).toBe('  name: "demo",');
-	});
-
-	it('returns null when nothing matches', () => {
-		expect(findMatch('totally different content', 'something else entirely')).toBeNull();
-	});
-
-	it('later passes resolve drift earlier passes reject', () => {
-		const original = 'let s = "hello\nworld";';
-		const result = findMatch(original, 'let s = "hello\\nworld";');
-		expect(result!.passName).toBe('escape_normalized');
-	});
-
-	it('multi_occurrence is defense-in-depth (rarely reachable by design)', () => {
-		const original = '    x\n        y\n    ';
-		const result = findMatch(original, '\nx\n  y\n');
-		expect(result).not.toBeNull();
-		expect(['line_trimmed', 'indentation_flexible']).toContain(result!.passName);
+		expect(result!.passName).toBe('normalized');
 	});
 });
 
-describe('findOccurrencePositions', () => {
-	it('counts occurrences across lines', () => {
-		expect(findOccurrencePositions('a\nb\na\nc\na', 'a')).toEqual([1, 3, 5]);
+it('matches internal whitespace collapse at the normalized tier', () => {
+	const content = 'let   x  =   1;';
+	const result = findMatch(content, 'let x = 1;');
+	expect(result).not.toBeNull();
+	expect(result!.passName).toBe('normalized');
+});
+
+it('matches literal escape sequences at the normalized tier', () => {
+	const content = 'const s = "a\nb";'.replace('\\n', '\n');
+	const oldText = 'const s = "a\\nb";';
+	const result = findMatch(content, oldText);
+	expect(result).not.toBeNull();
+	expect(result!.passName).toBe('normalized');
+});
+
+describe('findMatch fuzzy tier', () => {
+	it('accepts a 7-line block with indentation drift and one changed middle line', () => {
+		const file = [
+			'import fs from "node:fs";',
+			'',
+			'export function load(path) {',
+			'  const raw = fs.readFileSync(path);',
+			'  const parsed = JSON.parse(raw);',
+			'  if (!parsed.name) {',
+			'    throw new Error("missing name");',
+			'  }',
+			'  return parsed;',
+			'}',
+		].join('\n');
+		const oldText = [
+			'export function load(path) {',
+			'const raw = fs.readFileSync(path);',
+			'const parsed = JSON.parse(raw);',
+			'if (!parsed.label) {',
+			'throw new Error("missing name");',
+			'}',
+			'return parsed;',
+		].join('\n');
+
+		const result = findMatch(file, oldText);
+
+		expect(result).not.toBeNull();
+		expect(result!.passName).toBe('fuzzy');
+		expect(result!.actual).toBe(file.split('\n').slice(2, 9).join('\n'));
+	});
+});
+
+describe('findMatch fuzzy thresholds', () => {
+	const driftedBlock = (middle: string) =>
+		[
+			'export function load(path) {',
+			'const raw = fs.readFileSync(path);',
+			'const parsed = JSON.parse(raw);',
+			`if (!parsed.${middle}) {`,
+			'throw new Error("missing name");',
+			'}',
+			'return parsed;',
+		].join('\n');
+	const driftedFile = (middle: string) =>
+		[
+			'import fs from "node:fs";',
+			'',
+			'export function load(path) {',
+			'  const raw = fs.readFileSync(path);',
+			'  const parsed = JSON.parse(raw);',
+			`  if (!parsed.${middle}) {`,
+			'    throw new Error("missing name");',
+			'  }',
+			'  return parsed;',
+			'}',
+		].join('\n');
+
+	it('accepts at exactly the 0.85 similarity bar (17/20 lines)', () => {
+		const yourLines = Array.from({ length: 20 }, (_, i) => `line ${i} = ${i};`);
+		const fileLines = yourLines.map((l, i) => (i === 4 || i === 11 || i === 17 ? `${l} // drift` : l));
+		const result = findMatch(fileLines.join('\n'), yourLines.join('\n'));
+		expect(result).not.toBeNull();
+		expect(result!.passName).toBe('fuzzy');
 	});
 
-	it('multiline needle on one line', () => {
-		expect(findOccurrencePositions('aa', 'aa')).toEqual([1]);
+	it('refuses below the bar (16/20)', () => {
+		const yourLines = Array.from({ length: 20 }, (_, i) => `line ${i} = ${i};`);
+		const fileLines = yourLines.map((l, i) => (i === 4 || i === 11 || i === 15 || i === 17 ? `${l} // drift` : l));
+		const result = findMatch(fileLines.join('\n'), yourLines.join('\n'));
+		expect(result).toBeNull();
 	});
 
-	it('needle spanning lines', () => {
-		const content = 'x\nfoo\nbar\ny';
-		expect(findOccurrencePositions(content, 'foo\nbar')).toEqual([2]);
+	it('refuses a 2-line oldText instead of fuzzy-matching it', () => {
+		const result = findMatch('alpha\nbeta-x\ngamma\n', 'alpha\nbeta-x-x');
+		expect(result).toBeNull();
 	});
 
-	it('needle at end of content', () => {
-		expect(findOccurrencePositions('abc', 'c')).toEqual([1]);
-		expect(findOccurrencePositions('abc\nc', 'c')).toEqual([1, 2]);
+	it('refuses two identical drifted blocks as ambiguous', () => {
+		const block = driftedFile('name').split('\n').slice(2, 9).join('\n');
+		const file = `${block}\n\nseparator\n\n${block}`;
+		const result = findMatch(file, driftedBlock('label'));
+		expect(result).toBeNull();
 	});
 });

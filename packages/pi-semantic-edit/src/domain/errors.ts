@@ -66,15 +66,6 @@ export function missingPathError(): EditError {
 	};
 }
 
-export function disproportionateError(path: string): EditError {
-	return {
-		kind: 'disproportionate',
-		message:
-			`Refusing to edit ${path}: matched span is much larger than oldText. ` +
-			'Re-read the file and retry with the full exact text.',
-	};
-}
-
 export function staleReadError(path: string, changedLines?: [number, number], lineExcerpt?: string): EditError {
 	const where =
 		changedLines === undefined

@@ -71,7 +71,6 @@ type EditErrorKind =
 	| 'not-found'
 	| 'overlapping'
 	| 'no-op'
-	| 'disproportionate'
 	| 'stale-read'
 	| 'validation';
 

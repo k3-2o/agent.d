@@ -60,7 +60,7 @@ describe('auto-expand disambiguation', () => {
 		const blocks = parse('f.ts', 'const unique = 1;', 'const unique = 2;');
 		const outcome = resolveBlocks('const unique = 1;\nconst other = 1;', blocks, 'f.ts');
 		expect(outcome.ok).toBe(true);
-		expect(outcome.resolved![0].match.passName).toBe('simple');
+		expect(outcome.resolved![0].match.passName).toBe('exact');
 	});
 
 	it('replaceAll bypasses auto-expand entirely (no ambiguity)', () => {

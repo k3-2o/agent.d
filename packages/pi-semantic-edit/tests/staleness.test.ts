@@ -41,7 +41,7 @@ describe('evaluateStaleness', () => {
 	it('never refuses a clean boundary simple pass, even with a stale snapshot', () => {
 		expect(
 			evaluateStaleness({
-				passName: 'simple',
+				passName: 'exact',
 				crossesBoundary: false,
 				snapshot: snapshot('old'),
 				currentContent: 'new',
@@ -84,7 +84,7 @@ describe('evaluateStaleness', () => {
 
 	it('refuses a simple match that crosses a word boundary when the file changed', () => {
 		const v = evaluateStaleness({
-			passName: 'simple',
+			passName: 'exact',
 			crossesBoundary: true,
 			snapshot: snapshot('aaa\nbbb\nccc\n'),
 			currentContent: 'aaa\nbbb-x\nccc\n',
@@ -95,7 +95,7 @@ describe('evaluateStaleness', () => {
 	it('allows a simple match on a clean token even when the file changed', () => {
 		expect(
 			evaluateStaleness({
-				passName: 'simple',
+				passName: 'exact',
 				crossesBoundary: false,
 				snapshot: snapshot('aaa\nbbb\nccc\n'),
 				currentContent: 'aaa\nbbb\nccc-x\n',
@@ -106,7 +106,7 @@ describe('evaluateStaleness', () => {
 	it('allows simple matches that cross a boundary when the file is unchanged', () => {
 		expect(
 			evaluateStaleness({
-				passName: 'simple',
+				passName: 'exact',
 				crossesBoundary: true,
 				snapshot: snapshot('user_id\n'),
 				currentContent: 'user_id\n',
@@ -197,7 +197,7 @@ describe('ReadTracker + checkStaleGuard', () => {
 		const v = checkStaleGuard({
 			tracker,
 			path: '/x.ts',
-			matchPasses: ['simple', 'block_anchor'],
+			matchPasses: ['exact', 'block_anchor'],
 			spans: [
 				{ start: 0, end: 3 },
 				{ start: 0, end: 3 },
@@ -239,7 +239,7 @@ describe('ReadTracker + checkStaleGuard', () => {
 		const v = checkStaleGuard({
 			tracker,
 			path: '/b.ts',
-			matchPasses: ['simple'],
+			matchPasses: ['exact'],
 			spans: [{ start: at, end: at + 3 }],
 			currentContent: content,
 		});

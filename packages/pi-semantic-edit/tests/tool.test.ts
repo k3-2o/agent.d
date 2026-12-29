@@ -61,7 +61,7 @@ describe('edit tool execute (primary contract)', () => {
 			{},
 		);
 		expect(await readFile(join(dir, 'fuzzy.ts'), 'utf-8')).toBe('let x = 2;\n');
-		expect(result.details.matchPasses).toContain('whitespace_normalized');
+		expect(result.details.matchPasses).toContain('normalized');
 		expect(result.content[0].text).toBe('Successfully replaced 1 block(s) in fuzzy.ts.');
 	});
 
@@ -394,18 +394,19 @@ describe('stale-read guard (integration)', () => {
 	});
 
 	it('refuses an edit that absorbed content drift after the model read', async () => {
-		await writeFixture('b3.ts', 'function b() {\n  return 2;\n}\n');
+		const before = 'alpha\nbravo\ncharlie\ndelta\necho\nfoxtrot\ngolf\n';
+		await writeFixture('b3.ts', before);
 		await simulateRead(harness, 'b3.ts', { cwd });
 
-		await writeFile(join(dir, 'b3.ts'), 'function b() {\n  return 2; // drifted\n}\n', 'utf-8');
+		await writeFile(join(dir, 'b3.ts'), before.replace('bravo', 'bravo // drifted'), 'utf-8');
 
 		const err = await stTool
 			.execute(
 				'1',
 				editsFor('b3.ts', [
 					{
-						oldText: 'function b() {\n  return 2;\n}\n',
-						newText: 'function b() {\n  return 2;\n};\n',
+						oldText: before.trimEnd(),
+						newText: before.trimEnd() + '\nextra',
 					},
 				]),
 				undefined,
@@ -418,7 +419,7 @@ describe('stale-read guard (integration)', () => {
 		expect(err).not.toBeNull();
 		expect(err?.editError?.kind).toBe('stale-read');
 		expect(err?.message).toContain('line 2');
-		expect(await readFile(join(dir, 'b3.ts'), 'utf-8')).toBe('function b() {\n  return 2; // drifted\n}\n');
+		expect(await readFile(join(dir, 'b3.ts'), 'utf-8')).toBe(before.replace('bravo', 'bravo // drifted'));
 	});
 
 	it('refuses a simple match nested inside a changed token (bbb inside bbb-x)', async () => {
@@ -436,15 +437,18 @@ describe('stale-read guard (integration)', () => {
 		expect(await readFile(join(dir, 'b2.ts'), 'utf-8')).toBe('aaa\nbbb-x\nccc\n');
 	});
 
-	it('refuses an insert anchored on a line that drifted after read (context_aware)', async () => {
-		await writeFixture('race.ts', 'aaa\nbbb\nccc\n');
+	it('refuses an insert anchored on a line that drifted after read (fuzzy tier)', async () => {
+		const before = 'aaa\nbbb\nccc\nddd\neee\nfff\nggg\n';
+		await writeFixture('race.ts', before);
 		await simulateRead(harness, 'race.ts', { cwd });
-		await writeFile(join(dir, 'race.ts'), 'aaa\nbbb-x\nccc\n', 'utf-8');
+		await writeFile(join(dir, 'race.ts'), before.replace('bbb', 'bbb-x'), 'utf-8');
 
 		const err = await stTool
 			.execute(
 				'1',
-				editsFor('race.ts', [{ oldText: 'bbb\nccc', newText: 'bbb\nBB1\nBB2\nccc' }]),
+				editsFor('race.ts', [
+					{ oldText: before.trimEnd(), newText: before.replace('bbb\n', 'bbb\nBB1\nBB2\n').trimEnd() },
+				]),
 				undefined,
 				undefined,
 				{},
@@ -454,7 +458,7 @@ describe('stale-read guard (integration)', () => {
 
 		expect(err?.editError?.kind).toBe('stale-read');
 		expect(err?.message).toContain('line 2');
-		expect(await readFile(join(dir, 'race.ts'), 'utf-8')).toBe('aaa\nbbb-x\nccc\n');
+		expect(await readFile(join(dir, 'race.ts'), 'utf-8')).toBe(before.replace('bbb', 'bbb-x'));
 	});
 
 	it('recovers: after refusal, a re-read lets the edit land against current content', async () => {
@@ -629,16 +633,21 @@ describe('stale-read guard span overlap (no false kick-in)', () => {
 	});
 
 	it('allows a content-absorbing edit when the external change is far from the span', async () => {
-		await writeFixture('far-block.ts', 'aaa\n  return data * 2;\nccc\n\n\nzzz external target\n');
+		const before = 'aaa\nb1\nb2\nb3\n  return data * 2;\nb4\nccc\n\n\nzzz external target\n';
+		await writeFixture('far-block.ts', before);
 		await simulateRead(harness, 'far-block.ts', { cwd });
-		await writeFile(join(dir, 'far-block.ts'), 'aaa\n  return data * 2;\nccc\n\n\nZZZ CHANGED EXTERNALLY\n', 'utf-8');
+		await writeFile(
+			join(dir, 'far-block.ts'),
+			before.replace('zzz external target', 'ZZZ CHANGED EXTERNALLY'),
+			'utf-8',
+		);
 
 		const result = await stTool.execute(
 			'1',
 			editsFor('far-block.ts', [
 				{
-					oldText: 'aaa\n  return data * 3;\nccc',
-					newText: 'aaa\n  return data * 4;\nccc',
+					oldText: before.split('\n').slice(0, 7).join('\n').replace('  return data * 2;', '  return data * 3;'),
+					newText: before.split('\n').slice(0, 7).join('\n').replace('  return data * 2;', '  return data * 4;'),
 				},
 			]),
 			undefined,
@@ -647,22 +656,25 @@ describe('stale-read guard span overlap (no false kick-in)', () => {
 		);
 		expect(result.content[0].text).toBe('Successfully replaced 1 block(s) in far-block.ts.');
 		expect(await readFile(join(dir, 'far-block.ts'), 'utf-8')).toBe(
-			'aaa\n  return data * 4;\nccc\n\n\nZZZ CHANGED EXTERNALLY\n',
+			before
+				.replace('  return data * 2;', '  return data * 4;')
+				.replace('zzz external target', 'ZZZ CHANGED EXTERNALLY'),
 		);
 	});
 
-	it('refuses when the external change is inside the matched span (block_anchor)', async () => {
-		await writeFixture('near-block.ts', 'aaa\n  return data * 2;\nccc\n\nzzz\n');
+	it('refuses when the external change is inside the matched span (fuzzy tier)', async () => {
+		const before = 'aaa\nb1\nb2\nb3\n  return data * 2;\nb4\nccc\n\nzzz\n';
+		await writeFixture('near-block.ts', before);
 		await simulateRead(harness, 'near-block.ts', { cwd });
-		await writeFile(join(dir, 'near-block.ts'), 'aaa\n  return data * 2; // drifted\nccc\n\nzzz\n', 'utf-8');
+		await writeFile(join(dir, 'near-block.ts'), before.replace('b1', 'b1 // drifted'), 'utf-8');
 
 		const err = await stTool
 			.execute(
 				'1',
 				editsFor('near-block.ts', [
 					{
-						oldText: 'aaa\n  return data * 3;\nccc',
-						newText: 'aaa\n  return data * 4;\nccc',
+						oldText: before.trimEnd(),
+						newText: before.replace('  return data * 2;', '  return data * 4;').trimEnd(),
 					},
 				]),
 				undefined,
@@ -672,8 +684,6 @@ describe('stale-read guard span overlap (no false kick-in)', () => {
 			.then(() => null)
 			.catch((e: Error & { editError?: { kind?: string } }) => e);
 		expect(err?.editError?.kind).toBe('stale-read');
-		expect(await readFile(join(dir, 'near-block.ts'), 'utf-8')).toBe(
-			'aaa\n  return data * 2; // drifted\nccc\n\nzzz\n',
-		);
+		expect(await readFile(join(dir, 'near-block.ts'), 'utf-8')).toBe(before.replace('b1', 'b1 // drifted'));
 	});
 });

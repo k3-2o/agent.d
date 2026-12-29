@@ -13,7 +13,7 @@ describe('resolveBlocks', () => {
 		expect(outcome.ok).toBe(true);
 		expect(outcome.resolved).toHaveLength(1);
 		expect(outcome.resolved![0].start).toBe(0);
-		expect(outcome.resolved![0].match.passName).toBe('simple');
+		expect(outcome.resolved![0].match.passName).toBe('exact');
 	});
 
 	it('returns not-found with closest candidate when nothing matches', () => {
@@ -50,12 +50,12 @@ describe('resolveBlocks', () => {
 		expect(outcome.error!.kind).toBe('validation');
 	});
 
-	it('rejects a disproportionate match (fuzzy pass over-reach)', () => {
+	it('refuses an anchor-only over-reach (matched lines below the fuzzy floor)', () => {
 		const oldText = ['startAnchor();', 'mid 1', 'mid 2', 'endAnchor();'].join('\n');
 		const content = ['startAnchor();', 'gap', 'gap', 'gap', 'gap', 'gap', 'gap', 'endAnchor();'].join('\n');
 		const outcome = resolveBlocks(content, [{ path: 'f.ts', oldText, newText: 'x' }], 'f.ts');
 		expect(outcome.ok).toBe(false);
-		expect(outcome.error!.kind).toBe('disproportionate');
+		expect(outcome.error!.kind).toBe('not-found');
 	});
 
 	it("does NOT flag a single-line query as disproportionate (passes can't over-reach)", () => {
@@ -85,7 +85,7 @@ describe('resolveBlocks', () => {
 		);
 		expect(outcome.ok).toBe(true);
 		expect(outcome.resolved).toHaveLength(1);
-		expect(outcome.resolved![0].match.passName).toBe('simple');
+		expect(outcome.resolved![0].match.passName).toBe('exact');
 	});
 
 	it('rejects identical SEARCH and REPLACE', () => {
@@ -113,14 +113,14 @@ describe('applyBlocks', () => {
 		const result = applyBlocks('let x = 1;', blocks, 'f.ts');
 		expect(result.ok).toBe(true);
 		expect(result.content).toBe('let x = 2;');
-		expect(result.matchPasses).toEqual(['simple']);
+		expect(result.matchPasses).toEqual(['exact']);
 	});
 
 	it('reports non-simple pass in matchPasses', () => {
 		const blocks = patch('f.ts', 'let x = 1;', 'let x = 2;');
 		const result = applyBlocks('let   x  =   1;', blocks, 'f.ts');
 		expect(result.ok).toBe(true);
-		expect(result.matchPasses[0]).toBe('whitespace_normalized');
+		expect(result.matchPasses[0]).toBe('normalized');
 	});
 
 	it('fails on overlapping edits', () => {
@@ -164,7 +164,7 @@ describe('empty-file seeding', () => {
 		const applied = applyBlocks('', [{ path: 'f.ts', oldText: '', newText: 'first\nsecond' }], 'f.ts');
 		expect(applied.ok).toBe(true);
 		expect(applied.content).toBe('first\nsecond');
-		expect(applied.matchPasses).toEqual(['simple']);
+		expect(applied.matchPasses).toEqual(['exact']);
 	});
 
 	it('still rejects oldText "" when the file is not empty', () => {
@@ -172,5 +172,23 @@ describe('empty-file seeding', () => {
 		expect(outcome.ok).toBe(false);
 		expect(outcome.error!.kind).toBe('validation');
 		expect(outcome.error!.message).toContain('not empty');
+	});
+});
+
+describe('not-found hints from the diff engine', () => {
+	it('reports the closest window with differing lines when the fuzzy bar is missed', () => {
+		const yourLines = Array.from({ length: 20 }, (_, i) => `line ${i} = ${i};`);
+		const fileLines = yourLines.map((l, i) => (i === 4 || i === 11 || i === 15 || i === 17 ? `${l} // drift` : l));
+		const content = fileLines.join('\n');
+		const blocks = [{ path: 'f.ts', oldText: yourLines.join('\n'), newText: 'x' }];
+
+		const outcome = resolveBlocks(content, blocks, 'f.ts');
+
+		expect(outcome.ok).toBe(false);
+		expect(outcome.error!.kind).toBe('not-found');
+		expect(outcome.error!.closestCandidate).toBeDefined();
+		expect(outcome.error!.closestCandidate!.similarity).toBeCloseTo(0.8, 5);
+		expect(outcome.error!.closestCandidate!.lineDiffs!.length).toBeGreaterThan(0);
+		expect(outcome.error!.closestCandidate!.lineDiffs![0].lineNumber).toBe(5);
 	});
 });

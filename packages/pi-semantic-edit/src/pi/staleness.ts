@@ -9,7 +9,7 @@ export interface FileSnapshot {
 }
 
 const FORMATTING_PASSES = new Set([
-	'simple',
+	'exact',
 	'line_trimmed',
 	'whitespace_normalized',
 	'indentation_flexible',
@@ -70,7 +70,7 @@ export function evaluateStaleness(opts: {
 }): StalenessVerdict {
 	const { passName, crossesBoundary, snapshot } = opts;
 
-	const needsEvidence = isContentAbsorbingPass(passName) || (passName === 'simple' && crossesBoundary);
+	const needsEvidence = isContentAbsorbingPass(passName) || (passName === 'exact' && crossesBoundary);
 	if (!needsEvidence) return { stale: false };
 
 	if (!snapshot) return { stale: false };
