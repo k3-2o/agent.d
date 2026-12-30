@@ -8,6 +8,8 @@ export interface WrapChunk {
 }
 
 // Keeps every character (spaces included) so chunks stay exact slices of the input.
+const isSpace = (value: string): boolean => /^\s$/u.test(value);
+
 export function wrapChars(text: string, maxWidth: number): WrapChunk[] {
 	const width = Math.max(1, maxWidth);
 	if (visibleWidth(text) <= width) return [{ text, start: 0 }];
@@ -17,7 +19,6 @@ export function wrapChars(text: string, maxWidth: number): WrapChunk[] {
 	let chunkWidth = 0;
 	let breakAt = -1;
 	let breakWidth = 0;
-	const isSpace = (value: string): boolean => /^\s$/u.test(value);
 	for (let index = 0; index < segments.length; index++) {
 		const grapheme = segments[index]!.segment;
 		const graphemeWidth = visibleWidth(grapheme);

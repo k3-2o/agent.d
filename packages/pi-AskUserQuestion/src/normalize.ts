@@ -3,6 +3,23 @@ import type { CanonicalAsk, CanonicalOption, CanonicalQuestion } from './types';
 export const OTHER_LABEL = 'Type your own answer';
 export const RECOMMENDED_SUFFIX = ' (Recommended)';
 
+function skipCsi(value: string, from: number): number {
+	let i = from + 2;
+	while (i < value.length && !(value.charCodeAt(i) >= 0x40 && value.charCodeAt(i) <= 0x7e)) i += 1;
+	return i + 1;
+}
+
+function skipOsc(value: string, from: number): number {
+	let i = from + 2;
+	while (i < value.length) {
+		const c = value.charCodeAt(i);
+		if (c === 0x07) return i + 1;
+		if (c === 0x1b && value.charCodeAt(i + 1) === 0x5c) return i + 2;
+		i += 1;
+	}
+	return i;
+}
+
 export function sanitizeForDisplay(value: string): string {
 	const out: string[] = [];
 	let i = 0;
@@ -11,27 +28,11 @@ export function sanitizeForDisplay(value: string): string {
 		if (code === 0x1b) {
 			const next = value.charCodeAt(i + 1);
 			if (next === 0x5b) {
-				// CSI: skip to the final byte (0x40-0x7e).
-				i += 2;
-				while (i < value.length && !(value.charCodeAt(i) >= 0x40 && value.charCodeAt(i) <= 0x7e)) i += 1;
-				i += 1;
+				i = skipCsi(value, i);
 				continue;
 			}
 			if (next === 0x5d || next === 0x50 || next === 0x5e || next === 0x5f || next === 0x58) {
-				// OSC-like: skip to BEL or ST (ESC \).
-				i += 2;
-				while (i < value.length) {
-					const c = value.charCodeAt(i);
-					if (c === 0x07) {
-						i += 1;
-						break;
-					}
-					if (c === 0x1b && value.charCodeAt(i + 1) === 0x5c) {
-						i += 2;
-						break;
-					}
-					i += 1;
-				}
+				i = skipOsc(value, i);
 				continue;
 			}
 			i += next === 0x5c ? 2 : 1;

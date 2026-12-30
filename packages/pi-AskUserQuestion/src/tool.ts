@@ -19,6 +19,12 @@ function cancelledResult(): AskUserQuestionResult {
 
 export const ASK_TOOL_NAME = 'AskUserQuestion';
 
+const fail = (text: string, details: AskUserQuestionResult) => ({
+	content: [{ type: 'text' as const, text }],
+	details,
+	isError: true as const,
+});
+
 export function createAskUserQuestionDefinition(): ToolDefinition<
 	typeof askUserQuestionParamsSchema,
 	AskUserQuestionResult
@@ -32,11 +38,6 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
 		promptSnippet: 'Pause to ask the user a question',
 		executionMode: 'sequential',
 		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-			const fail = (text: string, details: AskUserQuestionResult) => ({
-				content: [{ type: 'text' as const, text }],
-				details,
-				isError: true as const,
-			});
 			let canonical: CanonicalAsk;
 			try {
 				canonical = canonicalize(params);
