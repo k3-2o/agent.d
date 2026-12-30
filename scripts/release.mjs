@@ -196,7 +196,7 @@ function runTag(targets) {
 		console.log(`\n==> tagging v${e.version} (${e.name})`);
 		git(['tag', `v${e.version}`]);
 		git(['push', 'origin', `v${e.version}`]);
-		if (!watchTagRun()) {
+		if (!watchTagRun(`v${e.version}`)) {
 			console.error(`\nHALTED: v${e.version} failed. Earlier tags published; later ones did not run.`);
 			process.exitCode = 1;
 			return;
@@ -206,18 +206,17 @@ function runTag(targets) {
 	console.log('\nQueue complete.');
 }
 
-function watchTagRun() {
+function watchTagRun(tag) {
 	const repo = /github\.com[:/](.+?)(?:\.git)?$/.exec(git(['remote', 'get-url', 'origin']))?.[1];
 	if (!repo) throw new Error('cannot parse origin URL');
+	const sha = git(['rev-parse', `refs/tags/${tag}`]);
 	let id = null;
 	const deadline = Date.now() + 120_000;
 	while (!id && Date.now() < deadline) {
 		sleep(3_000);
 		try {
-			id = gh(['run', 'list', '-R', repo, '-L', '5', '--json', 'databaseId,event', '-q', '.[] | select(.event == "push") | .databaseId'])
-				.split('\n')
-				.filter(Boolean)
-				.pop();
+			id = gh(['run', 'list', '-R', repo, '-L', '20', '--json', 'databaseId,headSha', '-q',
+				`.[] | select(.headSha == "${sha}") | .databaseId`]).split('\n').filter(Boolean).pop();
 		} catch {
 			id = null; // run not registered yet
 		}
