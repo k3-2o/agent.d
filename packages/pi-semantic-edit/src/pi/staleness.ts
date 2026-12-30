@@ -8,18 +8,7 @@ export interface FileSnapshot {
 	mtimeMs: number;
 }
 
-const FORMATTING_PASSES = new Set([
-	'simple',
-	'line_trimmed',
-	'whitespace_normalized',
-	'indentation_flexible',
-	'escape_normalized',
-	'trimmed_boundary',
-	'multi_occurrence',
-	'unicode_normalized',
-	'auto_expand',
-	'replace_all',
-]);
+const FORMATTING_PASSES = new Set(['exact', 'normalized', 'auto_expand', 'replace_all']);
 
 function isContentAbsorbingPass(passName: string): boolean {
 	return !FORMATTING_PASSES.has(passName);
@@ -70,7 +59,7 @@ export function evaluateStaleness(opts: {
 }): StalenessVerdict {
 	const { passName, crossesBoundary, snapshot } = opts;
 
-	const needsEvidence = isContentAbsorbingPass(passName) || (passName === 'simple' && crossesBoundary);
+	const needsEvidence = isContentAbsorbingPass(passName) || (passName === 'exact' && crossesBoundary);
 	if (!needsEvidence) return { stale: false };
 
 	if (!snapshot) return { stale: false };

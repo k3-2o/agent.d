@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { applyBlocks, resolveBlocks } from '../src/domain/editor';
-import { parseAiderBlocks } from '../src/domain/parser';
 
 function patch(path: string, oldText: string, newText: string) {
-	return parseAiderBlocks(`${path}\n<<<<<<< SEARCH\n${oldText}\n=======\n${newText}\n>>>>>>> REPLACE`);
+	return [{ path, oldText, newText }];
 }
 
 describe('resolveBlocks', () => {
@@ -13,7 +12,7 @@ describe('resolveBlocks', () => {
 		expect(outcome.ok).toBe(true);
 		expect(outcome.resolved).toHaveLength(1);
 		expect(outcome.resolved![0].start).toBe(0);
-		expect(outcome.resolved![0].match.passName).toBe('simple');
+		expect(outcome.resolved![0].match.passName).toBe('exact');
 	});
 
 	it('returns not-found with closest candidate when nothing matches', () => {
@@ -43,19 +42,19 @@ describe('resolveBlocks', () => {
 		expect(outcome.error!.linePositions).toEqual([1, 3, 5]);
 	});
 
-	it('rejects empty SEARCH text', () => {
+	it('rejects empty oldText', () => {
 		const blocks = [{ path: 'f.ts', oldText: '', newText: 'x' }];
 		const outcome = resolveBlocks('content', blocks, 'f.ts');
 		expect(outcome.ok).toBe(false);
 		expect(outcome.error!.kind).toBe('validation');
 	});
 
-	it('rejects a disproportionate match (fuzzy pass over-reach)', () => {
+	it('refuses an anchor-only over-reach (matched lines below the fuzzy floor)', () => {
 		const oldText = ['startAnchor();', 'mid 1', 'mid 2', 'endAnchor();'].join('\n');
 		const content = ['startAnchor();', 'gap', 'gap', 'gap', 'gap', 'gap', 'gap', 'endAnchor();'].join('\n');
 		const outcome = resolveBlocks(content, [{ path: 'f.ts', oldText, newText: 'x' }], 'f.ts');
 		expect(outcome.ok).toBe(false);
-		expect(outcome.error!.kind).toBe('disproportionate');
+		expect(outcome.error!.kind).toBe('not-found');
 	});
 
 	it("does NOT flag a single-line query as disproportionate (passes can't over-reach)", () => {
@@ -85,20 +84,21 @@ describe('resolveBlocks', () => {
 		);
 		expect(outcome.ok).toBe(true);
 		expect(outcome.resolved).toHaveLength(1);
-		expect(outcome.resolved![0].match.passName).toBe('simple');
+		expect(outcome.resolved![0].match.passName).toBe('exact');
 	});
 
-	it('rejects identical SEARCH and REPLACE', () => {
+	it('rejects identical oldText and newText', () => {
 		const blocks = patch('f.ts', 'same', 'same');
 		const outcome = resolveBlocks('same here', blocks, 'f.ts');
 		expect(outcome.ok).toBe(false);
-		expect(outcome.error!.kind).toBe('validation');
+		expect(outcome.error!.kind).toBe('no-op');
 	});
 
 	it('resolves multiple blocks against the ORIGINAL content', () => {
-		const blocks = parseAiderBlocks(
-			'f.ts\n<<<<<<< SEARCH\nfirst\n=======\nFIRST\n>>>>>>> REPLACE\n<<<<<<< SEARCH\nsecond\n=======\nSECOND\n>>>>>>> REPLACE',
-		);
+		const blocks = [
+			{ path: 'f.ts', oldText: 'first', newText: 'FIRST' },
+			{ path: 'f.ts', oldText: 'second', newText: 'SECOND' },
+		];
 		const outcome = resolveBlocks('first\nsecond\nthird', blocks, 'f.ts');
 		expect(outcome.ok).toBe(true);
 		expect(outcome.resolved).toHaveLength(2);
@@ -109,24 +109,25 @@ describe('resolveBlocks', () => {
 
 describe('applyBlocks', () => {
 	it('applies all blocks and reports match passes', () => {
-		const blocks = parseAiderBlocks('f.ts\n<<<<<<< SEARCH\nlet x = 1;\n=======\nlet x = 2;\n>>>>>>> REPLACE');
+		const blocks = [{ path: 'f.ts', oldText: 'let x = 1;', newText: 'let x = 2;' }];
 		const result = applyBlocks('let x = 1;', blocks, 'f.ts');
 		expect(result.ok).toBe(true);
 		expect(result.content).toBe('let x = 2;');
-		expect(result.matchPasses).toEqual(['simple']);
+		expect(result.matchPasses).toEqual(['exact']);
 	});
 
 	it('reports non-simple pass in matchPasses', () => {
 		const blocks = patch('f.ts', 'let x = 1;', 'let x = 2;');
 		const result = applyBlocks('let   x  =   1;', blocks, 'f.ts');
 		expect(result.ok).toBe(true);
-		expect(result.matchPasses[0]).toBe('whitespace_normalized');
+		expect(result.matchPasses[0]).toBe('normalized');
 	});
 
 	it('fails on overlapping edits', () => {
-		const blocks = parseAiderBlocks(
-			'f.ts\n<<<<<<< SEARCH\nabc\n=======\nX\n>>>>>>> REPLACE\n<<<<<<< SEARCH\nbcd\n=======\nY\n>>>>>>> REPLACE',
-		);
+		const blocks = [
+			{ path: 'f.ts', oldText: 'abc', newText: 'X' },
+			{ path: 'f.ts', oldText: 'bcd', newText: 'Y' },
+		];
 		const result = applyBlocks('abcde', blocks, 'f.ts');
 		expect(result.ok).toBe(false);
 		expect(result.error!.kind).toBe('overlapping');
@@ -135,7 +136,7 @@ describe('applyBlocks', () => {
 	it('fails on no-op edits', () => {
 		void patch('f.ts', 'same', 'same');
 
-		const blocks2 = parseAiderBlocks('f.ts\n<<<<<<< SEARCH\nlet  x = 1;\n=======\nlet x = 1;\n>>>>>>> REPLACE');
+		const blocks2 = [{ path: 'f.ts', oldText: 'let  x = 1;', newText: 'let x = 1;' }];
 		const result = applyBlocks('let x = 1;', blocks2, 'f.ts');
 		expect(result.ok).toBe(false);
 		expect(result.error!.kind).toBe('no-op');
@@ -164,7 +165,7 @@ describe('empty-file seeding', () => {
 		const applied = applyBlocks('', [{ path: 'f.ts', oldText: '', newText: 'first\nsecond' }], 'f.ts');
 		expect(applied.ok).toBe(true);
 		expect(applied.content).toBe('first\nsecond');
-		expect(applied.matchPasses).toEqual(['simple']);
+		expect(applied.matchPasses).toEqual(['exact']);
 	});
 
 	it('still rejects oldText "" when the file is not empty', () => {
@@ -172,5 +173,42 @@ describe('empty-file seeding', () => {
 		expect(outcome.ok).toBe(false);
 		expect(outcome.error!.kind).toBe('validation');
 		expect(outcome.error!.message).toContain('not empty');
+	});
+});
+
+describe('not-found hints from the diff engine', () => {
+	it('reports the closest window with differing lines when the fuzzy bar is missed', () => {
+		const yourLines = Array.from({ length: 20 }, (_, i) => `line ${i} = ${i};`);
+		const fileLines = yourLines.map((l, i) => (i === 4 || i === 11 || i === 15 || i === 17 ? `line ${i} = DIFF;` : l));
+		const content = fileLines.join('\n');
+		const blocks = [{ path: 'f.ts', oldText: yourLines.join('\n'), newText: 'x' }];
+
+		const outcome = resolveBlocks(content, blocks, 'f.ts');
+
+		expect(outcome.ok).toBe(false);
+		expect(outcome.error!.kind).toBe('not-found');
+		expect(outcome.error!.closestCandidate).toBeDefined();
+		expect(outcome.error!.closestCandidate!.similarity).toBeCloseTo(0.8, 5);
+		expect(outcome.error!.closestCandidate!.lineDiffs!.length).toBeGreaterThan(0);
+		expect(outcome.error!.closestCandidate!.lineDiffs![0].lineNumber).toBe(5);
+	});
+});
+
+describe('no-op edits in a batch', () => {
+	it('applies the meaningful edits and skips an identical edit in the same call', () => {
+		const blocks = [
+			{ path: 'f.ts', oldText: 'let a = 1;', newText: 'let a = 2;' },
+			{ path: 'f.ts', oldText: 'let b = 3;', newText: 'let b = 3;' },
+		];
+		const result = applyBlocks('let a = 1;\nlet b = 3;', blocks, 'f.ts');
+		expect(result.ok).toBe(true);
+		expect((result as { content: string }).content).toBe('let a = 2;\nlet b = 3;');
+	});
+
+	it('refuses when every edit is a no-op', () => {
+		const blocks = [{ path: 'f.ts', oldText: 'let b = 3;', newText: 'let b = 3;' }];
+		const result = applyBlocks('let b = 3;', blocks, 'f.ts');
+		expect(result.ok).toBe(false);
+		expect((result as { error: { kind: string } }).error.kind).toBe('no-op');
 	});
 });

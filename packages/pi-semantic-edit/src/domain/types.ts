@@ -8,12 +8,6 @@ export interface EditRequest extends Edit {
 	replaceAll?: boolean;
 }
 
-export interface ParsedBlock {
-	path: string;
-	oldText: string;
-	newText: string;
-}
-
 export interface MatchResult {
 	actual: string;
 	passName: string;
@@ -64,14 +58,12 @@ export interface FailedEdit {
 }
 
 type EditErrorKind =
-	| 'malformed-patch'
 	| 'missing-path'
 	| 'file-not-found'
 	| 'ambiguous'
 	| 'not-found'
 	| 'overlapping'
 	| 'no-op'
-	| 'disproportionate'
 	| 'stale-read'
 	| 'validation';
 

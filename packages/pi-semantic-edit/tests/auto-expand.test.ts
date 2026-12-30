@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { applyBlocks, resolveBlocks } from '../src/domain/editor';
-import { parseAiderBlocks } from '../src/domain/parser';
 
 function parse(path: string, oldText: string, newText: string) {
-	return parseAiderBlocks(`${path}\n<<<<<<< SEARCH\n${oldText}\n=======\n${newText}\n>>>>>>> REPLACE`);
+	return [{ path, oldText, newText }];
 }
 
 describe('auto-expand disambiguation', () => {
@@ -60,7 +59,7 @@ describe('auto-expand disambiguation', () => {
 		const blocks = parse('f.ts', 'const unique = 1;', 'const unique = 2;');
 		const outcome = resolveBlocks('const unique = 1;\nconst other = 1;', blocks, 'f.ts');
 		expect(outcome.ok).toBe(true);
-		expect(outcome.resolved![0].match.passName).toBe('simple');
+		expect(outcome.resolved![0].match.passName).toBe('exact');
 	});
 
 	it('replaceAll bypasses auto-expand entirely (no ambiguity)', () => {

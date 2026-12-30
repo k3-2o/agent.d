@@ -2,7 +2,6 @@ import { describe, expect, it } from 'bun:test';
 import {
 	ambiguousError,
 	fileNotFoundError,
-	malformedPatchError,
 	missingPathError,
 	noOpError,
 	notFoundError,
@@ -66,12 +65,6 @@ describe('error builders', () => {
 		});
 		expect(err.message.split('\n').length).toBeLessThanOrEqual(12);
 		expect(err.message).toContain('…');
-	});
-
-	it('malformed patch includes line number', () => {
-		const err = malformedPatchError('SEARCH block with no content', 4);
-		expect(err.kind).toBe('malformed-patch');
-		expect(err.message).toContain('(line 5)');
 	});
 
 	it('other builders are well-formed with next-move guidance', () => {

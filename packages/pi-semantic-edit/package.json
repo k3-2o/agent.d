@@ -1,7 +1,7 @@
 {
 	"name": "pi-semantic-edit",
-	"version": "0.7.0",
-	"description": "Edits[] edit tool for Pi: 10-pass fuzzy matcher, replaceAll escape hatch, stale-read guard, zero runtime deps. Replaces the built-in edit.",
+	"version": "0.8.0",
+	"description": "Edits[] edit tool for Pi: 3-tier fuzzy matcher, replaceAll escape hatch, stale-read guard, zero runtime deps. Replaces the built-in edit.",
 	"keywords": [
 		"code-editing",
 		"fuzzy-matching",

@@ -1,4 +1,4 @@
-import { formatLinePositions } from './uniqueness';
+import { formatLinePositions } from './matcher';
 import type { ClosestCandidate, EditError } from './types';
 
 export function ambiguousError(path: string, count: number, positions: number[]): EditError {
@@ -51,27 +51,10 @@ function quoteShort(text: string): string {
 	return '"' + clipped.replace(/"/g, "'") + '"';
 }
 
-export function malformedPatchError(message: string, lineIndex?: number): EditError {
-	const at = lineIndex !== undefined ? ` (line ${lineIndex + 1})` : '';
-	return {
-		kind: 'malformed-patch',
-		message: `Malformed patch${at}: ${message}`,
-	};
-}
-
 export function missingPathError(): EditError {
 	return {
 		kind: 'missing-path',
-		message: 'Missing path: pass a "path" (aider blocks need a path line before SEARCH).',
-	};
-}
-
-export function disproportionateError(path: string): EditError {
-	return {
-		kind: 'disproportionate',
-		message:
-			`Refusing to edit ${path}: matched span is much larger than oldText. ` +
-			'Re-read the file and retry with the full exact text.',
+		message: 'Missing path: pass an edits[] entry or a top-level "path".',
 	};
 }
 

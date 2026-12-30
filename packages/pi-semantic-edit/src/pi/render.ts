@@ -35,13 +35,9 @@ function linkPath(styledText: string, rawPath: string | null, cwd: string): stri
 	return hyperlink(styledText, absPath.startsWith('/') ? `file://${absPath}` : `file://${resolve(cwd, absPath)}`);
 }
 
-function firstPatchPath(input: unknown): string | null {
+function editPath(input: unknown): string | null {
 	const args = asRecord(input);
 	if (!args) return null;
-	if (typeof args.patch === 'string') {
-		const reqs = normalizeEditArgs(args);
-		return reqs?.[0]?.path || null;
-	}
 	return typeof args.path === 'string' ? args.path : null;
 }
 
@@ -54,7 +50,7 @@ function renderToolPath(rawPath: string | null, theme: any, cwd: string): string
 }
 
 function formatEditCall(args: any, theme: any, cwd: string): string {
-	const pathDisplay = renderToolPath(firstPatchPath(args), theme, cwd);
+	const pathDisplay = renderToolPath(editPath(args), theme, cwd);
 	return `${theme.fg('toolTitle', theme.bold('edit'))} ${pathDisplay}`;
 }
 
@@ -83,6 +79,11 @@ function getRenderablePreviewInput(args: any): unknown {
 	const reqs = normalizeEditArgs(args);
 	if (!reqs || reqs.length === 0) return null;
 	return args;
+}
+
+function previewKey(args: any): string | undefined {
+	const input = getRenderablePreviewInput(args);
+	return input !== null ? JSON.stringify(input) : undefined;
 }
 
 function setEditPreview(component: EditCallComponent, preview: EditPreview, argsKey: string | undefined): boolean {
@@ -142,7 +143,7 @@ function formatEditResult(
 	const resultDiff = result.details?.diff;
 	if (resultDiff && resultDiff !== preview?.diff)
 		return renderDiff(resultDiff, {
-			filePath: firstPatchPath(args) ?? undefined,
+			filePath: editPath(args) ?? undefined,
 		});
 	return undefined;
 }
@@ -151,8 +152,7 @@ export function createEditRenderers() {
 	return {
 		renderCall(args: any, theme: any, context: any) {
 			const component = getEditCallRenderComponent(context.state, context.lastComponent);
-			const previewInput = getRenderablePreviewInput(args);
-			const argsKey = previewInput ? JSON.stringify(previewInput) : undefined;
+			const argsKey = previewKey(args);
 
 			if (component.previewArgsKey !== argsKey) {
 				component.preview = undefined;
@@ -161,10 +161,10 @@ export function createEditRenderers() {
 				component.settledError = false;
 			}
 
-			if (context.argsComplete && previewInput && !component.preview && !component.previewPending) {
+			if (context.argsComplete && getRenderablePreviewInput(args) && !component.preview && !component.previewPending) {
 				component.previewPending = true;
 				const requestKey = argsKey;
-				void computePreviewDiff(previewInput, context.cwd).then((preview) => {
+				void computePreviewDiff(getRenderablePreviewInput(args), context.cwd).then((preview) => {
 					if (component.previewArgsKey === requestKey) {
 						setEditPreview(component, preview, requestKey);
 						context.invalidate();
@@ -177,8 +177,7 @@ export function createEditRenderers() {
 
 		renderResult(result: any, _options: any, theme: any, context: any) {
 			const callComponent = context.state.callComponent;
-			const previewInput = getRenderablePreviewInput(context.args);
-			const argsKey = previewInput ? JSON.stringify(previewInput) : undefined;
+			const argsKey = previewKey(context.args);
 
 			if (callComponent) {
 				const typedResult = result;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { applyEdits } from '../src/domain/apply';
-import { findMatch } from '../src/domain/chain';
-import { reportOccurrences, formatLinePositions } from '../src/domain/uniqueness';
+import { findMatch } from '../src/domain/matcher';
+import { reportOccurrences, formatLinePositions } from '../src/domain/matcher';
 import type { ResolvedEdit } from '../src/domain/types';
 
 function resolve(content: string, path: string, oldText: string, newText: string): ResolvedEdit {
