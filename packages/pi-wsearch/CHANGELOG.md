@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.2 (2026-12-30)
+
+### Changed
+
+- Tool prompt and description tweaks.
+
 ## 0.8.1 (2026-12-30)
 
 ### Added
