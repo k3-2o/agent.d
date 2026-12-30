@@ -109,6 +109,8 @@ describe('scrape', () => {
 		});
 		expect(forced.error).toBeUndefined();
 		expect(forced.text.length).toBeGreaterThan(0);
+		process.env.WSEARCH_FETCH_CHAIN = 'jina';
+		resetConfigCache();
 		const chain = stubAllReaders('stubbed reader: unreachable');
 		try {
 			const auto = await scrape(`http://127.0.0.1:${port()}/thin`, { allowPrivate, render: 'auto' });
@@ -116,6 +118,8 @@ describe('scrape', () => {
 			expect(chain.calls()).toBeGreaterThan(0);
 		} finally {
 			chain.restore();
+			delete process.env.WSEARCH_FETCH_CHAIN;
+			resetConfigCache();
 		}
 	}, 30000);
 
@@ -298,6 +302,8 @@ describe('scrape', () => {
 	});
 
 	test('auto: a non-404 local failure (403 wall) falls through to the reader chain', async () => {
+		process.env.WSEARCH_FETCH_CHAIN = 'jina';
+		resetConfigCache();
 		const chain = stubAllReaders('stubbed reader: unreachable');
 		try {
 			const res = await scrape(`http://127.0.0.1:${port()}/walled`, { allowPrivate, render: 'auto' });
@@ -305,6 +311,8 @@ describe('scrape', () => {
 			expect(res.error).toMatch(/reader chain exhausted/);
 		} finally {
 			chain.restore();
+			delete process.env.WSEARCH_FETCH_CHAIN;
+			resetConfigCache();
 		}
 	});
 
