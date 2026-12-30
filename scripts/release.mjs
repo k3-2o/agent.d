@@ -174,7 +174,7 @@ function runTag(targets) {
 	const queue = targets.length
 		? targets.map((t) => {
 				const [name, version] = t.split('=');
-				const pkg = packages.find((p) => p.name === name || p.name.endsWith(`/${name}`));
+				const pkg = packages.find((p) => p.name === name || p.name.endsWith(`/${name}`) || p.dir.endsWith(`/${name}`));
 				if (!pkg) throw new Error(`unknown package: ${name}`);
 				return { ...pkg, version: version ?? pkg.version };
 			})
@@ -206,7 +206,7 @@ function runTag(targets) {
 }
 
 function watchTagRun() {
-	const repo = /github\.com[:/]([^/]+\/[^/.]+)(?:\.git)?$/.exec(git(['remote', 'get-url', 'origin']))?.[1];
+	const repo = /github\.com[:/](.+?)(?:\.git)?$/.exec(git(['remote', 'get-url', 'origin']))?.[1];
 	if (!repo) throw new Error('cannot parse origin URL');
 	let id = null;
 	const deadline = Date.now() + 120_000;
