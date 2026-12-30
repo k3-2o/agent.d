@@ -24,11 +24,10 @@ Never push to main. Branch, commit, PR, then stop:
 
 ## Release flow
 
-1. MUST Bump the package's `version` in its `package.json` inside the release PR
-2. `git tag v<version>`, must match **exactly one** package version or CI refuses
-3. `git push origin v<version>`
-4. Watch: `gh run view $(gh run list -R k3-2o/agent.d -L 1 --json databaseId -q '.[0].databaseId')`
-5. Green run = npm publish + GitHub Release. Done. Never `npm publish` by hand.
+1. `bun scripts/release.mjs` — dry run: per package, changes since its last tag, proposed version, collisions. You approve every suggestion; fix blocked entries before moving on.
+2. `bun scripts/release.mjs --apply` — writes the bumps onto a `release/<date>` branch. PR it like any change; never push main.
+3. The author merges. On the user's go, on main: `bun scripts/release.mjs --tag [name=version...]` — verifies the queue, then pushes one tag at a time, watching each CI run. It halts on failure; you diagnose before the next attempt. No args = every untagged version.
+4. Green run = npm publish + GitHub Release. Check the version went live before the next tag. Never `npm publish` by hand.
 
 ## Landmines
 

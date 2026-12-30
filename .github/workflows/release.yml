@@ -30,13 +30,6 @@ jobs:
           curl -fsSL https://github.com/Casey/just/releases/download/1.51.0/just-1.51.0-x86_64-unknown-linux-musl.tar.gz \
             | sudo tar -xz -C /usr/local/bin just && sudo chmod +x /usr/local/bin/just
 
-      - name: Check every package
-        run: |
-          for p in packages/*/; do
-            echo "==> just check: $p"
-            (cd "$p" && just check) || exit 1
-          done
-
       - name: Tag must match exactly one package version
         run: |
           tag="${GITHUB_REF_NAME}"
@@ -51,6 +44,11 @@ jobs:
             exit 1
           fi
           echo "package=$matches" >> "$GITHUB_ENV"
+
+      - name: Check the tagged package
+        run: |
+          echo "==> just check: packages/${{ env.package }}/"
+          (cd "packages/${{ env.package }}" && just check)
 
       - name: Publish to npm (provenance via OIDC)
         run: npm publish --provenance --access public
