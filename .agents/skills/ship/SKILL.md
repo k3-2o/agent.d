@@ -36,3 +36,5 @@ Never push to main. Branch, commit, PR, then stop:
   publisher on npmjs.com (package Settings) and add the `check <name>` lane to
   the branch ruleset. Renaming or deleting a package: its lane must be removed
   too, or merges block forever.
+
+Tags follow their own sequence, not package versions.

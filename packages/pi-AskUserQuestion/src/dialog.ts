@@ -180,7 +180,9 @@ export function componentFor(
 			return preview ? `✎ ${preview}` : '(no answer)';
 		}
 		if (state.selected.size > 0) {
-			const labels = question.options.filter((_, index) => state.selected.has(index)).map((option) => option.label);
+			const labels = question.options
+				.filter((_, optionIndex) => state.selected.has(optionIndex))
+				.map((option) => option.label);
 			return labels.length > 0 ? labels.join(', ') : '(no answer)';
 		}
 		return '(no answer)';

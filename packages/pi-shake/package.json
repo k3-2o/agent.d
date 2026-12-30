@@ -1,6 +1,6 @@
 {
 	"name": "pi-shake",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Elide heavy context (tool results, large blocks, images, thinking) via pi context_edit overlays",
 	"keywords": [
 		"pi-package"
@@ -16,7 +16,8 @@
 		"index.ts",
 		"src",
 		"docs",
-		"README.md"
+		"README.md",
+		"LICENSE"
 	],
 	"type": "module",
 	"devDependencies": {

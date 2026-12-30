@@ -38,6 +38,23 @@ function question(multi: boolean) {
 	};
 }
 
+function makeBox() {
+	return componentFor([question(false)] as never, {
+		tui: { requestRender: () => {}, terminal: { rows: 17 } } as never,
+		theme: plainTheme,
+		done: () => {},
+	}) as DialogComponent;
+}
+
+function typeLines(component: DialogComponent, lines: string[]) {
+	send(component, 'down');
+	send(component, 'down');
+	lines.forEach((line, index) => {
+		if (index > 0) send(component, '\n');
+		for (const ch of line) send(component, ch);
+	});
+}
+
 describe('dialog interactions', () => {
 	test('Enter picks the recommended option even when it is not option 0', async () => {
 		const res = await executeWith(
@@ -385,27 +402,10 @@ test('the box stays a seamless row: no editor borders, pencil glyph kept', () =>
 });
 
 describe('custom box seamlessness', () => {
-	function makeBox() {
-		return componentFor([question(false)] as never, {
-			tui: { requestRender: () => {}, terminal: { rows: 17 } } as never,
-			theme: plainTheme,
-			done: () => {},
-		}) as DialogComponent;
-	}
-
-	function openCustomBoxWith(component: DialogComponent, lines: string[]) {
-		send(component, 'down');
-		send(component, 'down');
-		lines.forEach((line, index) => {
-			if (index > 0) send(component, '\n');
-			for (const ch of line) send(component, ch);
-		});
-	}
-
 	test('only the first line carries the cursor and pencil', () => {
 		const component = makeBox();
 		try {
-			openCustomBoxWith(component, ['alpha', 'beta']);
+			typeLines(component, ['alpha', 'beta']);
 			const rows = component.render(80);
 			const pencilRows = rows.filter((line) => line.includes('\u270e'));
 			expect(pencilRows.length).toBe(1);
@@ -419,7 +419,7 @@ describe('custom box seamlessness', () => {
 	test('up inside multi-line text stays in the box; at the top edge it exits', () => {
 		const component = makeBox();
 		try {
-			openCustomBoxWith(component, ['alpha', 'beta']);
+			typeLines(component, ['alpha', 'beta']);
 			send(component, 'up');
 			expect(component.render(80).join('\n')).toContain('shift+enter newline');
 			send(component, 'up');
@@ -434,7 +434,7 @@ describe('custom box seamlessness', () => {
 	test('down on a one-line box exits immediately', () => {
 		const component = makeBox();
 		try {
-			openCustomBoxWith(component, ['alpha']);
+			typeLines(component, ['alpha']);
 			send(component, 'down');
 			const rows = component.render(80).join('\n');
 			expect(rows).toContain('select');
@@ -468,7 +468,7 @@ describe('custom box seamlessness', () => {
 	test('right and left move within the line without exiting', () => {
 		const component = makeBox();
 		try {
-			openCustomBoxWith(component, ['alpha']);
+			typeLines(component, ['alpha']);
 			send(component, 'right');
 			send(component, 'right');
 			send(component, 'left');
@@ -481,7 +481,7 @@ describe('custom box seamlessness', () => {
 	test('pageUp scrolls the dialog, not the box cursor', () => {
 		const component = makeBox();
 		try {
-			openCustomBoxWith(component, ['alpha', 'beta', 'gamma']);
+			typeLines(component, ['alpha', 'beta', 'gamma']);
 			send(component, 'pageUp');
 			const cursorRow = component.render(80).find((line) => line.includes('_pi:c'));
 			expect(cursorRow).toBeDefined();
@@ -493,23 +493,6 @@ describe('custom box seamlessness', () => {
 });
 
 describe('custom answer length caps', () => {
-	function makeBox() {
-		return componentFor([question(false)] as never, {
-			tui: { requestRender: () => {}, terminal: { rows: 17 } } as never,
-			theme: plainTheme,
-			done: () => {},
-		}) as DialogComponent;
-	}
-
-	function typeLines(component: DialogComponent, lines: string[]) {
-		send(component, 'down');
-		send(component, 'down');
-		lines.forEach((line, index) => {
-			if (index > 0) send(component, '\n');
-			for (const ch of line) send(component, ch);
-		});
-	}
-
 	test('a focused box shows the whole answer when it fits', () => {
 		const component = makeBox();
 		try {
@@ -633,14 +616,6 @@ describe('custom answer length caps', () => {
 });
 
 describe('custom box visual-row windowing', () => {
-	function makeBox() {
-		return componentFor([question(false)] as never, {
-			tui: { requestRender: () => {}, terminal: { rows: 17 } } as never,
-			theme: plainTheme,
-			done: () => {},
-		}) as DialogComponent;
-	}
-
 	test('an unfocused wrapped answer is capped by visual rows', () => {
 		const component = makeBox();
 		try {
@@ -659,14 +634,6 @@ describe('custom box visual-row windowing', () => {
 });
 
 describe('custom box scrolls wrapped text like a human sees it', () => {
-	function makeBox() {
-		return componentFor([question(false)] as never, {
-			tui: { requestRender: () => {}, terminal: { rows: 17 } } as never,
-			theme: plainTheme,
-			done: () => {},
-		}) as DialogComponent;
-	}
-
 	test('one long sentence scrolls its top away as you type past the edge', () => {
 		const component = makeBox();
 		try {

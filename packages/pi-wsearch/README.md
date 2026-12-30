@@ -13,7 +13,7 @@ ranked that page and where each placed it. A hit returned by one engine alone
 shows just that engine and rank: `⇐ exa#3`. Agreement is the spam defense;
 generative-SEO can stuff one index, not three.
 
-**Pick your engines.** Ten are supported; three or four is plenty. Use
+**Pick your engines.** Three or four is plenty. Use
 whatever keys you have, even one:
 
 - **Rare strings match literally.** `pgvector`, CVE numbers, error codes match
