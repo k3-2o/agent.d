@@ -174,7 +174,7 @@ function runTag(targets) {
 	const queue = targets.length
 		? targets.map((t) => {
 				const [name, version] = t.split('=');
-				const pkg = packages.find((p) => p.name === name || p.name.endsWith(`/${name}`));
+				const pkg = packages.find((p) => p.name === name || p.name.endsWith(`/${name}`) || p.dir.endsWith(`/${name}`));
 				if (!pkg) throw new Error(`unknown package: ${name}`);
 				return { ...pkg, version: version ?? pkg.version };
 			})
@@ -192,6 +192,7 @@ function runTag(targets) {
 		seen.add(e.version);
 	}
 	for (const e of queue) {
+		const t0 = Date.now();
 		console.log(`\n==> tagging v${e.version} (${e.name})`);
 		git(['tag', `v${e.version}`]);
 		git(['push', 'origin', `v${e.version}`]);
@@ -200,13 +201,13 @@ function runTag(targets) {
 			process.exitCode = 1;
 			return;
 		}
-		console.log(`v${e.version} published.`);
+		console.log(`v${e.version} published in ${Math.round((Date.now() - t0) / 1000)}s.`);
 	}
 	console.log('\nQueue complete.');
 }
 
 function watchTagRun() {
-	const repo = /github\.com[:/]([^/]+\/[^/.]+)(?:\.git)?$/.exec(git(['remote', 'get-url', 'origin']))?.[1];
+	const repo = /github\.com[:/](.+?)(?:\.git)?$/.exec(git(['remote', 'get-url', 'origin']))?.[1];
 	if (!repo) throw new Error('cannot parse origin URL');
 	let id = null;
 	const deadline = Date.now() + 120_000;
@@ -226,9 +227,15 @@ function watchTagRun() {
 		return false;
 	}
 	const timeout = Date.now() + 15 * 60_000;
+	let last = '';
 	while (Date.now() < timeout) {
 		sleep(10_000);
 		const { status, conclusion } = JSON.parse(gh(['run', 'view', id, '--json', 'status,conclusion']));
+		const line = `${status}${conclusion ? ' ' + conclusion : ''}`;
+		if (line !== last) {
+			console.log(`  run ${id}: ${line}`);
+			last = line;
+		}
 		if (status !== 'completed') continue;
 		if (conclusion !== 'success') {
 			console.error(`Run ${id} finished with conclusion: ${conclusion}`);
