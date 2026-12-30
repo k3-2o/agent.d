@@ -1,4 +1,4 @@
-import { formatLinePositions } from './uniqueness';
+import { formatLinePositions } from './matcher';
 import type { ClosestCandidate, EditError } from './types';
 
 export function ambiguousError(path: string, count: number, positions: number[]): EditError {

@@ -150,10 +150,6 @@ export function tokenFingerprint(line: string): string {
 		.trim();
 }
 
-function sameLine(a: string, b: string): boolean {
-	return a === b;
-}
-
 function diffOps(yourFp: string[], fileWindowFp: string[]): DiffOp[] {
 	const n = yourFp.length;
 	const m = fileWindowFp.length;
@@ -172,7 +168,7 @@ function diffOps(yourFp: string[], fileWindowFp: string[]): DiffOp[] {
 				x = v[offset + k - 1] + 1;
 			}
 			let y = x - k;
-			while (x < n && y < m && sameLine(yourFp[x], fileWindowFp[y])) {
+			while (x < n && y < m && yourFp[x] === fileWindowFp[y]) {
 				x++;
 				y++;
 			}

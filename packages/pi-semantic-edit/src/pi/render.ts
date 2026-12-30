@@ -81,6 +81,11 @@ function getRenderablePreviewInput(args: any): unknown {
 	return args;
 }
 
+function previewKey(args: any): string | undefined {
+	const input = getRenderablePreviewInput(args);
+	return input !== null ? JSON.stringify(input) : undefined;
+}
+
 function setEditPreview(component: EditCallComponent, preview: EditPreview, argsKey: string | undefined): boolean {
 	const current = component.preview;
 	const changed =
@@ -147,8 +152,7 @@ export function createEditRenderers() {
 	return {
 		renderCall(args: any, theme: any, context: any) {
 			const component = getEditCallRenderComponent(context.state, context.lastComponent);
-			const previewInput = getRenderablePreviewInput(args);
-			const argsKey = previewInput ? JSON.stringify(previewInput) : undefined;
+			const argsKey = previewKey(args);
 
 			if (component.previewArgsKey !== argsKey) {
 				component.preview = undefined;
@@ -157,10 +161,10 @@ export function createEditRenderers() {
 				component.settledError = false;
 			}
 
-			if (context.argsComplete && previewInput && !component.preview && !component.previewPending) {
+			if (context.argsComplete && getRenderablePreviewInput(args) && !component.preview && !component.previewPending) {
 				component.previewPending = true;
 				const requestKey = argsKey;
-				void computePreviewDiff(previewInput, context.cwd).then((preview) => {
+				void computePreviewDiff(getRenderablePreviewInput(args), context.cwd).then((preview) => {
 					if (component.previewArgsKey === requestKey) {
 						setEditPreview(component, preview, requestKey);
 						context.invalidate();
@@ -173,8 +177,7 @@ export function createEditRenderers() {
 
 		renderResult(result: any, _options: any, theme: any, context: any) {
 			const callComponent = context.state.callComponent;
-			const previewInput = getRenderablePreviewInput(context.args);
-			const argsKey = previewInput ? JSON.stringify(previewInput) : undefined;
+			const argsKey = previewKey(context.args);
 
 			if (callComponent) {
 				const typedResult = result;

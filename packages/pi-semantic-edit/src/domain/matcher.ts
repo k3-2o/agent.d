@@ -33,15 +33,17 @@ function fuzzyMatch(orig: string, old: string): MatchResult | null {
 }
 
 export function explainMiss(original: string, oldContent: string): ClosestCandidate | null {
-	const outcome = diffLines(normalizeNewlines(oldContent), normalizeNewlines(original), { allowLongWindows: true });
+	const expected = normalizeNewlines(oldContent);
+	const content = normalizeNewlines(original);
+	const outcome = diffLines(expected, content, { allowLongWindows: true });
 	if (outcome !== null && outcome.best.similarity >= MIN_HINT_SIMILARITY) {
-		return windowHint(original, outcome.best);
+		return windowHint(content, outcome.best);
 	}
-	return lineHint(original, oldContent);
+	return lineHint(content, expected);
 }
 
-function windowHint(original: string, best: LineDiff): ClosestCandidate {
-	const lines = normalizeNewlines(original).split('\n');
+function windowHint(content: string, best: LineDiff): ClosestCandidate {
+	const lines = content.split('\n');
 	return {
 		passName: 'closest-candidate',
 		similarity: best.similarity,
@@ -56,7 +58,7 @@ function windowHint(original: string, best: LineDiff): ClosestCandidate {
 	};
 }
 
-function lineHint(original: string, oldContent: string): ClosestCandidate | null {
+function lineHint(content: string, oldContent: string): ClosestCandidate | null {
 	const oldLine = oldContent
 		.split('\n')
 		.find((l) => l.trim().length > 0)
@@ -64,7 +66,7 @@ function lineHint(original: string, oldContent: string): ClosestCandidate | null
 	if (oldLine === undefined) return null;
 
 	let best: { line: string; number: number; ratio: number } | null = null;
-	const lines = normalizeNewlines(original).split('\n');
+	const lines = content.split('\n');
 	for (const [i, line] of lines.entries()) {
 		const ratio = charRatio(line.trim(), oldLine);
 		if (best === null || ratio > best.ratio) best = { line, number: i, ratio };
@@ -96,7 +98,7 @@ function charRatio(a: string, b: string): number {
 	return 1 - prev[b.length] / Math.max(a.length, b.length);
 }
 
-export function findOccurrencePositions(haystack: string, needle: string): number[] {
+function findOccurrencePositions(haystack: string, needle: string): number[] {
 	const positions: number[] = [];
 	let searchPos = 0;
 	while (searchPos <= haystack.length) {
@@ -106,4 +108,16 @@ export function findOccurrencePositions(haystack: string, needle: string): numbe
 		searchPos = idx + 1;
 	}
 	return positions;
+}
+
+export function reportOccurrences(
+	content: string,
+	actual: string,
+): { count: number; positions: number[]; ambiguous: boolean } {
+	const positions = findOccurrencePositions(content, actual);
+	return { count: positions.length, positions, ambiguous: positions.length > 1 };
+}
+
+export function formatLinePositions(positions: number[]): string {
+	return positions.map((n) => `line ${n}`).join(', ');
 }

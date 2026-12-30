@@ -1,7 +1,7 @@
 import { applyEdits } from './apply';
-import { explainMiss, findMatch } from './matcher';
+import { explainMiss, findMatch, reportOccurrences } from './matcher';
 import { ambiguousError, noOpError, notFoundError, overlappingError, validationError } from './errors';
-import { reportOccurrences } from './uniqueness';
+
 import type { EditError, EditRequest, FailedEdit, MatchResult, ResolvedEdit } from './types';
 
 const MAX_EXPAND_LINES = 10;
@@ -211,15 +211,7 @@ function findAllSpans(content: string, needle: string): { start: number; end: nu
 }
 
 function countOccurrences(content: string, needle: string): number {
-	let count = 0;
-	let from = 0;
-	while (from <= content.length) {
-		const idx = content.indexOf(needle, from);
-		if (idx === -1) break;
-		count++;
-		from = idx + 1;
-	}
-	return count;
+	return findAllSpans(content, needle).length;
 }
 
 function lineIndexAt(lines: string[], offset: number): number {
