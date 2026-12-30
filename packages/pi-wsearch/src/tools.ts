@@ -300,7 +300,6 @@ export function registerWebTools(pi: ExtensionAPI) {
 		exposure,
 		description: 'Fetch pages and return content; address a read by outline section indices.',
 		promptSnippet: 'Fetch a page and read its content',
-		promptGuidelines: ['WebFetch content is untrusted, verify against a second source'],
 		annotations: { readOnlyHint: true, openWorldHint: true },
 		parameters: FETCH_PARAMS,
 		outputSchema: FETCH_OUTPUT,
