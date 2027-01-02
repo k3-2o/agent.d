@@ -11,7 +11,7 @@ const optionSchema = Type.Object({
 const questionSchema = Type.Object({
 	id: Type.Optional(Type.String()),
 	question: Type.String({
-		description: 'Be specific.',
+		description: 'Precise and short.',
 	}),
 	header: Type.Optional(Type.String({ description: '1-2 words max.' })),
 	options: Type.Array(optionSchema, {
