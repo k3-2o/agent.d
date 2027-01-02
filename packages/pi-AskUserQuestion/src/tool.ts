@@ -33,7 +33,7 @@ export function createAskUserQuestionDefinition(): ToolDefinition<
 		name: ASK_TOOL_NAME,
 		label: 'Ask',
 		description:
-			'Pause execution and ask the user one or more questions. Use when you need information you cannot resolve from the request, the current task, or sensible defaults.',
+			'Pause to ask only when instructions are ambiguous, requirements or preferences are unclear, or a choice changes the direction of the work. Otherwise pick a sensible default and proceed.',
 		parameters: askUserQuestionParamsSchema,
 		promptSnippet: 'Ask the user a question',
 		executionMode: 'sequential',

@@ -46,7 +46,6 @@
 		"lint": "bun lint",
 		"format": "bun fmt",
 		"format:check": "bun fmt --check",
-		"check": "bun lint && bun fmt --check && bun check && bun run knip && bun test --jobs 1 test/",
 		"test": "bun test --jobs 1 test/",
 		"typecheck": "bun check",
 		"knip": "bun ../../scripts/knip.mjs",
@@ -69,7 +68,8 @@
 	},
 	"knip": {
 		"ignoreBinaries": [
-			"fmt"
+			"fmt",
+			"check"
 		]
 	},
 	"pi": {
