@@ -68,3 +68,10 @@ describe('engine quarantine', () => {
 		}
 	});
 });
+
+test('runEngines with an empty pin reports the real cause instead of masking it', async () => {
+	const outcomes = await runEngines({ query: 'x', engines: [] });
+	expect(outcomes).toHaveLength(1);
+	expect(outcomes[0].engine).toBe('none');
+	expect(outcomes[0].error).toMatch(/no search engine keys configured|no configured engines/i);
+});
