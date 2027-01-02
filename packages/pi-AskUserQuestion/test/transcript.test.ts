@@ -12,258 +12,231 @@ const markedTheme = {
 	bold: (text: string) => `{b}${text}{/b}`,
 } as never;
 
-function renderCount(component: { render(width: number): readonly string[] }, needle: string): number {
-	const lines = component.render(120);
-	return lines.join('\n').split(needle).length - 1;
+function renderLines(
+	result: { content: readonly unknown[]; details: unknown },
+	theme: unknown = plainTheme,
+	width = 120,
+): readonly string[] {
+	return (
+		def.renderResult!(result as never, { expanded: false, isPartial: false }, theme as never, undefined as never) as {
+			render(width: number): readonly string[];
+		}
+	)
+		.render(width)
+		.map((line) => line.trimEnd());
 }
 
-describe('renderResult regression: cancelled results', () => {
+describe('renderResult: provenance header', () => {
+	test('a completed result renders an Ask header as its first line', () => {
+		const lines = renderLines({
+			content: [],
+			details: {
+				results: [{ id: 'q1', question: 'One?', options: [{ label: 'A' }], multi: false, selectedLabels: ['A'] }],
+			},
+		});
+		expect(lines[0]).toBe('  Ask');
+	});
+
+	test('an error result renders the header above its error line', () => {
+		const lines = renderLines({
+			content: [],
+			details: { results: [], error: 'Error: at least one question with options is required' },
+		});
+		expect(lines[0]).toBe('  Ask');
+		expect(lines[1]).toContain('Error:');
+	});
+
 	test('cancelled result renders nothing', () => {
-		const component = def.renderResult!(
-			{
-				content: [
-					{
-						type: 'text',
-						text: "User cancelled the question. Do not proceed with assumptions - wait for the user's next instruction.",
-					},
-				],
-				details: { results: [], cancelled: true },
-			},
-			{ expanded: false, isPartial: false },
-			plainTheme,
-			undefined as never,
-		) as { render(width: number): readonly string[] };
-		expect(component.render(120)).toEqual([]);
+		const lines = renderLines({
+			content: [{ type: 'text', text: 'User cancelled.' }],
+			details: { results: [], cancelled: true },
+		});
+		expect(lines).toEqual([]);
 	});
 
-	test('error result renders a single line', () => {
-		const component = def.renderResult!(
-			{
-				content: [],
-				details: { results: [], error: 'Error: at least one question with options is required' },
-			},
-			{ expanded: false, isPartial: false },
-			plainTheme,
-			undefined as never,
-		) as { render(width: number): readonly string[] };
-		expect(component.render(120).join('\n')).toContain('Error:');
-	});
-
-	test('missing details falls back to content text', () => {
-		const component = def.renderResult!(
-			{ content: [{ type: 'text', text: 'Something went wrong' }], details: undefined as never },
-			{ expanded: false, isPartial: false },
-			plainTheme,
-			undefined as never,
-		) as { render(width: number): readonly string[] };
-		expect(component.render(120).join('\n')).toContain('Something went wrong');
+	test('missing details falls back to content text under the header', () => {
+		const lines = renderLines({ content: [{ type: 'text', text: 'Something went wrong' }], details: undefined });
+		expect(lines[0]).toBe('  Ask');
+		expect(lines.join('\n')).toContain('Something went wrong');
 	});
 });
 
-describe('renderResult: answered results are pure and well-formed', () => {
-	test('picks show as a single answer line, not a re-rendered menu', () => {
-		const component = def.renderResult!(
-			{
-				content: [{ type: 'text', text: 'User selected: Postgres' }],
-				details: {
-					results: [
-						{
-							id: 'db',
-							question: 'Which database?',
-							options: [{ label: 'SQLite' }, { label: 'Postgres' }],
-							multi: false,
-							recommended: 0,
-							selectedLabels: ['SQLite'],
-						},
-					],
-				},
+describe('renderResult: question and answer layout', () => {
+	test('picks show as a question line and an answer line, not a re-rendered menu', () => {
+		const lines = renderLines({
+			content: [{ type: 'text', text: 'User selected: Postgres' }],
+			details: {
+				results: [
+					{
+						id: 'db',
+						question: 'Which database?',
+						options: [{ label: 'SQLite' }, { label: 'Postgres' }],
+						multi: false,
+						recommended: 0,
+						selectedLabels: ['SQLite'],
+					},
+				],
 			},
-			{ expanded: false, isPartial: false },
-			plainTheme,
-			undefined as never,
-		) as { render(width: number): readonly string[] };
-		const text = component.render(120).join('\n');
-		const dupCount = text.split('Which database?').length - 1;
-		expect(dupCount).toBe(1);
-		expect(renderCount(component, '\u25cb')).toBe(0);
-		expect(text).toContain('Which database? \u2192 \u2713 SQLite');
+		});
+		const text = lines.join('\n');
+		expect(text.split('Which database?').length - 1).toBe(1);
+		expect(text).not.toContain('\u25cb');
+		expect(lines).toContain('  Which database?');
+		expect(lines).toContain('  SQLite');
 		expect(text).not.toContain('(Recommended)');
 	});
 
-	test('question renders muted and answer renders text', () => {
-		const component = def.renderResult!(
+	test('question renders muted and answer renders bold text', () => {
+		const lines = renderLines(
 			{
 				content: [],
 				details: {
-					results: [
-						{ id: 'q1', question: 'One?', options: [{ label: 'A' }], multi: false, selectedLabels: ['A'] },
-						{ id: 'q2', question: 'Two?', options: [{ label: 'B' }], multi: false, selectedLabels: ['B'] },
-					],
+					results: [{ id: 'q1', question: 'One?', options: [{ label: 'A' }], multi: false, selectedLabels: ['A'] }],
 				},
-			} as never,
-			{ expanded: false, isPartial: false },
+			},
 			markedTheme,
-			undefined as never,
-		) as { render(width: number): readonly string[] };
-		const text = component.render(120).join('\n');
+		);
+		const text = lines.join('\n');
+		expect(text).toContain('{dim}Ask{/dim}');
 		expect(text).toContain('{muted}One?{/muted}');
-		expect(text).toContain('{text}A{/text}');
+		expect(text).toContain('{text}{b}A{/b}{/text}');
 	});
 
 	test('renderResult never carries the recommended badge', () => {
-		const component = def.renderResult!(
-			{
-				content: [],
-				details: {
-					results: [
-						{
-							id: 'a',
-							question: 'Pick?',
-							options: [{ label: 'A' }, { label: 'B' }],
-							multi: false,
-							recommended: 1,
-							selectedLabels: ['B'],
-						},
-					],
-				},
-			} as never,
-			{ expanded: false, isPartial: false },
-			plainTheme,
-			undefined as never,
-		) as { render(width: number): readonly string[] };
-		const text = component.render(120).join('\n');
-		expect(text.trim()).toBe('Pick? \u2192 \u2713 B');
-		expect(text).not.toContain('(Recommended)');
+		const lines = renderLines({
+			content: [],
+			details: {
+				results: [
+					{
+						id: 'a',
+						question: 'Pick?',
+						options: [{ label: 'A' }, { label: 'B' }],
+						multi: false,
+						recommended: 1,
+						selectedLabels: ['B'],
+					},
+				],
+			},
+		});
+		expect(lines.join('\n')).toBe(['  Ask', '', '  Pick?', '  B'].join('\n'));
 	});
 
-	test('single-question result carries the question, never the recommended badge', () => {
-		const component = def.renderResult!(
-			{
-				content: [],
-				details: {
-					results: [
-						{
-							id: 'db',
-							question: 'Which skill?',
-							options: [{ label: 'Play an instrument' }],
-							multi: false,
-							recommended: 0,
-							selectedLabels: ['Play an instrument'],
-						},
-					],
-				},
+	test('batched questions are separated by one blank line with no trailing blank', () => {
+		const lines = renderLines({
+			content: [],
+			details: {
+				results: [
+					{ id: 'q1', question: 'One?', options: [{ label: 'A' }], multi: false, selectedLabels: ['A'] },
+					{ id: 'q2', question: 'Two?', options: [{ label: 'B' }], multi: false, selectedLabels: ['B'] },
+				],
 			},
-			{ expanded: false, isPartial: false },
-			plainTheme,
-			undefined as never,
-		) as { render(width: number): readonly string[] };
-		const text = component.render(120).join('\n');
-		expect(text).toContain('Which skill? \u2192 \u2713 Play an instrument');
-		expect(text).not.toContain('(Recommended)');
+		});
+		expect(lines.join('\n')).toBe(['  Ask', '', '  One?', '  A', '', '  Two?', '  B'].join('\n'));
 	});
 
-	test('multi-question results show question and answer without the header', () => {
-		const component = def.renderResult!(
-			{
-				content: [],
-				details: {
-					results: [
-						{
-							id: 'q1',
-							question: 'One?',
-							options: [{ label: 'A' }],
-							multi: false,
-							selectedLabels: ['A'],
-						},
-						{
-							id: 'q2',
-							question: 'Two?',
-							options: [{ label: 'B' }],
-							multi: false,
-							selectedLabels: ['B'],
-						},
-					],
-				},
+	test('skipped questions report why under the question line', () => {
+		const lines = renderLines({
+			content: [],
+			details: {
+				results: [
+					{
+						id: 'a',
+						question: 'Skip me?',
+						options: [{ label: 'A' }],
+						multi: false,
+						selectedLabels: [],
+						unanswered: true,
+					},
+				],
 			},
-			{ expanded: false, isPartial: false },
-			plainTheme,
-			undefined as never,
-		) as { render(width: number): readonly string[] };
-		const text = component.render(120).join('\n');
-		expect(text).toContain('One? \u2192 \u2713 A');
-		expect(text).toContain('Two? \u2192 \u2713 B');
-		expect(text).not.toContain('[H1]');
+		});
+		expect(lines).toContain('  Skip me?');
+		expect(lines.join('\n')).toContain('skipped');
+	});
+});
+
+describe('renderResult: custom and multi answers', () => {
+	test('custom input carries (custom) on the question line with the answer under it', () => {
+		const lines = renderLines({
+			content: [],
+			details: {
+				results: [
+					{
+						id: 'a',
+						question: 'Ask?',
+						options: [{ label: 'A' }],
+						multi: false,
+						selectedLabels: [],
+						customInput: 'my answer',
+					},
+				],
+			},
+		});
+		expect(lines.join('\n')).toBe(['  Ask', '', '  Ask? (custom)', '  my answer'].join('\n'));
 	});
 
-	test('custom input renders one line per question', () => {
-		const component = def.renderResult!(
-			{
-				content: [],
-				details: {
-					results: [
-						{
-							id: 'a',
-							question: 'Ask?',
-							options: [{ label: 'A' }],
-							multi: false,
-							selectedLabels: [],
-							customInput: 'my answer',
-						},
-					],
-				},
+	test('custom multi-line answers indent continuation lines under the answer', () => {
+		const lines = renderLines({
+			content: [],
+			details: {
+				results: [
+					{
+						id: 'a',
+						question: 'Ask?',
+						options: [{ label: 'A' }],
+						multi: false,
+						selectedLabels: [],
+						customInput: 'first line\nsecond line',
+					},
+				],
 			},
-			{ expanded: false, isPartial: false },
-			plainTheme,
-			undefined as never,
-		) as { render(width: number): readonly string[] };
-		const text = component.render(120).join('\n');
-		expect(text).toContain('Ask? \u2192 \u2713 (custom) my answer');
+		});
+		expect(lines.join('\n')).toBe(['  Ask', '', '  Ask? (custom)', '  first line', '    second line'].join('\n'));
 	});
 
-	test('multi-select joins picked labels', () => {
-		const component = def.renderResult!(
-			{
-				content: [],
-				details: {
-					results: [
-						{
-							id: 'm',
-							question: 'Pick all?',
-							options: [{ label: 'A' }, { label: 'B' }],
-							multi: true,
-							selectedLabels: ['A', 'B'],
-						},
-					],
-				},
+	test('multi-select joins picked labels on one answer line', () => {
+		const lines = renderLines({
+			content: [],
+			details: {
+				results: [
+					{
+						id: 'm',
+						question: 'Pick all?',
+						options: [{ label: 'A' }, { label: 'B' }],
+						multi: true,
+						selectedLabels: ['A', 'B'],
+					},
+				],
 			},
-			{ expanded: false, isPartial: false },
-			plainTheme,
-			undefined as never,
-		) as { render(width: number): readonly string[] };
-		const text = component.render(120).join('\n');
-		expect(text).toContain('Pick all? \u2192 \u2713 A, B');
+		});
+		expect(lines.join('\n')).toBe(['  Ask', '', '  Pick all?', '  A, B'].join('\n'));
 	});
+});
 
-	test('no line exceeds the component width', () => {
-		const component = def.renderResult!(
-			{
-				content: [],
-				details: {
-					results: [
-						{
-							id: 'a',
-							question: 'A question'.repeat(20),
-							options: [{ label: '옵션 🚀 하나' }],
-							multi: false,
-							selectedLabels: ['옵션 🚀 하나'],
-						},
-					],
-				},
+describe('renderResult: width safety', () => {
+	test('no line exceeds the component width with wide characters and long questions', () => {
+		const result = {
+			content: [] as never,
+			details: {
+				results: [
+					{
+						id: 'a',
+						question: 'A question'.repeat(20),
+						options: [{ label: '옵션 🚀 하나' }],
+						multi: false,
+						selectedLabels: ['옵션 🚀 하나'],
+					},
+				],
 			},
+		} as never;
+		const component = def.renderResult!(
+			result,
 			{ expanded: false, isPartial: false },
-			plainTheme,
+			plainTheme as never,
 			undefined as never,
-		) as { render(width: number): readonly string[] };
+		) as {
+			render(width: number): readonly string[];
+		};
 		for (const width of [80, 40]) {
 			for (const line of component.render(width)) {
 				expect(visibleWidth(line)).toBeLessThanOrEqual(width);
@@ -271,19 +244,6 @@ describe('renderResult: answered results are pure and well-formed', () => {
 		}
 	});
 });
-
-function renderResultText(details: AskUserQuestionResult | undefined, expanded: boolean): string {
-	return (
-		def.renderResult!(
-			{ content: [{ type: 'text', text: 'x' }], details } as never,
-			{ expanded, isPartial: false },
-			plainTheme,
-			undefined as never,
-		) as { render(w: number): readonly string[] }
-	)
-		.render(60)
-		.join('\n');
-}
 
 describe('renderResult is stateless', () => {
 	const answered = {
@@ -300,18 +260,31 @@ describe('renderResult is stateless', () => {
 
 	test('renders the answer and leaves renderer state untouched', () => {
 		const state: Record<string, unknown> = {};
-		const component = def.renderResult!(
-			{ content: [{ type: 'text', text: 'x' }], details: answered } as never,
-			{ expanded: false, isPartial: false },
-			plainTheme,
-			{ state } as never,
-		) as { render(width: number): readonly string[] };
-		expect(component.render(60).join('\n')).toContain('\u2713 A');
+		const lines = (
+			def.renderResult!(
+				{ content: [{ type: 'text', text: 'x' }], details: answered } as never,
+				{ expanded: false, isPartial: false },
+				plainTheme as never,
+				{ state } as never,
+			) as { render(width: number): readonly string[] }
+		).render(60);
+		expect(lines.join('\n')).toContain('  A');
 		expect(state).toEqual({});
 	});
 
 	test('expanded and collapsed result renders are identical', () => {
-		expect(renderResultText(answered, true)).toBe(renderResultText(answered, false));
+		const renderAt = (expanded: boolean) =>
+			(
+				def.renderResult!(
+					{ content: [{ type: 'text', text: 'x' }], details: answered } as never,
+					{ expanded, isPartial: false },
+					plainTheme as never,
+					undefined as never,
+				) as { render(w: number): readonly string[] }
+			)
+				.render(60)
+				.join('\n');
+		expect(renderAt(true)).toBe(renderAt(false));
 	});
 });
 

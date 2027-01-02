@@ -7,40 +7,46 @@ export function renderCall(): Component {
 	return new Container();
 }
 
+const HEADER = 'Ask';
+const INDENT = '  ';
+const CONTINUATION_INDENT = '    ';
+
 function answerLines(result: AgentToolResult<AskUserQuestionResult>, theme: Theme): string[] {
 	const details = result.details;
-	const lines: string[] = [];
+	const header = theme.fg('dim', HEADER);
 
 	if (!details) {
 		const message = result.content[0]?.type === 'text' && result.content[0].text ? result.content[0].text : 'No answer';
-		return [theme.fg('warning', `\u2717 ${message}`)];
+		return [INDENT + header, `${INDENT}${theme.fg('warning', `\u2717 ${message}`)}`];
 	}
 	if (details.error) {
-		return [theme.fg('warning', `\u2717 ${details.error}`)];
+		return [INDENT + header, `${INDENT}${theme.fg('warning', `\u2717 ${details.error}`)}`];
 	}
 	if (details.cancelled) {
 		return [];
 	}
 
+	const lines: string[] = [INDENT + header];
 	for (const item of details.results) {
-		const scope = `${theme.fg('muted', item.question)} \u2192 `;
+		lines.push('');
 		const displayLabels = (item.options ?? []).map((option) => option.label);
 		const interpretation = interpretResultItem(item, displayLabels);
 
 		if (interpretation.kind === 'custom') {
+			lines.push(`${INDENT}${theme.fg('muted', item.question)} ${theme.fg('muted', '(custom)')}`);
 			const [first, ...rest] = interpretation.text.split('\n');
-			lines.push(
-				`${scope}${theme.fg('success', '\u2713')} ${theme.fg('muted', '(custom)')} ${theme.fg('text', first ?? '')}`,
-			);
-			for (const line of rest) lines.push(`    ${theme.fg('text', line)}`);
+			lines.push(`${INDENT}${theme.fg('text', theme.bold(first ?? ''))}`);
+			for (const line of rest) lines.push(`${CONTINUATION_INDENT}${theme.fg('text', theme.bold(line))}`);
 		} else if (interpretation.kind === 'selected') {
+			lines.push(`${INDENT}${theme.fg('muted', item.question)}`);
 			const answer = item.multi
 				? interpretation.labels.join(', ')
 				: (interpretation.labels[0] ?? item.selectedLabels[0] ?? '');
-			lines.push(`${scope}${theme.fg('success', '\u2713')} ${theme.fg('text', answer)}`);
+			lines.push(`${INDENT}${theme.fg('text', theme.bold(answer))}`);
 		} else {
+			lines.push(`${INDENT}${theme.fg('muted', item.question)}`);
 			const reason = interpretation.reason === 'skipped' ? 'skipped - no answer' : 'unanswered';
-			lines.push(`${scope}${theme.fg('warning', `\u2717 ${reason}`)}`);
+			lines.push(`${INDENT}${theme.fg('warning', `\u2717 ${reason}`)}`);
 		}
 	}
 	return lines;
